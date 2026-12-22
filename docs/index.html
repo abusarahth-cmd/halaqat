@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#064e3b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="كتاتيب">
+  <title>كتاتيب — بوابة المعلم والمشرف</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --primary: #047857;
+      --primary-dark: #064e3b;
+      --gold: #d97706;
+      --bg: #f3f7f4;
+      --card: #ffffff;
+      --border: #dce7df;
+      --text: #1f2937;
+      --muted: #64748b;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Tajawal', Tahoma, Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 78px; }
+
+    /* شاشة الدخول */
+    #login-view {
+      min-height: 100vh; background: linear-gradient(155deg, #022c22 0%, #064e3b 55%, #047857 100%);
+      display: flex; align-items: center; justify-content: center; padding: 1.25rem; color: #fff;
+    }
+    .login-card {
+      width: 100%; max-width: 410px; background: rgba(255,255,255,0.1); backdrop-filter: blur(16px);
+      border: 1px solid rgba(251,191,36,0.35); border-radius: 1.4rem; padding: 1.8rem 1.4rem;
+      box-shadow: 0 22px 44px rgba(0,0,0,0.4); text-align: center;
+    }
+    .login-card img { width: 74px; height: 74px; border-radius: 18px; border: 2px solid #fbbf24; margin-bottom: 0.7rem; }
+    .login-card h1 { font-size: 1.5rem; font-weight: 900; margin-bottom: 0.25rem; }
+    .login-card p { font-size: 0.88rem; color: #fde68a; margin-bottom: 1.1rem; }
+    .field { text-align: right; margin-bottom: 0.85rem; }
+    .field label { display: block; font-size: 0.82rem; font-weight: 700; color: #d1fae5; margin-bottom: 0.3rem; }
+    .field input {
+      width: 100%; padding: 0.8rem 0.9rem; border-radius: 0.8rem; border: 1.5px solid rgba(255,255,255,0.28);
+      background: rgba(255,255,255,0.96); color: #022c22; font-size: 1.05rem; font-weight: 800; text-align: center; outline: none;
+    }
+    .btn-main {
+      width: 100%; padding: 0.9rem; border: none; border-radius: 0.85rem;
+      background: linear-gradient(135deg, #d97706, #f59e0b); color: #fff;
+      font-size: 1.05rem; font-weight: 900; cursor: pointer; box-shadow: 0 6px 16px rgba(217,119,6,0.38);
+    }
+    .cloud-toggle { margin-top: 0.9rem; font-size: 0.8rem; color: #a7f3d0; cursor: pointer; text-decoration: underline; }
+    .hidden { display: none !important; }
+
+    /* الترويسة العلوية للتطبيق */
+    .app-header {
+      background: linear-gradient(135deg, #022c22, #065f46); color: #fff;
+      padding: 0.9rem 1rem; position: sticky; top: 0; z-index: 50;
+      box-shadow: 0 4px 14px rgba(2,44,34,0.2);
+    }
+    .header-top { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
+    .header-brand { display: flex; align-items: center; gap: 0.65rem; }
+    .header-brand img { width: 38px; height: 38px; border-radius: 10px; border: 1.5px solid #fbbf24; }
+    .header-brand h2 { font-size: 1rem; font-weight: 900; line-height: 1.2; }
+    .header-brand small { font-size: 0.76rem; color: #fde68a; font-weight: 600; display: block; }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px;
+      border-radius: 999px; font-size: 0.75rem; font-weight: 800; border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(255,255,255,0.14); color: #fff; cursor: pointer;
+    }
+    .sync-pill.pending { background: #d97706; border-color: #fbbf24; }
+    .sync-pill.offline { background: #dc2626; border-color: #fca5a5; }
+    .header-controls { display: flex; gap: 0.5rem; margin-top: 0.7rem; }
+    .header-controls select, .header-controls input {
+      flex: 1; padding: 0.48rem 0.65rem; border-radius: 0.65rem; border: none;
+      font-size: 0.85rem; font-weight: 700; color: #022c22; background: #fff;
+    }
+
+    /* المحتوى والبطاقات */
+    .container { padding: 0.85rem; max-width: 780px; margin: 0 auto; }
+    .view-panel { display: none; }
+    .view-panel.active { display: block; }
+
+    .student-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 1rem;
+      padding: 0.9rem; margin-bottom: 0.75rem; box-shadow: 0 2px 8px rgba(6,78,59,0.05);
+    }
+    .sc-head { display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.65rem; }
+    .sc-name { font-weight: 900; font-size: 0.98rem; color: var(--primary-dark); }
+    .pts-badge {
+      background: linear-gradient(135deg, #fef3c7, #fde68a); color: #92400e;
+      border: 1px solid #f59e0b; padding: 3px 10px; border-radius: 999px; font-size: 0.8rem; font-weight: 900;
+    }
+    .att-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 0.65rem; }
+    .att-btn {
+      padding: 0.52rem 0.25rem; border-radius: 0.65rem; border: 1.5px solid #cbd5e1;
+      background: #fff; color: #475569; font-weight: 800; font-size: 0.8rem; cursor: pointer;
+    }
+    .att-btn.present.active { background: #059669; border-color: #047857; color: #fff; }
+    .att-btn.absent.active { background: #dc2626; border-color: #b91c1c; color: #fff; }
+    .att-btn.late.active { background: #d97706; border-color: #b45309; color: #fff; }
+    .att-btn.excused.active { background: #0284c7; border-color: #0369a1; color: #fff; }
+
+    .hifz-row { display: grid; grid-template-columns: 1.3fr 0.9fr; gap: 6px; margin-bottom: 0.5rem; }
+    .m-input {
+      width: 100%; padding: 0.5rem 0.65rem; border-radius: 0.6rem; border: 1.5px solid #d1d5db;
+      font-size: 0.85rem; color: var(--text); background: #f9fafb; outline: none;
+    }
+    .m-input:focus { border-color: var(--primary); background: #fff; }
+
+    .chips-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+    .pt-chip {
+      padding: 0.45rem 0.7rem; border-radius: 0.7rem; border: 1.5px solid #fde68a;
+      background: #fffbeb; color: #78350f; font-size: 0.8rem; font-weight: 800; cursor: pointer;
+    }
+    .pt-chip:active { transform: scale(0.96); background: #fef08a; }
+
+    .stat-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 0.85rem; }
+    .mini-stat {
+      background: #fff; border: 1px solid var(--border); border-radius: 0.9rem;
+      padding: 0.7rem 0.5rem; text-align: center;
+    }
+    .mini-stat strong { display: block; font-size: 1.3rem; font-weight: 900; color: var(--primary-dark); }
+    .mini-stat span { font-size: 0.75rem; color: var(--muted); font-weight: 700; }
+
+    .action-bar { display: flex; gap: 8px; margin-bottom: 0.8rem; }
+    .btn-sm {
+      flex: 1; padding: 0.6rem; border-radius: 0.75rem; border: none; font-weight: 800;
+      font-size: 0.85rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    }
+    .btn-emerald { background: #047857; color: #fff; }
+    .btn-amber { background: #d97706; color: #fff; }
+
+    /* الشريط السفلي للتنقل */
+    .bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; height: 66px; background: #fff;
+      border-top: 1.5px solid var(--border); display: flex; justify-content: space-around; align-items: center;
+      z-index: 60; box-shadow: 0 -4px 16px rgba(0,0,0,0.06);
+    }
+    .bnav-item {
+      flex: 1; height: 100%; border: none; background: transparent; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+      font-size: 0.75rem; font-weight: 800; cursor: pointer;
+    }
+    .bnav-item i { font-size: 1.2rem; }
+    .bnav-item.active { color: var(--primary); }
+    .bnav-item.active i { color: var(--gold); }
+
+    #m-toast {
+      position: fixed; top: 76px; left: 50%; transform: translateX(-50%);
+      background: #064e3b; color: #fff; padding: 0.65rem 1.2rem; border-radius: 999px;
+      font-size: 0.85rem; font-weight: 800; box-shadow: 0 8px 20px rgba(0,0,0,0.28);
+      z-index: 200; display: none; white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- شاشة الدخول -->
+  <section id="login-view">
+    <div class="login-card">
+      <img src="icon.png" alt="كتاتيب">
+      <h1>كتاتيب — بوابة الجوال</h1>
+      <p>دخول المعلمين والمشرفين لمتابعة الحلقات</p>
+
+      <div class="field">
+        <label>رمز المجمع (يُؤخذ من المشرف):</label>
+        <input type="text" id="inp-center-code" dir="ltr" placeholder="KTB-XXXX" style="text-transform: uppercase;">
+      </div>
+      <div class="field">
+        <label>الرقم السري الخاص بك:</label>
+        <input type="password" id="inp-pin" inputmode="numeric" placeholder="••••" onkeydown="if(event.key==='Enter') handleMobileLogin()">
+      </div>
+
+      <div id="cloud-advanced-box" class="hidden" style="margin-top: 0.5rem;">
+        <div class="field">
+          <label>رابط السحابة (Supabase URL):</label>
+          <input type="text" id="inp-cloud-url" dir="ltr" placeholder="https://xxxx.supabase.co" style="font-size: 0.85rem;">
+        </div>
+        <div class="field">
+          <label>مفتاح السحابة (Anon Key):</label>
+          <input type="password" id="inp-cloud-key" dir="ltr" placeholder="eyJ..." style="font-size: 0.85rem;">
+        </div>
+      </div>
+
+      <button type="button" class="btn-main" id="btn-login" onclick="handleMobileLogin()">
+        <i class="fas fa-sign-in-alt"></i> دخول إلى حلقتي
+      </button>
+      <p id="login-err" style="color:#fecaca;margin-top:0.75rem;font-size:0.84rem;display:none;"></p>
+      <div class="cloud-toggle" onclick="document.getElementById('cloud-advanced-box').classList.toggle('hidden')">
+        إعدادات اتصال السحابة المتقدمة
+      </div>
+    </div>
+  </section>
+
+  <!-- واجهة التطبيق بعد الدخول -->
+  <section id="app-view" class="hidden">
+    <header class="app-header">
+      <div class="header-top">
+        <div class="header-brand">
+          <img id="m-logo" src="icon.png" alt="شعار">
+          <div>
+            <h2 id="m-user-title">المعلم</h2>
+            <small id="m-center-title">مجمع كتاتيب</small>
+          </div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <button type="button" class="sync-pill" id="m-sync-btn" onclick="syncMobileNow(true)">
+            <i class="fas fa-sync-alt"></i> <span id="m-sync-text">متزامن</span>
+          </button>
+          <button type="button" class="sync-pill" onclick="logoutMobile()" title="خروج">
+            <i class="fas fa-sign-out-alt"></i>
+          </button>
+        </div>
+      </div>
+      <div class="header-controls">
+        <select id="m-circle-select" onchange="renderMobileActiveView()"></select>
+        <input type="date" id="m-date-input" onchange="renderMobileActiveView()">
+      </div>
+    </header>
+
+    <main class="container">
+      <!-- 1. الحضور وتقييم الحفظ -->
+      <div id="panel-attendance" class="view-panel active">
+        <div class="action-bar">
+          <button type="button" class="btn-sm btn-emerald" onclick="mobileMarkAllPresent()"><i class="fas fa-check-double"></i> تحضير الكل حاضر</button>
+          <button type="button" class="btn-sm btn-amber" onclick="syncMobileNow(true)"><i class="fas fa-cloud-upload-alt"></i> رفع للسحابة</button>
+        </div>
+        <div id="m-attendance-list"></div>
+      </div>
+
+      <!-- 2. النقاط والترتيب -->
+      <div id="panel-points" class="view-panel">
+        <div id="m-points-list"></div>
+      </div>
+
+      <!-- 3. ملخص الطلاب / لوحة المشرف -->
+      <div id="panel-summary" class="view-panel">
+        <div class="stat-row">
+          <div class="mini-stat"><strong id="ms-students">0</strong><span>الطلاب</span></div>
+          <div class="mini-stat"><strong id="ms-present" style="color:#059669;">0</strong><span>حضور اليوم</span></div>
+          <div class="mini-stat"><strong id="ms-absent" style="color:#dc2626;">0</strong><span>غياب اليوم</span></div>
+        </div>
+        <div id="m-summary-list"></div>
+      </div>
+    </main>
+
+    <nav class="bottom-nav">
+      <button type="button" class="bnav-item active" id="bnav-attendance" onclick="switchMobileTab('attendance')">
+        <i class="fas fa-book-reader"></i><span>الحضور والحفظ</span>
+      </button>
+      <button type="button" class="bnav-item" id="bnav-points" onclick="switchMobileTab('points')">
+        <i class="fas fa-star"></i><span>النقاط</span>
+      </button>
+      <button type="button" class="bnav-item" id="bnav-summary" onclick="switchMobileTab('summary')">
+        <i class="fas fa-trophy"></i><span>الترتيب والطلاب</span>
+      </button>
+    </nav>
+  </section>
+
+  <div id="m-toast"></div>
+  <script src="mobile-app.js"></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "name": "كتاتيب — متابعة حلقات التحفيظ",
+  "short_name": "كتاتيب",
+  "description": "تطبيق المعلم والمشرف لمتابعة حضور وحفظ ونقاط طلاب حلقات التحفيظ",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#064e3b",
+  "theme_color": "#064e3b",
+  "lang": "ar",
+  "dir": "rtl",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

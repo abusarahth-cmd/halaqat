@@ -1,0 +1,2415 @@
+ارفع ملفات المشروع إلى مستودعك
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap"
+        rel="stylesheet">
+    <script src="xlsx.full.min.js"></script>
+    <script src="license-guard.js"></script>
+    <script src="cloud-sync.js"></script>
+    <script>
+        (function () {
+            try {
+                var raw = localStorage.getItem('katateeb_app_data_v1');
+                if (raw) {
+                    var parsed = JSON.parse(raw);
+                    var g = (parsed && parsed.center && parsed.center.gender) || 'boys';
+                    document.documentElement.className = (g === 'girls' ? 'theme-girls' : 'theme-boys');
+                } else {
+                    document.documentElement.className = 'theme-boys';
+                }
+            } catch (e) {
+                document.documentElement.className = 'theme-boys';
+            }
+        })();
+    </script>
+    <style>
+        :root {
+            --primary: #047857;
+            --primary-dark: #064e3b;
+            --primary-light: #d1fae5;
+            --gold: #d97706;
+            --gold-light: #fef3c7;
+            --secondary: #064e3b;
+            --bg-body: #f4f7f4;
+            --bg-card: #ffffff;
+            --text-main: #1f2937;
+            --text-muted: #64748b;
+            --border: #dce7df;
+            --danger: #dc2626;
+            --warning: #d97706;
+            --success: #059669;
+            --info: #0284c7;
+            --sidebar-grad: linear-gradient(180deg, #022c22 0%, #064e3b 55%, #065f46 100%);
+            --accent-line: #f59e0b;
+        }
+
+        html.theme-girls,
+        body.theme-girls {
+            --primary: #7e22ce;
+            --primary-dark: #581c87;
+            --primary-light: #f3e8ff;
+            --secondary: #4c1d95;
+            --bg-body: #faf7fc;
+            --border: #e9dff2;
+            --sidebar-grad: linear-gradient(180deg, #2e1065 0%, #4c1d95 55%, #6b21a8 100%);
+            --accent-line: #fbbf24;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Tajawal', Tahoma, Arial, sans-serif;
+        }
+
+        html,
+        body {
+            height: 100vh;
+            max-height: 100vh;
+            overflow: hidden;
+        }
+
+        body {
+            background-color: var(--bg-body);
+            color: var(--text-main);
+            display: flex;
+        }
+
+        /* زخرفة خلفية إسلامية خفيفة */
+        .islamic-pattern {
+            background-image: radial-gradient(rgba(245, 158, 11, 0.14) 1px, transparent 1px),
+                radial-gradient(rgba(16, 185, 129, 0.08) 1px, transparent 1px);
+            background-size: 26px 26px;
+            background-position: 0 0, 13px 13px;
+        }
+
+        /* شاشة الاتفاقية */
+        #terms-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 10000;
+            background: linear-gradient(135deg, #022c22 0%, #065f46 60%, #047857 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+            color: #fff;
+            overflow-y: auto;
+        }
+
+        #terms-screen.hidden,
+        #lock-screen.hidden {
+            display: none !important;
+        }
+
+        .terms-card {
+            background: rgba(255, 255, 255, 0.09);
+            backdrop-filter: blur(18px);
+            padding: 2.2rem;
+            border-radius: 1.35rem;
+            border: 1px solid rgba(251, 191, 36, 0.35);
+            width: 100%;
+            max-width: 640px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55);
+        }
+
+        .terms-content-box {
+            background: rgba(2, 44, 34, 0.55);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 0.9rem;
+            padding: 1.2rem;
+            margin: 1.15rem 0;
+            text-align: right;
+        }
+
+        .term-item {
+            display: flex;
+            gap: 0.8rem;
+            margin-bottom: 0.9rem;
+            line-height: 1.65;
+            font-size: 0.94rem;
+            color: #ecfdf5;
+        }
+
+        .term-number {
+            background: linear-gradient(135deg, #d97706, #f59e0b);
+            color: #fff;
+            min-width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 0.85rem;
+            flex-shrink: 0;
+        }
+
+        .terms-checkbox-wrap {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin: 1.1rem 0;
+            cursor: pointer;
+            user-select: none;
+            font-size: 1rem;
+            font-weight: 700;
+            color: #fde68a;
+        }
+
+        .terms-checkbox-wrap input {
+            width: 20px;
+            height: 20px;
+            accent-color: #f59e0b;
+            cursor: pointer;
+        }
+
+        .btn-gold {
+            width: 100%;
+            padding: 0.9rem;
+            font-size: 1.1rem;
+            font-weight: 800;
+            border-radius: 0.85rem;
+            background: linear-gradient(135deg, #d97706, #f59e0b);
+            color: #fff;
+            border: none;
+            cursor: pointer;
+            transition: 0.2s;
+            box-shadow: 0 6px 18px rgba(217, 119, 6, 0.38);
+        }
+
+        .btn-gold:hover:not(:disabled) {
+            transform: translateY(-1px);
+            filter: brightness(1.06);
+        }
+
+        .btn-gold:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        /* شاشة الدخول (مشرف عام / مشرف فرعي / معلم) */
+        #lock-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 9999;
+            background: linear-gradient(135deg, #022c22 0%, #064e3b 55%, #047857 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+            color: #fff;
+            overflow-y: auto;
+        }
+
+        .lock-box {
+            background: rgba(255, 255, 255, 0.09);
+            backdrop-filter: blur(18px);
+            padding: 2.2rem 2rem;
+            border-radius: 1.4rem;
+            border: 1px solid rgba(251, 191, 36, 0.35);
+            text-align: center;
+            width: 100%;
+            max-width: 490px;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.55);
+        }
+
+        .lock-logo-ring {
+            width: 82px;
+            height: 82px;
+            margin: 0 auto 1rem;
+            border-radius: 22px;
+            overflow: hidden;
+            border: 2px solid #fbbf24;
+            box-shadow: 0 0 28px rgba(251, 191, 36, 0.35);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(6, 78, 59, 0.8);
+        }
+
+        .lock-logo-ring img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .role-switcher {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px;
+            background: rgba(0, 0, 0, 0.28);
+            padding: 5px;
+            border-radius: 12px;
+            margin: 1rem 0 0.75rem;
+        }
+
+        .role-btn {
+            padding: 8px 6px;
+            border: none;
+            border-radius: 9px;
+            background: transparent;
+            color: #d1fae5;
+            font-weight: 700;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+
+        .role-btn.active {
+            background: linear-gradient(135deg, #d97706, #f59e0b);
+            color: #fff;
+            box-shadow: 0 3px 10px rgba(245, 158, 11, 0.35);
+        }
+
+        .lock-box input[type="password"] {
+            width: 100%;
+            padding: 0.85rem;
+            margin: 0.7rem 0;
+            border-radius: 0.85rem;
+            border: 2px solid rgba(251, 191, 36, 0.45);
+            background: rgba(255, 255, 255, 0.96);
+            text-align: center;
+            font-size: 1.55rem;
+            letter-spacing: 0.55rem;
+            font-weight: 800;
+            color: #022c22;
+            outline: none;
+        }
+
+        .contact-whatsapp-card {
+            background: rgba(37, 211, 102, 0.16);
+            border: 1px solid rgba(37, 211, 102, 0.4);
+            border-radius: 0.8rem;
+            padding: 0.75rem 1rem;
+            margin: 0.85rem 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.75rem;
+            color: #d1fae5;
+            cursor: pointer;
+            transition: 0.2s;
+            font-size: 0.9rem;
+            font-weight: 600;
+        }
+
+        .contact-whatsapp-card:hover {
+            background: rgba(37, 211, 102, 0.28);
+        }
+
+        /* القائمة الجانبية */
+        .sidebar {
+            width: 270px;
+            height: 100vh;
+            max-height: 100vh;
+            overflow-y: auto;
+            position: sticky;
+            top: 0;
+            background: var(--sidebar-grad);
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+            border-left: 1px solid rgba(251, 191, 36, 0.22);
+        }
+
+        .sidebar::-webkit-scrollbar {
+            width: 5px;
+        }
+
+        .sidebar::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.22);
+            border-radius: 3px;
+        }
+
+        .sidebar-header {
+            padding: 1.1rem 1rem;
+            text-align: center;
+            border-bottom: 1px solid rgba(251, 191, 36, 0.2);
+            background: rgba(0, 0, 0, 0.2);
+        }
+
+        .sidebar-brand-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.65rem;
+            margin-bottom: 0.25rem;
+        }
+
+        .sidebar-brand-row img {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            border: 1.5px solid #fbbf24;
+        }
+
+        .sidebar-header h2 {
+            font-size: 1.25rem;
+            color: #fff;
+            font-weight: 900;
+            letter-spacing: 0.3px;
+        }
+
+        .sidebar-header p {
+            font-size: 0.76rem;
+            color: #fde68a;
+            font-weight: 600;
+        }
+
+        .role-pill-sidebar {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            margin-top: 0.5rem;
+            padding: 3px 10px;
+            border-radius: 999px;
+            background: rgba(251, 191, 36, 0.18);
+            border: 1px solid rgba(251, 191, 36, 0.45);
+            color: #fef3c7;
+            font-size: 0.75rem;
+            font-weight: 700;
+        }
+
+        .nav-menu {
+            list-style: none;
+            padding: 0.6rem 0;
+            flex: 1;
+        }
+
+        .nav-item {
+            padding: 0.65rem 1.2rem;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            cursor: pointer;
+            color: #ecfdf5;
+            transition: 0.18s;
+            border-right: 4px solid transparent;
+            font-weight: 600;
+            font-size: 0.9rem;
+            user-select: none;
+        }
+
+        .nav-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+        }
+
+        .nav-item.active {
+            background: linear-gradient(90deg, rgba(251, 191, 36, 0.22) 0%, rgba(16, 185, 129, 0.12) 100%);
+            color: #fef08a;
+            border-right-color: var(--accent-line);
+            font-weight: 800;
+        }
+
+        .nav-item i {
+            width: 20px;
+            text-align: center;
+            font-size: 1rem;
+            color: #a7f3d0;
+            flex-shrink: 0;
+        }
+
+        .nav-item.active i {
+            color: #fbbf24;
+        }
+
+        .nav-divider {
+            height: 1px;
+            background: rgba(255, 255, 255, 0.12);
+            margin: 0.45rem 1.2rem;
+        }
+
+        .nav-item.hidden-role {
+            display: none !important;
+        }
+
+        .sidebar-footer {
+            padding: 0.75rem 1rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+            background: rgba(0, 0, 0, 0.22);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            font-size: 0.78rem;
+            color: #d1fae5;
+        }
+
+        /* المحتوى الرئيسي */
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .topbar {
+            background: #fff;
+            padding: 0.75rem 1.4rem;
+            border-bottom: 2px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+            flex-shrink: 0;
+            box-shadow: 0 2px 8px rgba(6, 78, 59, 0.05);
+        }
+
+        .center-badge {
+            display: flex;
+            align-items: center;
+            gap: 0.85rem;
+        }
+
+        .center-badge img {
+            width: 46px;
+            height: 46px;
+            border-radius: 12px;
+            object-fit: cover;
+            border: 2px solid var(--primary-light);
+            background: #f0fdf4;
+        }
+
+        .topbar-right {
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            flex-wrap: wrap;
+        }
+
+        .content-area {
+            flex: 1;
+            overflow-y: auto;
+            padding: 1.35rem 1.5rem 2.2rem;
+        }
+
+        .tab-section {
+            display: none;
+            animation: fadeIn 0.2s ease;
+        }
+
+        .tab-section.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(4px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .page-title {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+            margin-bottom: 1.15rem;
+            padding-bottom: 0.75rem;
+            border-bottom: 2px solid var(--border);
+        }
+
+        .page-title h1 {
+            font-size: 1.32rem;
+            font-weight: 900;
+            color: var(--secondary);
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+        }
+
+        .page-title h1 i {
+            color: var(--gold);
+        }
+
+        /* البطاقات والشبكات */
+        .grid-4 {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.25rem;
+        }
+
+        .grid-3 {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 1rem;
+            margin-bottom: 1.25rem;
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 1.1rem;
+            margin-bottom: 1.25rem;
+        }
+
+        @media (max-width: 1180px) {
+            .grid-4 {
+                grid-template-columns: repeat(2, 1fr);
+            }
+
+            .grid-3 {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        @media (max-width: 900px) {
+            .grid-2 {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .stat-card {
+            background: #fff;
+            border-radius: 1rem;
+            padding: 1.1rem 1.2rem;
+            border: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            box-shadow: 0 2px 10px rgba(6, 78, 59, 0.04);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            right: 0;
+            top: 0;
+            bottom: 0;
+            width: 4px;
+            background: var(--primary);
+        }
+
+        .stat-card.gold::before {
+            background: var(--gold);
+        }
+
+        .stat-card.danger::before {
+            background: var(--danger);
+        }
+
+        .stat-card.info::before {
+            background: var(--info);
+        }
+
+        .stat-info h4 {
+            font-size: 0.85rem;
+            color: var(--text-muted);
+            margin-bottom: 0.3rem;
+            font-weight: 700;
+        }
+
+        .stat-info .val {
+            font-size: 1.75rem;
+            font-weight: 900;
+            color: var(--secondary);
+            line-height: 1.1;
+        }
+
+        .stat-info small {
+            font-size: 0.76rem;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .stat-icon {
+            width: 50px;
+            height: 50px;
+            border-radius: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.35rem;
+            flex-shrink: 0;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border-radius: 1rem;
+            padding: 1.2rem 1.3rem;
+            border: 1px solid var(--border);
+            box-shadow: 0 2px 10px rgba(6, 78, 59, 0.04);
+            margin-bottom: 1.15rem;
+        }
+
+        .card-title {
+            font-size: 1.04rem;
+            font-weight: 800;
+            color: var(--secondary);
+            padding-bottom: 0.75rem;
+            margin-bottom: 1rem;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+
+        .card-title span i,
+        .card-title>i {
+            color: var(--primary);
+        }
+
+        /* الأزرار والشارات والنماذج */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.45rem;
+            padding: 0.55rem 1.05rem;
+            border-radius: 0.65rem;
+            font-weight: 700;
+            font-size: 0.88rem;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: 0.16s;
+            text-decoration: none;
+            white-space: nowrap;
+        }
+
+        .btn-sm {
+            padding: 0.34rem 0.68rem;
+            font-size: 0.79rem;
+            border-radius: 0.5rem;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+            color: #fff;
+            box-shadow: 0 2px 8px rgba(4, 120, 87, 0.22);
+        }
+
+        .btn-primary:hover {
+            filter: brightness(1.07);
+        }
+
+        .btn-gold-sm {
+            background: linear-gradient(135deg, #d97706, #b45309);
+            color: #fff;
+        }
+
+        .btn-gold-sm:hover {
+            filter: brightness(1.08);
+        }
+
+        .btn-success {
+            background: #16a34a;
+            color: #fff;
+        }
+
+        .btn-success:hover {
+            background: #15803d;
+        }
+
+        .btn-danger {
+            background: #ef4444;
+            color: #fff;
+        }
+
+        .btn-danger:hover {
+            background: #dc2626;
+        }
+
+        .btn-warning {
+            background: #f59e0b;
+            color: #fff;
+        }
+
+        .btn-outline {
+            background: #fff;
+            border: 1.5px solid var(--border);
+            color: var(--text-main);
+        }
+
+        .btn-outline:hover {
+            border-color: var(--primary);
+            color: var(--primary);
+            background: #f0fdf4;
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 0.28rem 0.7rem;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 800;
+        }
+
+        .badge-success {
+            background: #dcfce7;
+            color: #166534;
+            border: 1px solid #86efac;
+        }
+
+        .badge-danger {
+            background: #fee2e2;
+            color: #991b1b;
+            border: 1px solid #fca5a5;
+        }
+
+        .badge-warning {
+            background: #fef3c7;
+            color: #92400e;
+            border: 1px solid #fcd34d;
+        }
+
+        .badge-info {
+            background: #e0f2fe;
+            color: #075985;
+            border: 1px solid #7dd3fc;
+        }
+
+        .badge-gold {
+            background: linear-gradient(135deg, #fef3c7, #fde68a);
+            color: #78350f;
+            border: 1px solid #f59e0b;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 0.85rem;
+            margin-bottom: 0.9rem;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.32rem;
+        }
+
+        .form-group label {
+            font-size: 0.84rem;
+            font-weight: 700;
+            color: #334155;
+        }
+
+        .form-control {
+            padding: 0.56rem 0.8rem;
+            border-radius: 0.6rem;
+            border: 1.5px solid #cbd5e1;
+            font-size: 0.9rem;
+            color: var(--text-main);
+            background: #fff;
+            outline: none;
+            transition: 0.15s;
+        }
+
+        .form-control:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(4, 120, 87, 0.12);
+        }
+
+        /* الجداول */
+        .table-responsive {
+            overflow-x: auto;
+            border-radius: 0.75rem;
+            border: 1px solid var(--border);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.88rem;
+        }
+
+        th {
+            background: #edf6f0;
+            color: var(--secondary);
+            font-weight: 800;
+            padding: 0.72rem 0.8rem;
+            text-align: right;
+            border-bottom: 2px solid var(--border);
+            white-space: nowrap;
+        }
+
+        td {
+            padding: 0.65rem 0.8rem;
+            border-bottom: 1px solid #eef2ef;
+            vertical-align: middle;
+        }
+
+        tbody tr:hover {
+            background: #f8fcf9;
+        }
+
+        /* أزرار الحضور السريعة */
+        .att-btn-group {
+            display: inline-flex;
+            gap: 4px;
+            flex-wrap: nowrap;
+        }
+
+        .att-btn {
+            padding: 5px 9px;
+            border-radius: 7px;
+            border: 1.5px solid #cbd5e1;
+            background: #fff;
+            color: #475569;
+            font-size: 0.78rem;
+            font-weight: 800;
+            cursor: pointer;
+            transition: 0.15s;
+        }
+
+        .att-btn.present.active {
+            background: #059669;
+            border-color: #047857;
+            color: #fff;
+        }
+
+        .att-btn.absent.active {
+            background: #dc2626;
+            border-color: #b91c1c;
+            color: #fff;
+        }
+
+        .att-btn.late.active {
+            background: #d97706;
+            border-color: #b45309;
+            color: #fff;
+        }
+
+        .att-btn.excused.active {
+            background: #0284c7;
+            border-color: #0369a1;
+            color: #fff;
+        }
+
+        /* بطاقات معايير النقاط */
+        .criteria-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 11px;
+            border-radius: 9px;
+            border: 1.5px solid #e2e8f0;
+            background: #fff;
+            font-size: 0.8rem;
+            font-weight: 800;
+            cursor: pointer;
+            transition: 0.16s;
+        }
+
+        .criteria-chip:hover {
+            transform: translateY(-1px);
+            border-color: var(--gold);
+            background: #fffbeb;
+        }
+
+        /* شارات الترتيب */
+        .rank-medal {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+            font-size: 0.85rem;
+        }
+
+        .rank-1 {
+            background: linear-gradient(135deg, #fbbf24, #d97706);
+            color: #fff;
+            box-shadow: 0 2px 8px rgba(245, 158, 11, 0.45);
+        }
+
+        .rank-2 {
+            background: linear-gradient(135deg, #cbd5e1, #64748b);
+            color: #fff;
+        }
+
+        .rank-3 {
+            background: linear-gradient(135deg, #fdba74, #c2410c);
+            color: #fff;
+        }
+
+        .rank-other {
+            background: #edf6f0;
+            color: #065f46;
+        }
+
+        /* صندوق QR */
+        .qr-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: #f8fafc;
+            border: 1.5px dashed #cbd5e1;
+            border-radius: 0.9rem;
+            padding: 1.25rem;
+            text-align: center;
+        }
+
+        /* النوافذ المنبثقة Modals */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            background: rgba(2, 44, 34, 0.7);
+            backdrop-filter: blur(5px);
+            z-index: 8000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 1rem;
+        }
+
+        .modal-backdrop.open {
+            display: flex;
+        }
+
+        .modal-box {
+            background: #fff;
+            border-radius: 1.1rem;
+            width: 100%;
+            max-width: 620px;
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.4);
+        }
+
+        .modal-header {
+            background: linear-gradient(135deg, var(--primary-dark), var(--primary));
+            color: #fff;
+            padding: 1rem 1.25rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .modal-header h3 {
+            font-size: 1.08rem;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .modal-close {
+            background: rgba(255, 255, 255, 0.18);
+            border: none;
+            color: #fff;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 800;
+        }
+
+        .modal-body {
+            padding: 1.25rem;
+            overflow-y: auto;
+            flex: 1;
+        }
+
+        .modal-footer {
+            padding: 0.85rem 1.25rem;
+            background: #f8fafc;
+            border-top: 1px solid var(--border);
+            display: flex;
+            justify-content: flex-end;
+            gap: 0.6rem;
+        }
+
+        /* إشعارات Toast */
+        #toast-container {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            z-index: 12000;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .toast {
+            padding: 0.8rem 1.2rem;
+            border-radius: 0.75rem;
+            color: #fff;
+            font-weight: 700;
+            font-size: 0.88rem;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.22);
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            min-width: 260px;
+            max-width: 440px;
+            animation: slideUp 0.25s ease;
+        }
+
+        .toast.success {
+            background: linear-gradient(135deg, #059669, #047857);
+        }
+
+        .toast.error {
+            background: linear-gradient(135deg, #dc2626, #b91c1c);
+        }
+
+        .toast.info {
+            background: linear-gradient(135deg, #0284c7, #0369a1);
+        }
+
+        .toast.warning {
+            background: linear-gradient(135deg, #d97706, #b45309);
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(15px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* تبويبات داخلية فرعية */
+        .sub-tabs {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+            flex-wrap: wrap;
+        }
+
+        .sub-tab-btn {
+            padding: 0.55rem 1.1rem;
+            border-radius: 0.7rem;
+            border: 1.5px solid var(--border);
+            background: #fff;
+            color: var(--text-main);
+            font-weight: 800;
+            font-size: 0.88rem;
+            cursor: pointer;
+        }
+
+        .sub-tab-btn.active {
+            background: var(--primary);
+            color: #fff;
+            border-color: var(--primary);
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 2.2rem 1rem;
+            color: var(--text-muted);
+        }
+
+        .empty-state i {
+            font-size: 2.5rem;
+            color: #cbd5e1;
+            margin-bottom: 0.6rem;
+            display: block;
+        }
+    </style>
+</head>
+
+<body class="islamic-pattern">
+
+    <!-- 1. شاشة الاتفاقية وحفظ الحقوق -->
+    <div id="terms-screen">
+        <div class="terms-card">
+            <div style="text-align: center; margin-bottom: 1rem;">
+                <img src="icon.png" alt="كتاتيب"
+                    style="width: 68px; height: 68px; border-radius: 16px; border: 2px solid #fbbf24; margin-bottom: 0.6rem;">
+                <h2 style="font-size: 1.55rem; font-weight: 900; color: #fff;">مرحباً بكم في برنامج كتاتيب</h2>
+                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن
+                    الكريم — الإصدار 1</p>
+            </div>
+            <div class="terms-content-box">
+                <div class="term-item">
+                    <span class="term-number">1</span>
+                    <span>برنامج <strong>كتاتيب (katateeb)</strong> مخصص لإدارة حلقات التحفيظ، متابعة الحضور والحفظ
+                        والنقاط التحفيزية، والمزامنة السحابية مع جوالات المعلمين والمشرفين.</span>
+                </div>
+                <div class="term-item">
+                    <span class="term-number">2</span>
+                    <span>الترخيص خاص بهذا الجهاز فقط ولا يجوز نسخه أو إعادة توزيعه دون إذن المطور، ويأتي بفترة تجريبية
+                        مجانية لمدة 5 أيام.</span>
+                </div>
+                <div class="term-item">
+                    <span class="term-number">3</span>
+                    <span>بيانات كل مجمع حلقات معزولة تماماً برمز مجمع فريد ومفتاح أمان خاص عند تفعيل المزامنة
+                        السحابية.</span>
+                </div>
+                <div class="term-item" style="margin-bottom: 0;">
+                    <span class="term-number">4</span>
+                    <span>يُحفظ عملك محلياً على جهازك تلقائياً ويُرفع سحابياً عند الاتصال، ويُنصح بأخذ نسخة احتياطية
+                        دورية من الإعدادات.</span>
+                </div>
+            </div>
+            <label class="terms-checkbox-wrap" for="agree-terms-cb">
+                <input type="checkbox" id="agree-terms-cb"
+                    onchange="document.getElementById('btn-continue-terms').disabled = !this.checked">
+                <span>أوافق على شروط الاستخدام وحفظ الحقوق</span>
+            </label>
+            <button id="btn-continue-terms" class="btn-gold" disabled onclick="acceptTermsAndProceed()">
+                متابعة والدخول إلى كتاتيب <i class="fas fa-arrow-left"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- 2. شاشة الدخول بالرقم السري (مشرف عام / مشرف فرعي / معلم) -->
+    <div id="lock-screen">
+        <div class="lock-box">
+            <div class="lock-logo-ring">
+                <img src="icon.png" alt="كتاتيب">
+            </div>
+            <h2 style="font-size: 1.5rem; font-weight: 900; color: #fff; margin-bottom: 0.2rem;">كتاتيب — حلقات التحفيظ
+            </h2>
+            <p id="lock-center-subtitle" style="color: #fde68a; font-size: 0.88rem; font-weight: 600;">اختر صفة الدخول
+                ثم أدخل الرقم السري</p>
+
+            <div class="role-switcher">
+                <button type="button" class="role-btn active" id="role-btn-admin" onclick="selectLoginRole('admin')"><i
+                        class="fas fa-user-shield"></i> المشرف العام</button>
+                <button type="button" class="role-btn" id="role-btn-supervisor"
+                    onclick="selectLoginRole('supervisor')"><i class="fas fa-user-tie"></i> مشرف حلقات</button>
+                <button type="button" class="role-btn" id="role-btn-teacher" onclick="selectLoginRole('teacher')"><i
+                        class="fas fa-chalkboard-teacher"></i> معلم حلقة</button>
+            </div>
+
+            <p id="login-role-hint" style="color: #a7f3d0; font-size: 0.82rem; margin-bottom: 0.35rem;">أدخل الرقم السري
+                للمشرف العام (الافتراضي لأول مرة: 2129)</p>
+            <input type="password" id="unlock-pin-input" maxlength="12" placeholder="••••"
+                onkeydown="if(event.key==='Enter') unlockApp()">
+
+            <button class="btn-gold" onclick="unlockApp()">
+                <i class="fas fa-sign-in-alt"></i> دخول إلى النظام
+            </button>
+
+            <p id="lock-error"
+                style="color: #fecaca; margin-top: 0.75rem; font-size: 0.84rem; display: none; background: rgba(220, 38, 38, 0.28); padding: 0.55rem; border-radius: 0.6rem; border: 1px solid rgba(248, 113, 113, 0.45);">
+            </p>
+
+            <div class="contact-whatsapp-card"
+                onclick="openDeveloperWhatsApp('السلام عليكم، أود الدعم أو الحصول على كود تفعيل برنامج كتاتيب لحلقات التحفيظ.')">
+                <i class="fab fa-whatsapp" style="font-size: 1.6rem; color: #25d366;"></i>
+                <div style="text-align: right; line-height: 1.4;">
+                    <span style="display: block; font-size: 0.78rem; color: #a7f3d0;">للدعم الفني وتفعيل برنامج كتاتيب
+                        عبر واتساب:</span>
+                    <strong style="color: #fff; font-size: 1.02rem; letter-spacing: 0.05rem;">0538783381</strong>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- القائمة الجانبية -->
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <div class="sidebar-brand-row">
+                <img src="icon.png" alt="شعار كتاتيب">
+                <h2>كتاتيب</h2>
+            </div>
+            <p>إدارة حلقات تحفيظ القرآن الكريم</p>
+            <div class="role-pill-sidebar" id="sidebar-role-badge">
+                <i class="fas fa-user-shield"></i> <span>المشرف العام</span>
+            </div>
+        </div>
+
+        <ul class="nav-menu">
+            <li class="nav-item active" data-tab="dashboard" onclick="switchTab('dashboard', this)">
+                <i class="fas fa-mosque"></i> <span>لوحة التحكم والشرف</span>
+            </li>
+            <li class="nav-item" data-tab="attendance" onclick="switchTab('attendance', this)">
+                <i class="fas fa-book-reader"></i> <span>الحضور وتقييم الحفظ</span>
+            </li>
+            <li class="nav-item" data-tab="points" onclick="switchTab('points', this)">
+                <i class="fas fa-star"></i> <span>النقاط والتحفيز</span>
+            </li>
+            <li class="nav-item" data-tab="circles" data-roles="admin,supervisor" onclick="switchTab('circles', this)">
+                <i class="fas fa-chalkboard-teacher"></i> <span>الحلقات والمعلمين</span>
+            </li>
+            <li class="nav-item" data-tab="students" data-roles="admin,supervisor"
+                onclick="switchTab('students', this)">
+                <i class="fas fa-user-graduate"></i> <span>الطلاب والتوزيع</span>
+            </li>
+            <li class="nav-item" data-tab="reports" onclick="switchTab('reports', this)">
+                <i class="fas fa-file-alt"></i> <span>الكشوف والشهادات</span>
+            </li>
+            <li class="nav-item" data-tab="settings" data-roles="admin" onclick="switchTab('settings', this)">
+                <i class="fas fa-cog"></i> <span>الإعدادات والسحابة والواتساب</span>
+            </li>
+            <div class="nav-divider"></div>
+            <li class="nav-item" data-tab="subscription" data-roles="admin" onclick="switchTab('subscription', this)">
+                <i class="fas fa-crown" style="color: #fbbf24;"></i> <span>الاشتراك والتفعيل</span>
+            </li>
+            <li class="nav-item" onclick="lockApp()">
+                <i class="fas fa-lock" style="color: #fcd34d;"></i> <span>تبديل المستخدم / قفل</span>
+            </li>
+            <li class="nav-item" onclick="exitApp()">
+                <i class="fas fa-sign-out-alt" style="color: #fca5a5;"></i> <span>خروج</span>
+            </li>
+        </ul>
+
+        <div class="sidebar-footer">
+            <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: 800;">
+                <i class="fas fa-code-branch" style="color: #fbbf24;"></i>
+                <span id="sidebar-app-version">الإصدار 1 (v1)</span>
+            </span>
+            <button type="button" id="btn-sidebar-check-update" onclick="checkForAppUpdates(true)"
+                style="background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(251,191,36,0.35); border-radius: 6px; padding: 3px 8px; font-size: 0.74rem; font-weight: 700; cursor: pointer;">
+                <i class="fas fa-sync-alt"></i> تحديث
+            </button>
+        </div>
+    </aside>
+
+    <!-- المحتوى الرئيسي -->
+    <main class="main-content">
+        <header class="topbar">
+            <div class="center-badge">
+                <img id="top-center-logo" src="icon.png" alt="الشعار">
+                <div>
+                    <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                        <h3 id="top-center-name" style="font-size: 1.05rem; font-weight: 900; color: var(--secondary);">
+                            مجمع حلقات تحفيظ القرآن الكريم</h3>
+                        <span id="top-center-code-badge" class="badge badge-gold"
+                            title="رمز المجمع الخاص بدخول المعلمين على الجوال">رمز المجمع: ---</span>
+                    </div>
+                    <p id="top-center-org" style="font-size: 0.8rem; color: var(--text-muted); font-weight: 600;">
+                        الجمعية الخيرية لتحفيظ القرآن الكريم — قسم البنين</p>
+                </div>
+            </div>
+            <div class="topbar-right">
+                <button type="button" id="btn-top-cloud-sync" class="badge badge-info" style="cursor: pointer;"
+                    onclick="triggerCloudSync(true)" title="اضغط للمزامنة الفورية مع السحابة">
+                    <i class="fas fa-cloud"></i> <span id="top-cloud-status-text">محلي (اضغط للمزامنة)</span>
+                </button>
+                <div id="licenseHeaderBadgeContainer"></div>
+                <span id="whatsapp-status-badge" class="badge badge-danger" style="cursor: pointer;"
+                    onclick="switchTab('settings')" title="حالة ربط الواتساب">
+                    <i class="fab fa-whatsapp"></i> واتساب غير متصل
+                </span>
+            </div>
+        </header>
+
+        <div class="content-area">
+
+            <!-- ========================================================== -->
+            <!-- 1. لوحة التحكم ولوحة الشرف                                 -->
+            <!-- ========================================================== -->
+            <section id="tab-dashboard" class="tab-section active">
+                <div class="page-title">
+                    <h1><i class="fas fa-mosque"></i> لوحة التحكم ومتابعة الحلقات</h1>
+                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                        <select id="dash-circle-filter" class="form-control" style="min-width: 190px; font-weight: 700;"
+                            onchange="renderDashboard()">
+                            <option value="all">جميع الحلقات المتاحة</option>
+                        </select>
+                        <button type="button" class="btn btn-primary" onclick="switchTab('attendance')"><i
+                                class="fas fa-check-circle"></i> رصد الحضور والحفظ</button>
+                        <button type="button" class="btn btn-gold-sm" onclick="switchTab('points')"><i
+                                class="fas fa-star"></i> منح نقاط</button>
+                    </div>
+                </div>
+
+                <div class="grid-4">
+                    <div class="stat-card">
+                        <div class="stat-info">
+                            <h4>عدد الحلقات</h4>
+                            <div class="val" id="stat-circles">0</div>
+                            <small id="stat-teachers-sub">المعلمون: 0</small>
+                        </div>
+                        <div class="stat-icon" style="background: #d1fae5; color: #047857;"><i
+                                class="fas fa-mosque"></i></div>
+                    </div>
+                    <div class="stat-card info">
+                        <div class="stat-info">
+                            <h4>إجمالي الطلاب</h4>
+                            <div class="val" id="stat-students">0</div>
+                            <small id="stat-unassigned-sub">غير مسندين: 0</small>
+                        </div>
+                        <div class="stat-icon" style="background: #e0f2fe; color: #0284c7;"><i
+                                class="fas fa-user-graduate"></i></div>
+                    </div>
+                    <div class="stat-card gold">
+                        <div class="stat-info">
+                            <h4>الحضور اليوم</h4>
+                            <div class="val" id="stat-today-present">0</div>
+                            <small id="stat-today-absent-sub">الغياب اليوم: 0</small>
+                        </div>
+                        <div class="stat-icon" style="background: #fef3c7; color: #d97706;"><i
+                                class="fas fa-calendar-check"></i></div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-info">
+                            <h4>إجمالي النقاط التحفيزية</h4>
+                            <div class="val" id="stat-total-points" style="color: #b45309;">0</div>
+                            <small id="stat-top-student-sub">المتصدر: ---</small>
+                        </div>
+                        <div class="stat-icon" style="background: #fef9c3; color: #ca8a04;"><i
+                                class="fas fa-trophy"></i></div>
+                    </div>
+                </div>
+
+                <!-- لوحة الشرف: ترتيب أفضل الطلاب بالنقاط -->
+                <div class="card">
+                    <div class="card-title">
+                        <span><i class="fas fa-trophy" style="color: #d97706;"></i> لوحة الشرف — ترتيب أفضل الطلاب
+                            بالنقاط</span>
+                        <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+                            <button type="button" class="btn btn-sm btn-outline" onclick="exportTopStudentsExcel()"><i
+                                    class="fas fa-file-excel" style="color: #16a34a;"></i> تصدير إكسل</button>
+                            <button type="button" class="btn btn-sm btn-gold-sm" onclick="printLeaderboardReport()"><i
+                                    class="fas fa-print"></i> طباعة كشف المتفوقين</button>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="width: 65px;">المركز</th>
+                                    <th>اسم الطالب</th>
+                                    <th>الحلقة</th>
+                                    <th>المعلم</th>
+                                    <th>أيام الحضور</th>
+                                    <th>أيام الغياب</th>
+                                    <th>مجموع النقاط</th>
+                                    <th style="text-align: center;">إجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dash-leaderboard-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- الطلاب المواظبون + الطلاب الأكثر غياباً -->
+                <div class="grid-2">
+                    <div class="card" style="border-top: 3px solid #059669;">
+                        <div class="card-title">
+                            <span><i class="fas fa-award" style="color: #059669;"></i> الطلاب المواظبون (لم يُسجل لهم
+                                غياب)</span>
+                            <span id="dash-perfect-count" class="badge badge-success">0 طالب</span>
+                        </div>
+                        <div class="table-responsive" style="max-height: 310px; overflow-y: auto;">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>الطالب</th>
+                                        <th>الحلقة</th>
+                                        <th>أيام الحضور</th>
+                                        <th>النقاط</th>
+                                        <th>تقدير</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="dash-perfect-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="card" style="border-top: 3px solid #dc2626;">
+                        <div class="card-title">
+                            <span><i class="fas fa-exclamation-triangle" style="color: #dc2626;"></i> الطلاب الأكثر
+                                غياباً (متابعة ولي الأمر)</span>
+                            <span id="dash-absent-count" class="badge badge-danger">0 طالب</span>
+                        </div>
+                        <div class="table-responsive" style="max-height: 310px; overflow-y: auto;">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>الطالب</th>
+                                        <th>الحلقة</th>
+                                        <th>أيام الغياب</th>
+                                        <th>جوال ولي الأمر</th>
+                                        <th>تنبيه واتساب</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="dash-most-absent-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ملخص الحلقات -->
+                <div class="card">
+                    <div class="card-title">
+                        <span><i class="fas fa-layer-group"></i> متابعة الحلقات اليومية</span>
+                        <span id="dash-today-label" class="badge badge-info">تاريخ اليوم</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>اسم الحلقة</th>
+                                    <th>المعلم</th>
+                                    <th>الفترة</th>
+                                    <th>عدد الطلاب</th>
+                                    <th>الحاضرون اليوم</th>
+                                    <th>الغائبون اليوم</th>
+                                    <th>متوسط النقاط</th>
+                                    <th style="text-align: center;">فتح المتابعة</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dash-circles-summary-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========================================================== -->
+            <!-- 2. الحضور اليومي وتقييم الحفظ والمراجعة                    -->
+            <!-- ========================================================== -->
+            <section id="tab-attendance" class="tab-section">
+                <div class="page-title">
+                    <h1><i class="fas fa-book-reader"></i> المتابعة اليومية — الحضور وتقييم الحفظ</h1>
+                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+                        <select id="att-circle-select" class="form-control" style="min-width: 210px; font-weight: 700;"
+                            onchange="renderAttendanceTab()"></select>
+                        <input type="date" id="att-date-input" class="form-control" onchange="renderAttendanceTab()">
+                        <button type="button" class="btn btn-success" onclick="markAllPresent()"><i
+                                class="fas fa-check-double"></i> تحضير الكل حاضر</button>
+                        <button type="button" class="btn btn-primary" onclick="saveAttendanceAndSync()"><i
+                                class="fas fa-save"></i> حفظ ومزامنة</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">
+                        <span id="att-circle-heading"><i class="fas fa-users"></i> كشف المتابعة اليومية للحلقة</span>
+                        <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;" id="att-quick-stats"></div>
+                    </div>
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="width: 45px;">#</th>
+                                    <th>اسم الطالب</th>
+                                    <th style="min-width: 235px;">الحالة الحضورية</th>
+                                    <th style="min-width: 145px;">الحفظ الجديد (السورة/الآيات)</th>
+                                    <th style="min-width: 115px;">تقدير الحفظ</th>
+                                    <th style="min-width: 135px;">المراجعة والتقدير</th>
+                                    <th>ملاحظة / واتساب</th>
+                                </tr>
+                            </thead>
+                            <tbody id="att-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========================================================== -->
+            <!-- 3. تبويب النقاط والتحفيز                                   -->
+            <!-- ========================================================== -->
+            <section id="tab-points" class="tab-section">
+                <div class="page-title">
+                    <h1><i class="fas fa-star"></i> نظام النقاط التحفيزية والانضباط</h1>
+                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                        <select id="pts-circle-select" class="form-control" style="min-width: 210px; font-weight: 700;"
+                            onchange="renderPointsTab()"></select>
+                        <button type="button" class="btn btn-outline" id="btn-manage-criteria"
+                            onclick="openCriteriaModal()"><i class="fas fa-sliders-h"></i> تعديل معايير النقاط</button>
+                        <button type="button" class="btn btn-gold-sm" onclick="openCustomPointsModal()"><i
+                                class="fas fa-plus-circle"></i> منح/خصم نقاط مخصصة</button>
+                    </div>
+                </div>
+
+                <div class="card"
+                    style="background: linear-gradient(135deg, #fffbeb 0%, #ffffff 100%); border-color: #fde68a;">
+                    <div class="card-title" style="border-bottom-color: #fde68a;">
+                        <span><i class="fas fa-medal" style="color: #d97706;"></i> معايير منح النقاط السريعة (اضغط بجانب
+                            أي طالب لإضافة النقاط فوراً)</span>
+                    </div>
+                    <div id="pts-criteria-legend" style="display: flex; gap: 0.6rem; flex-wrap: wrap;"></div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">
+                        <span><i class="fas fa-users"></i> منح النقاط لطلاب الحلقة</span>
+                        <span id="pts-circle-total-badge" class="badge badge-gold">إجمالي نقاط الحلقة: 0</span>
+                    </div>
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="width: 55px;">المركز</th>
+                                    <th>اسم الطالب</th>
+                                    <th style="width: 105px;">الرصيد الحالي</th>
+                                    <th>منح سريع (الانضباط / جودة الحفظ / الأخلاق / الهدوء)</th>
+                                    <th style="width: 115px; text-align: center;">سجل الطالب</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pts-students-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-title">
+                        <span><i class="fas fa-history"></i> أحدث حركات النقاط المسجلة</span>
+                    </div>
+                    <div class="table-responsive" style="max-height: 280px; overflow-y: auto;">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>التاريخ</th>
+                                    <th>الطالب</th>
+                                    <th>الحلقة</th>
+                                    <th>المعيار / السبب</th>
+                                    <th>النقاط</th>
+                                    <th>بواسطة</th>
+                                    <th>حذف</th>
+                                </tr>
+                            </thead>
+                            <tbody id="pts-recent-logs-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========================================================== -->
+            <!-- 4. الحلقات والمعلمين                                       -->
+            <!-- ========================================================== -->
+            <section id="tab-circles" class="tab-section">
+                <div class="page-title">
+                    <h1><i class="fas fa-chalkboard-teacher"></i> إدارة الحلقات والمعلمين</h1>
+                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                        <button type="button" class="btn btn-primary" onclick="openCircleModal()"><i
+                                class="fas fa-plus"></i> إضافة حلقة</button>
+                        <button type="button" class="btn btn-gold-sm" onclick="openTeacherModal()"><i
+                                class="fas fa-user-plus"></i> إضافة معلم</button>
+                        <button type="button" class="btn btn-outline" onclick="downloadTeachersTemplate()"><i
+                                class="fas fa-download"></i> قالب إكسل للمعلمين</button>
+                        <label class="btn btn-success" style="cursor: pointer;">
+                            <i class="fas fa-file-excel"></i> استيراد معلمين إكسل
+                            <input type="file" accept=".xlsx,.xls,.csv" style="display: none;"
+                                onchange="importTeachersExcel(event)">
+                        </label>
+                    </div>
+                </div>
+
+                <div class="grid-2">
+                    <!-- جدول الحلقات -->
+                    <div class="card">
+                        <div class="card-title">
+                            <span><i class="fas fa-mosque"></i> قائمة الحلقات (<span
+                                    id="circles-count-lbl">0</span>)</span>
+                            <button type="button" class="btn btn-sm btn-outline" onclick="quickCreate15Circles()"><i
+                                    class="fas fa-magic"></i> إنشاء حلقات سريعة</button>
+                        </div>
+                        <div class="table-responsive">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>#</th>
+                                        <th>اسم الحلقة</th>
+                                        <th>الفترة</th>
+                                        <th>المعلم المسند</th>
+                                        <th>الطلاب</th>
+                                        <th>إجراءات</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="circles-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- جدول المعلمين وروابط الدخول -->
+                    <div class="card">
+                        <div class="card-title">
+                            <span><i class="fas fa-user-tie"></i> قائمة المعلمين وأرقام الدخول السرية (<span
+                                    id="teachers-count-lbl">0</span>)</span>
+                            <button type="button" class="btn btn-sm btn-success"
+                                onclick="sendAllTeachersLoginWhatsApp()"><i class="fab fa-whatsapp"></i> إرسال روابط
+                                الدخول للجميع</button>
+                        </div>
+                        <div class="table-responsive">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>المعلم</th>
+                                        <th>الجوال</th>
+                                        <th>الحلقة المسندة</th>
+                                        <th>الرقم السري</th>
+                                        <th>دخول الجوال / إجراءات</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="teachers-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========================================================== -->
+            <!-- 5. إدارة الطلاب وإسنادهم للحلقات                           -->
+            <!-- ========================================================== -->
+            <section id="tab-students" class="tab-section">
+                <div class="page-title">
+                    <h1><i class="fas fa-user-graduate"></i> إدارة الطلاب وتوزيعهم على الحلقات</h1>
+                    <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                        <button type="button" class="btn btn-primary" onclick="openStudentModal()"><i
+                                class="fas fa-user-plus"></i> إضافة طالب يدوياً</button>
+                        <button type="button" class="btn btn-outline" onclick="downloadStudentsTemplate()"><i
+                                class="fas fa-download"></i> قالب إكسل للطلاب</button>
+                        <label class="btn btn-success" style="cursor: pointer;">
+                            <i class="fas fa-file-excel"></i> استيراد طلاب إكسل
+                            <input type="file" accept=".xlsx,.xls,.csv" style="display: none;"
+                                onchange="importStudentsExcel(event)">
+                        </label>
+                        <button type="button" class="btn btn-gold-sm" onclick="autoDistributeUnassigned()"><i
+                                class="fas fa-random"></i> توزيع تلقائي لغير المسندين</button>
+                        <button type="button" class="btn btn-outline" onclick="openBulkWhatsAppModal()"><i
+                                class="fab fa-whatsapp" style="color: #16a34a;"></i> مراسلة جماعية</button>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div
+                        style="display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; margin-bottom: 1rem;">
+                        <input type="text" id="std-search-input" class="form-control" style="flex: 1; min-width: 220px;"
+                            placeholder="ابحث باسم الطالب أو رقم الهوية أو جوال ولي الأمر..."
+                            oninput="renderStudentsTab()">
+                        <select id="std-circle-filter" class="form-control" style="min-width: 200px;"
+                            onchange="renderStudentsTab()">
+                            <option value="all">جميع الحلقات</option>
+                            <option value="unassigned">طلاب غير مسندين لحلقة</option>
+                        </select>
+                        <div
+                            style="display: flex; gap: 0.4rem; align-items: center; background: #f0fdf4; padding: 0.35rem 0.65rem; border-radius: 0.65rem; border: 1px solid #bbf7d0;">
+                            <span style="font-size: 0.82rem; font-weight: 700; color: #065f46;">إسناد المحددين
+                                إلى:</span>
+                            <select id="std-bulk-assign-circle" class="form-control"
+                                style="padding: 0.32rem 0.5rem; font-size: 0.82rem;"></select>
+                            <button type="button" class="btn btn-sm btn-primary"
+                                onclick="bulkAssignSelectedStudents()">تنفيذ</button>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th style="width: 36px;"><input type="checkbox" id="std-select-all"
+                                            onchange="toggleSelectAllStudents(this.checked)"></th>
+                                    <th style="width: 45px;">#</th>
+                                    <th>اسم الطالب</th>
+                                    <th>الهوية الوطنية</th>
+                                    <th>جوال ولي الأمر</th>
+                                    <th>الحلقة المسندة</th>
+                                    <th>النقاط</th>
+                                    <th>الغياب</th>
+                                    <th style="text-align: center;">إجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="students-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========================================================== -->
+            <!-- 6. التقارير والكشوف والشهادات                              -->
+            <!-- ========================================================== -->
+            <section id="tab-reports" class="tab-section">
+                <div class="page-title">
+                    <h1><i class="fas fa-file-alt"></i> الكشوف والتقارير وشهادات التفوق</h1>
+                </div>
+
+                <div class="card">
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label>اختر الحلقة:</label>
+                            <select id="rep-circle-select" class="form-control"></select>
+                        </div>
+                        <div class="form-group">
+                            <label>من تاريخ:</label>
+                            <input type="date" id="rep-from-date" class="form-control">
+                        </div>
+                        <div class="form-group">
+                            <label>إلى تاريخ:</label>
+                            <input type="date" id="rep-to-date" class="form-control">
+                        </div>
+                    </div>
+
+                    <div class="grid-3" style="margin-top: 1rem;">
+                        <div class="card"
+                            style="margin-bottom: 0; text-align: center; border-top: 3px solid var(--primary);">
+                            <i class="fas fa-clipboard-list fa-2x"
+                                style="color: var(--primary); margin-bottom: 0.6rem;"></i>
+                            <h3 style="margin-bottom: 0.4rem;">كشف الحضور والحفظ للحلقة</h3>
+                            <p style="font-size: 0.84rem; color: var(--text-muted); margin-bottom: 0.9rem;">كشف تفصيلي
+                                بالحضور والغياب وآخر حفظ لكل طالب.</p>
+                            <div style="display: flex; gap: 0.45rem; justify-content: center;">
+                                <button type="button" class="btn btn-sm btn-primary"
+                                    onclick="exportReport('attendance', 'pdf')"><i class="fas fa-file-pdf"></i>
+                                    PDF</button>
+                                <button type="button" class="btn btn-sm btn-outline"
+                                    onclick="exportReport('attendance', 'word')"><i class="fas fa-file-word"></i>
+                                    Word</button>
+                                <button type="button" class="btn btn-sm btn-success"
+                                    onclick="exportReport('attendance', 'excel')"><i class="fas fa-file-excel"></i>
+                                    إكسل</button>
+                            </div>
+                        </div>
+
+                        <div class="card"
+                            style="margin-bottom: 0; text-align: center; border-top: 3px solid var(--gold);">
+                            <i class="fas fa-trophy fa-2x" style="color: var(--gold); margin-bottom: 0.6rem;"></i>
+                            <h3 style="margin-bottom: 0.4rem;">كشف ترتيب النقاط والشرف</h3>
+                            <p style="font-size: 0.84rem; color: var(--text-muted); margin-bottom: 0.9rem;">ترتيب أفضل
+                                الطلاب في النقاط والانضباط وجودة الحفظ.</p>
+                            <div style="display: flex; gap: 0.45rem; justify-content: center;">
+                                <button type="button" class="btn btn-sm btn-gold-sm"
+                                    onclick="exportReport('points', 'pdf')"><i class="fas fa-file-pdf"></i> PDF</button>
+                                <button type="button" class="btn btn-sm btn-outline"
+                                    onclick="exportReport('points', 'word')"><i class="fas fa-file-word"></i>
+                                    Word</button>
+                                <button type="button" class="btn btn-sm btn-success"
+                                    onclick="exportReport('points', 'excel')"><i class="fas fa-file-excel"></i>
+                                    إكسل</button>
+                            </div>
+                        </div>
+
+                        <div class="card" style="margin-bottom: 0; text-align: center; border-top: 3px solid #0284c7;">
+                            <i class="fas fa-certificate fa-2x" style="color: #0284c7; margin-bottom: 0.6rem;"></i>
+                            <h3 style="margin-bottom: 0.4rem;">شهادة شكر وتفوق لأوائل النقاط</h3>
+                            <p style="font-size: 0.84rem; color: var(--text-muted); margin-bottom: 0.9rem;">طباعة شهادات
+                                تفوق مزخرفة لأفضل 3 طلاب بالحلقة أو المجمع.</p>
+                            <div style="display: flex; gap: 0.45rem; justify-content: center;">
+                                <button type="button" class="btn btn-sm btn-primary"
+                                    onclick="exportReport('certificates', 'pdf')"><i class="fas fa-award"></i> حفظ
+                                    الشهادات PDF</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========================================================== -->
+            <!-- 7. الإعدادات والمشرفين والسحابة والواتساب والنسخ الاحتياطي  -->
+            <!-- ========================================================== -->
+            <section id="tab-settings" class="tab-section">
+                <div class="page-title">
+                    <h1><i class="fas fa-cog"></i> إعدادات المجمع والمشرفين والسحابة والواتساب</h1>
+                </div>
+
+                <div class="grid-2">
+                    <!-- بيانات المجمع والشعار -->
+                    <div class="card">
+                        <div class="card-title"><span><i class="fas fa-mosque"></i> بيانات مجمع الحلقات والهوية</span>
+                        </div>
+                        <div class="form-grid">
+                            <div class="form-group">
+                                <label>اسم المجمع / الجامع / الحلقات:</label>
+                                <input type="text" id="set-center-name" class="form-control"
+                                    placeholder="مثال: مجمع حلقات جامع الراجحي">
+                            </div>
+                            <div class="form-group">
+                                <label>الجمعية / الجهة المشرفة:</label>
+                                <input type="text" id="set-org-name" class="form-control"
+                                    placeholder="مثال: جمعية تحفيظ القرآن الكريم">
+                            </div>
+                            <div class="form-group">
+                                <label>اسم المشرف العام:</label>
+                                <input type="text" id="set-general-supervisor" class="form-control">
+                            </div>
+                            <div class="form-group">
+                                <label>القسم والهوية اللونية:</label>
+                                <select id="set-gender" class="form-control">
+                                    <option value="boys">حلقات البنين (الأخضر الزمردي والذهبي)</option>
+                                    <option value="girls">دور التحفيظ النسائية (البنفسجي الملكي والذهبي)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-group" style="margin-bottom: 1rem;">
+                            <label>رفع شعار المجمع / الحلقة:</label>
+                            <div style="display: flex; align-items: center; gap: 0.75rem;">
+                                <img id="set-logo-preview" src="icon.png"
+                                    style="width: 48px; height: 48px; border-radius: 10px; object-fit: cover; border: 1.5px solid var(--border);">
+                                <input type="file" id="set-logo-input" class="form-control" accept="image/*"
+                                    style="flex: 1;" onchange="handleCenterLogoUpload(event)">
+                            </div>
+                        </div>
+                        <button type="button" class="btn btn-primary" onclick="saveCenterSettings()"><i
+                                class="fas fa-save"></i> حفظ بيانات المجمع</button>
+                    </div>
+
+                    <!-- ربط الواتساب الحقيقي من حساب المشرف -->
+                    <div class="card">
+                        <div class="card-title">
+                            <span><i class="fab fa-whatsapp" style="color: #25d366;"></i> ربط واتساب المشرف بالبرنامج
+                                (QR)</span>
+                            <span id="wa-connection-indicator" class="badge badge-danger">غير متصل</span>
+                        </div>
+                        <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.85rem;">
+                            امسح الباركود من واتساب في جوال المشرف (<strong style="color: var(--secondary);">الأجهزة
+                                المرتبطة &gt; ربط جهاز</strong>) ليظهر باسم <strong>«كتاتيب - حلقات التحفيظ»</strong>.
+                        </p>
+                        <div id="wa-qr-container" class="qr-box">
+                            <div
+                                style="width: 175px; height: 175px; display: flex; align-items: center; justify-content: center; background: #fff; padding: 6px; border-radius: 10px; border: 1px solid #cbd5e1;">
+                                <img id="wa-qr-img" src="" alt="WhatsApp QR"
+                                    style="width: 165px; height: 165px; object-fit: contain; display: none;">
+                                <div id="wa-qr-spinner" style="text-align: center; color: var(--text-muted);">
+                                    <i class="fas fa-spinner fa-spin fa-2x"
+                                        style="color: #25d366; margin-bottom: 0.4rem;"></i>
+                                    <div style="font-size: 0.8rem; font-weight: 700;">جاري تحميل رمز الواتساب...</div>
+                                </div>
+                            </div>
+                            <p id="wa-qr-text" style="font-weight: 700; font-size: 0.85rem; margin: 0.65rem 0 0.5rem;">
+                                بانتظار مسح الرمز...</p>
+                            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; justify-content: center;">
+                                <button type="button" class="btn btn-sm btn-outline"
+                                    onclick="triggerRefreshWhatsAppQR()"><i class="fas fa-sync"></i> تحديث
+                                    الرمز</button>
+                                <button type="button" class="btn btn-sm btn-outline"
+                                    onclick="triggerShowWhatsAppWindow()"><i class="fas fa-external-link-alt"></i> فتح
+                                    نافذة الواتساب</button>
+                            </div>
+                        </div>
+
+                        <div id="wa-connected-container" class="qr-box"
+                            style="display: none; background: #f0fdf4; border-color: #86efac;">
+                            <i class="fab fa-whatsapp fa-3x" style="color: #16a34a; margin-bottom: 0.5rem;"></i>
+                            <h3 style="color: #15803d; margin-bottom: 0.35rem;">متصل بالواتساب بنجاح</h3>
+                            <p style="font-size: 0.84rem; color: #166534; margin-bottom: 0.9rem;">الجلسة نشطة باسم
+                                «كتاتيب - حلقات التحفيظ» وجاهزة لإرسال روابط المعلمين وتقارير أولياء الأمور.</p>
+                            <div style="display: flex; gap: 0.5rem;">
+                                <button type="button" class="btn btn-sm btn-danger" onclick="triggerLogoutWhatsApp()"><i
+                                        class="fas fa-sign-out-alt"></i> إلغاء الربط</button>
+                                <button type="button" class="btn btn-sm btn-outline"
+                                    onclick="triggerShowWhatsAppWindow()"><i class="fas fa-comments"></i> عرض
+                                    المحادثات</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- إدارة المشرفين الفرعيين وصلاحيات الحلقات -->
+                <div class="card">
+                    <div class="card-title">
+                        <span><i class="fas fa-user-shield"></i> إدارة المشرفين على الحلقات (كل مشرف يشرف على حلقة أو
+                            أكثر)</span>
+                        <button type="button" class="btn btn-sm btn-primary" onclick="openSupervisorModal()"><i
+                                class="fas fa-plus"></i> إضافة مشرف</button>
+                    </div>
+                    <div class="table-responsive">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>اسم المشرف</th>
+                                    <th>رقم الجوال</th>
+                                    <th>الرقم السري للدخول</th>
+                                    <th>الحلقات المسندة له</th>
+                                    <th>إجراءات</th>
+                                </tr>
+                            </thead>
+                            <tbody id="supervisors-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- المزامنة السحابية وتطبيق الجوال -->
+                <div class="card" style="border-right: 4px solid var(--gold);">
+                    <div class="card-title">
+                        <span><i class="fas fa-cloud-upload-alt" style="color: var(--gold);"></i> المزامنة السحابية
+                            ورابط تطبيق الجوال للمعلمين</span>
+                        <span id="settings-cloud-badge" class="badge badge-warning">وضع محلي</span>
+                    </div>
+                    <div class="grid-2" style="margin-bottom: 0;">
+                        <div>
+                            <div
+                                style="background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 0.85rem; padding: 0.9rem; margin-bottom: 0.9rem;">
+                                <div style="font-size: 0.82rem; font-weight: 700; color: #065f46;">رمز المجمع الفريد
+                                    (معزول عن بقية المجمعات):</div>
+                                <div
+                                    style="display: flex; align-items: center; justify-content: space-between; margin-top: 0.3rem;">
+                                    <strong id="set-center-code-display"
+                                        style="font-family: monospace; font-size: 1.45rem; color: #022c22; letter-spacing: 2px;">KTB-0000</strong>
+                                    <button type="button" class="btn btn-sm btn-outline"
+                                        onclick="copyTextQuick(document.getElementById('set-center-code-display').innerText, 'تم نسخ رمز المجمع')"><i
+                                            class="fas fa-copy"></i> نسخ</button>
+                                </div>
+                            </div>
+
+                            <div class="form-group" style="margin-bottom: 0.7rem;">
+                                <label>رابط تطبيق الجوال (GitHub Pages):</label>
+                                <input type="text" id="set-mobile-url" class="form-control" dir="ltr"
+                                    placeholder="https://abusarahth-cmd.github.io/halaqat/">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 0.7rem;">
+                                <label>رابط مشروع السحابة (Supabase Project URL):</label>
+                                <input type="text" id="set-cloud-url" class="form-control" dir="ltr"
+                                    placeholder="https://xxxxxxxx.supabase.co">
+                            </div>
+                            <div class="form-group" style="margin-bottom: 0.9rem;">
+                                <label>مفتاح السحابة العام (Supabase Anon Key):</label>
+                                <input type="password" id="set-cloud-key" class="form-control" dir="ltr"
+                                    placeholder="eyJhbGciOiJIUzI1NiIs...">
+                            </div>
+                            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                                <button type="button" class="btn btn-primary" onclick="saveCloudSettings()"><i
+                                        class="fas fa-save"></i> حفظ إعدادات السحابة</button>
+                                <button type="button" class="btn btn-gold-sm" onclick="triggerCloudSync(true)"><i
+                                        class="fas fa-sync"></i> مزامنة فورية الآن</button>
+                            </div>
+                            <p id="settings-last-sync-text"
+                                style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.65rem; font-weight: 600;">
+                                آخر مزامنة: لم تتم بعد</p>
+                        </div>
+
+                        <div class="qr-box">
+                            <h4 style="color: var(--secondary); margin-bottom: 0.5rem;"><i
+                                    class="fas fa-mobile-alt"></i> باركود دخول المعلمين والمشرفين من الجوال</h4>
+                            <img id="mobile-portal-qr" src="" alt="QR للجوال"
+                                style="width: 170px; height: 170px; border-radius: 10px; border: 2px solid #d1fae5; background: #fff; padding: 6px; margin-bottom: 0.65rem;">
+                            <p
+                                style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.65rem; max-width: 300px;">
+                                يمسح المعلم هذا الباركود أو يفتح الرابط المرسل له بالواتساب ثم يدخل برقمه السري ليجد
+                                <strong>حلقته وطلابه فقط</strong>.
+                            </p>
+                            <button type="button" class="btn btn-sm btn-outline" onclick="copyMobilePortalLink()"><i
+                                    class="fas fa-link"></i> نسخ رابط الجوال المربوط برمز المجمع</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="grid-2">
+                    <!-- النسخ الاحتياطي + تغيير PIN -->
+                    <div class="card">
+                        <div class="card-title"><span><i class="fas fa-database"></i> النسخ الاحتياطي وتغيير الرقم
+                                السري</span></div>
+                        <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.85rem;">تصدير أو
+                            استعادة نسخة احتياطية كاملة لجميع الحلقات والطلاب والمعلمين والحضور والنقاط في ملف JSON
+                            واحد.</p>
+                        <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 1.2rem;">
+                            <button type="button" class="btn btn-success" onclick="exportFullBackup()"><i
+                                    class="fas fa-file-export"></i> تصدير نسخة احتياطية</button>
+                            <label class="btn btn-warning" style="cursor: pointer;">
+                                <i class="fas fa-file-import"></i> استعادة نسخة احتياطية
+                                <input type="file" accept=".json" style="display: none;"
+                                    onchange="importFullBackup(event)">
+                            </label>
+                        </div>
+                        <hr style="border: none; border-top: 1px solid var(--border); margin: 1rem 0;">
+                        <h4 style="font-size: 0.94rem; color: var(--secondary); margin-bottom: 0.65rem;"><i
+                                class="fas fa-key" style="color: var(--gold);"></i> تغيير الرقم السري للمشرف العام</h4>
+                        <div class="form-grid" style="margin-bottom: 0.65rem;">
+                            <input type="password" id="change-current-pin" class="form-control"
+                                placeholder="الرقم السري الحالي">
+                            <input type="password" id="change-new-pin" class="form-control"
+                                placeholder="الرقم السري الجديد">
+                        </div>
+                        <button type="button" class="btn btn-sm btn-primary" onclick="changeAdminPin()"><i
+                                class="fas fa-check"></i> تحديث الرقم السري</button>
+                    </div>
+
+                    <!-- التحديث التلقائي أونلاين -->
+                    <div class="card" style="border-right: 4px solid #0284c7;">
+                        <div class="card-title">
+                            <span><i class="fas fa-cloud-download-alt" style="color: #0284c7;"></i> التحديث التلقائي
+                                أونلاين (GitHub)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 1 (v1)</span>
+                        </div>
+                        <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.85rem;">
+                            مرتبط بمستودع التحديثات المستقل <code dir="ltr">abusarahth-cmd/halaqat</code> مع الحفاظ
+                            التام على جميع بيانات الحلقات والترخيص وجلسة الواتساب.
+                        </p>
+                        <div id="updater-settings-status"
+                            style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.85rem; font-size: 0.86rem; font-weight: 700;">
+                            الإصدار المثبّت حالياً: الإصدار 1 (v1)
+                        </div>
+                        <div id="updater-settings-progress-wrap" style="display: none; margin-bottom: 0.85rem;">
+                            <div
+                                style="display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 700; color: #0369a1; margin-bottom: 0.3rem;">
+                                <span id="updater-settings-progress-label">جاري التحميل...</span>
+                                <span id="updater-settings-progress-percent">0%</span>
+                            </div>
+                            <div
+                                style="width: 100%; height: 9px; background: #e2e8f0; border-radius: 999px; overflow: hidden;">
+                                <div id="updater-settings-progress-bar"
+                                    style="width: 0%; height: 100%; background: linear-gradient(90deg, #0284c7, #059669);">
+                                </div>
+                            </div>
+                        </div>
+                        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                            <button type="button" class="btn btn-primary" onclick="checkForAppUpdates(true)"><i
+                                    class="fas fa-sync-alt"></i> التحقق من التحديثات</button>
+                            <button type="button" id="btn-download-update" class="btn btn-success"
+                                style="display: none;" onclick="downloadAppUpdate()"><i class="fas fa-download"></i>
+                                تحميل التحديث</button>
+                            <button type="button" id="btn-install-update" class="btn btn-gold-sm" style="display: none;"
+                                onclick="installAppUpdate()"><i class="fas fa-rocket"></i> تثبيت وإعادة التشغيل</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ========================================================== -->
+            <!-- 8. تبويب الاشتراك والتفعيل                                 -->
+            <!-- ========================================================== -->
+            <section id="tab-subscription" class="tab-section">
+                <div class="page-title">
+                    <h1><i class="fas fa-crown"></i> الاشتراك وتفعيل برنامج كتاتيب</h1>
+                </div>
+                <div class="card" style="max-width: 720px;">
+                    <div class="card-title">
+                        <span><i class="fas fa-shield-alt"></i> حالة الترخيص المستقل لبرنامج كتاتيب (katateeb)</span>
+                        <span id="sub-status-badge" class="badge badge-warning">جاري الفحص...</span>
+                    </div>
+                    <div
+                        style="background: #f0fdf4; border: 1.5px dashed #34d399; border-radius: 0.9rem; padding: 1.1rem; text-align: center; margin-bottom: 1rem;">
+                        <div style="font-size: 0.85rem; color: #065f46; font-weight: 700; margin-bottom: 0.35rem;">رمز
+                            جهازك الفريد لبرنامج كتاتيب (Device ID):</div>
+                        <div id="sub-device-id"
+                            style="font-family: monospace; font-size: 1.6rem; font-weight: 900; letter-spacing: 2px; color: #022c22; margin-bottom: 0.7rem;">
+                            ---</div>
+                        <div style="display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap;">
+                            <button type="button" class="btn btn-sm btn-outline"
+                                onclick="copyTextQuick(window.LicenseGuard.getDeviceId(), 'تم نسخ رمز الجهاز')"><i
+                                    class="fas fa-copy"></i> نسخ رمز الجهاز</button>
+                            <button type="button" class="btn btn-sm btn-success"
+                                onclick="window.LicenseGuard.openWhatsAppContact()"><i class="fab fa-whatsapp"></i> طلب
+                                كود التفعيل عبر واتساب</button>
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
+                        <input type="text" id="sub-activation-input" class="form-control"
+                            style="flex: 1; font-family: monospace; text-align: center; font-weight: 800; text-transform: uppercase;"
+                            placeholder="أدخل كود التفعيل الدائم أو كود التمديد (EXT5-...)">
+                        <button type="button" class="btn btn-primary" onclick="submitSubscriptionFromTab()"><i
+                                class="fas fa-check-circle"></i> تفعيل الآن</button>
+                    </div>
+                    <p id="sub-feedback"
+                        style="margin-top: 0.75rem; font-weight: 700; font-size: 0.88rem; display: none;"></p>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- ========================================================== -->
+    <!-- النوافذ المنبثقة (Modals)                                  -->
+    <!-- ========================================================== -->
+
+    <!-- نافذة إضافة/تعديل حلقة -->
+    <div id="modal-circle" class="modal-backdrop">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 id="modal-circle-title"><i class="fas fa-mosque"></i> إضافة حلقة جديدة</h3>
+                <button type="button" class="modal-close" onclick="closeModal('modal-circle')">✕</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="cir-id">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>اسم الحلقة *</label>
+                        <input type="text" id="cir-name" class="form-control"
+                            placeholder="مثال: حلقة أبي بكر الصديق رضي الله عنه">
+                    </div>
+                    <div class="form-group">
+                        <label>الفترة:</label>
+                        <select id="cir-period" class="form-control">
+                            <option value="العصر">العصر</option>
+                            <option value="المغرب">المغرب</option>
+                            <option value="العشاء">العشاء</option>
+                            <option value="الفجر">الفجر</option>
+                            <option value="الصباحية">الصباحية</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>الموقع / المسجد (اختياري):</label>
+                        <input type="text" id="cir-location" class="form-control"
+                            placeholder="مثال: الدور الأرضي - يمين المحراب">
+                    </div>
+                    <div class="form-group">
+                        <label>السعة المستهدفة (طالب):</label>
+                        <input type="number" id="cir-capacity" class="form-control" value="20" min="1" max="300">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="closeModal('modal-circle')">إلغاء</button>
+                <button type="button" class="btn btn-primary" onclick="saveCircle()"><i class="fas fa-save"></i> حفظ
+                    الحلقة</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة إضافة/تعديل معلم -->
+    <div id="modal-teacher" class="modal-backdrop">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 id="modal-teacher-title"><i class="fas fa-chalkboard-teacher"></i> إضافة معلم حلقة</h3>
+                <button type="button" class="modal-close" onclick="closeModal('modal-teacher')">✕</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="tch-id">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>اسم المعلم *</label>
+                        <input type="text" id="tch-name" class="form-control" placeholder="الاسم الثلاثي للمعلم">
+                    </div>
+                    <div class="form-group">
+                        <label>رقم جوال المعلم *</label>
+                        <input type="text" id="tch-phone" class="form-control" dir="ltr" placeholder="05XXXXXXXX">
+                    </div>
+                    <div class="form-group">
+                        <label>الحلقة المسندة له:</label>
+                        <select id="tch-circle" class="form-control"></select>
+                    </div>
+                    <div class="form-group">
+                        <label>الرقم السري الخاص بدخول المعلم *</label>
+                        <div style="display: flex; gap: 6px;">
+                            <input type="text" id="tch-pin" class="form-control"
+                                style="flex: 1; font-family: monospace; font-weight: 800;" placeholder="مثال: 4512">
+                            <button type="button" class="btn btn-sm btn-outline"
+                                onclick="document.getElementById('tch-pin').value = generateUniquePin()"
+                                title="توليد رقم سري فريد"><i class="fas fa-dice"></i> توليد</button>
+                        </div>
+                    </div>
+                </div>
+                <p
+                    style="font-size: 0.82rem; color: var(--primary); background: #f0fdf4; padding: 0.6rem 0.8rem; border-radius: 0.6rem; border: 1px solid #bbf7d0;">
+                    <i class="fas fa-lock"></i> باستخدام هذا الرقم السري، سيتمكن المعلم من فتح التطبيق على جواله ورؤية
+                    <strong>طلاب حلقته المسندة له فقط</strong>.
+                </p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="closeModal('modal-teacher')">إلغاء</button>
+                <button type="button" class="btn btn-primary" onclick="saveTeacher()"><i class="fas fa-save"></i> حفظ
+                    المعلم</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة إضافة/تعديل طالب -->
+    <div id="modal-student" class="modal-backdrop">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 id="modal-student-title"><i class="fas fa-user-graduate"></i> إضافة طالب</h3>
+                <button type="button" class="modal-close" onclick="closeModal('modal-student')">✕</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="std-id">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>اسم الطالب كاملاً *</label>
+                        <input type="text" id="std-name" class="form-control" placeholder="الاسم الرباعي للطالب">
+                    </div>
+                    <div class="form-group">
+                        <label>رقم الهوية الوطنية / الإقامة:</label>
+                        <input type="text" id="std-nid" class="form-control" dir="ltr" placeholder="10XXXXXXXX">
+                    </div>
+                    <div class="form-group">
+                        <label>رقم جوال ولي الأمر:</label>
+                        <input type="text" id="std-phone" class="form-control" dir="ltr" placeholder="05XXXXXXXX">
+                    </div>
+                    <div class="form-group">
+                        <label>الحلقة المسندة للطالب:</label>
+                        <select id="std-circle" class="form-control"></select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>ملاحظات (اختياري):</label>
+                    <input type="text" id="std-notes" class="form-control" placeholder="مثال: يحفظ 3 أجزاء سابقة">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="closeModal('modal-student')">إلغاء</button>
+                <button type="button" class="btn btn-primary" onclick="saveStudent()"><i class="fas fa-save"></i> حفظ
+                    الطالب</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة إضافة/تعديل مشرف فرعي -->
+    <div id="modal-supervisor" class="modal-backdrop">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 id="modal-supervisor-title"><i class="fas fa-user-shield"></i> إضافة مشرف على الحلقات</h3>
+                <button type="button" class="modal-close" onclick="closeModal('modal-supervisor')">✕</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="sup-id">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>اسم المشرف *</label>
+                        <input type="text" id="sup-name" class="form-control">
+                    </div>
+                    <div class="form-group">
+                        <label>رقم الجوال:</label>
+                        <input type="text" id="sup-phone" class="form-control" dir="ltr" placeholder="05XXXXXXXX">
+                    </div>
+                    <div class="form-group">
+                        <label>الرقم السري لدخول المشرف *</label>
+                        <div style="display: flex; gap: 6px;">
+                            <input type="text" id="sup-pin" class="form-control"
+                                style="flex: 1; font-family: monospace; font-weight: 800;">
+                            <button type="button" class="btn btn-sm btn-outline"
+                                onclick="document.getElementById('sup-pin').value = generateUniquePin()">توليد</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label>اختر الحلقات التي يشرف عليها (اتركها كلها محددة للإشراف العام):</label>
+                    <div id="sup-circles-checkboxes"
+                        style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.45rem; background: #f8fafc; padding: 0.85rem; border-radius: 0.7rem; border: 1px solid var(--border); max-height: 200px; overflow-y: auto;">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="closeModal('modal-supervisor')">إلغاء</button>
+                <button type="button" class="btn btn-primary" onclick="saveSupervisor()"><i class="fas fa-save"></i> حفظ
+                    المشرف</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة نقاط مخصصة -->
+    <div id="modal-custom-points" class="modal-backdrop">
+        <div class="modal-box" style="max-width: 480px;">
+            <div class="modal-header">
+                <h3><i class="fas fa-star"></i> منح أو خصم نقاط مخصصة</h3>
+                <button type="button" class="modal-close" onclick="closeModal('modal-custom-points')">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group" style="margin-bottom: 0.75rem;">
+                    <label>اختر الطالب:</label>
+                    <select id="cpts-student" class="form-control"></select>
+                </div>
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label>عدد النقاط (موجب للمنح، سالب للخصم):</label>
+                        <input type="number" id="cpts-value" class="form-control" value="10">
+                    </div>
+                    <div class="form-group">
+                        <label>المعيار / السبب:</label>
+                        <input type="text" id="cpts-reason" class="form-control"
+                            placeholder="مثال: إتمام حفظ جزء عم بإتقان">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="closeModal('modal-custom-points')">إلغاء</button>
+                <button type="button" class="btn btn-gold-sm" onclick="submitCustomPoints()"><i
+                        class="fas fa-check"></i> اعتماد النقاط</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة إدارة معايير النقاط -->
+    <div id="modal-criteria" class="modal-backdrop">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3><i class="fas fa-sliders-h"></i> إدارة معايير النقاط التحفيزية</h3>
+                <button type="button" class="modal-close" onclick="closeModal('modal-criteria')">✕</button>
+            </div>
+            <div class="modal-body">
+                <div id="criteria-editor-list"
+                    style="display: flex; flex-direction: column; gap: 0.6rem; margin-bottom: 1rem;"></div>
+                <div
+                    style="display: flex; gap: 0.5rem; background: #f8fafc; padding: 0.75rem; border-radius: 0.7rem; border: 1px solid var(--border);">
+                    <input type="text" id="new-crit-name" class="form-control" style="flex: 1;"
+                        placeholder="اسم المعيار الجديد (مثال: المسابقة الأسبوعية)">
+                    <input type="number" id="new-crit-points" class="form-control" style="width: 90px;" value="5">
+                    <button type="button" class="btn btn-sm btn-primary" onclick="addPointCriterion()">إضافة</button>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" onclick="closeModal('modal-criteria')">تم</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة عرض سجل نقاط وحفظ طالب -->
+    <div id="modal-student-profile" class="modal-backdrop">
+        <div class="modal-box" style="max-width: 680px;">
+            <div class="modal-header">
+                <h3 id="profile-modal-title"><i class="fas fa-user-graduate"></i> ملف الطالب</h3>
+                <button type="button" class="modal-close" onclick="closeModal('modal-student-profile')">✕</button>
+            </div>
+            <div class="modal-body" id="profile-modal-body"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-success" id="profile-wa-btn"><i class="fab fa-whatsapp"></i> إرسال
+                    تقرير لولي الأمر</button>
+                <button type="button" class="btn btn-outline"
+                    onclick="closeModal('modal-student-profile')">إغلاق</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة إرسال واتساب جماعي لأولياء الأمور -->
+    <div id="modal-bulk-wa" class="modal-backdrop">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3><i class="fab fa-whatsapp"></i> إرسال رسالة جماعية لأولياء الأمور عبر واتساب</h3>
+                <button type="button" class="modal-close" onclick="closeModal('modal-bulk-wa')">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group" style="margin-bottom: 0.75rem;">
+                    <label>الفئة المستهدفة:</label>
+                    <select id="bulk-wa-circle" class="form-control"></select>
+                </div>
+                <div class="form-group" style="margin-bottom: 0.75rem;">
+                    <label>نص الرسالة (يمكنك استخدام المتغيرات: <code>{الطالب}</code> <code>{الحلقة}</code>
+                        <code>{النقاط}</code> <code>{الغياب}</code>):</label>
+                    <textarea id="bulk-wa-text" class="form-control" rows="5">السلام عليكم ورحمة الله وبركاته
+ولي أمر الطالب: {الطالب} (حلقة: {الحلقة})
+نحيطكم علماً بأن رصيد ابنكم في النقاط التحفيزية بلغ: {النقاط} نقطة، وعدد أيام الغياب: {الغياب}.
+نسأل الله له التوفيق والثبات في حفظ كتاب الله.
+إدارة {المجمع}</textarea>
+                </div>
+                <div id="bulk-wa-progress"
+                    style="display: none; background: #f0fdf4; border: 1px solid #86efac; padding: 0.7rem; border-radius: 0.6rem; font-weight: 700; font-size: 0.86rem; color: #065f46;">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="closeModal('modal-bulk-wa')">إغلاق</button>
+                <button type="button" class="btn btn-success" id="btn-start-bulk-wa"
+                    onclick="startBulkWhatsAppSend()"><i class="fab fa-whatsapp"></i> بدء الإرسال</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة رابط دخول المعلم وباركود الجوال -->
+    <div id="modal-teacher-access" class="modal-backdrop">
+        <div class="modal-box" style="max-width: 480px;">
+            <div class="modal-header">
+                <h3><i class="fas fa-mobile-alt"></i> بيانات دخول المعلم من الجوال</h3>
+                <button type="button" class="modal-close" onclick="closeModal('modal-teacher-access')">✕</button>
+            </div>
+            <div class="modal-body" style="text-align: center;" id="teacher-access-body"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline"
+                    onclick="closeModal('modal-teacher-access')">إغلاق</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- حاوية التنبيهات -->
+    <div id="toast-container"></div>
+
+    <script src="katateeb-engine.js"></script>
+</body>
+
+</html>
