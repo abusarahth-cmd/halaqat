@@ -28,6 +28,7 @@
     const endpoint = `${cfg.url}/rest/v1/rpc/${fnName}`;
     const res = await fetch(endpoint, {
       method: 'POST',
+      cache: 'no-store',
       headers: {
         'Content-Type': 'application/json',
         'apikey': cfg.anonKey,

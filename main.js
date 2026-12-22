@@ -383,20 +383,32 @@ function notifyMainWindow(channel, payload) {
   }
 }
 
+function getSavedProgramName() {
+  try {
+    if (fs.existsSync(backupFilePath)) {
+      const parsed = JSON.parse(fs.readFileSync(backupFilePath, 'utf8'));
+      const nm = parsed && parsed.center && String(parsed.center.name || '').trim();
+      if (nm) return nm.replace(/[\r\n"'\\]/g, '').slice(0, 60);
+    }
+  } catch (e) {}
+  return 'كتاتيب';
+}
+
 function initWhatsAppManager() {
   if (waWindow && !waWindow.isDestroyed()) return;
 
+  const programName = getSavedProgramName();
   // استخدام جلسة نظيفة تماماً ومستقلة بدون أي اعتراض على الترويسات أو الصلاحيات (مطابقة لآلية لجان المستقرة + UA نظيف للنسخة الحقيقية من Chromium)
   const waSession = session.fromPartition(WA_PARTITION);
   waSession.setUserAgent(CLEAN_CHROME_UA);
 
-  logWA(`initWhatsAppManager partition=${WA_PARTITION} ua=${CLEAN_CHROME_UA}`);
+  logWA(`initWhatsAppManager partition=${WA_PARTITION} program=${programName} ua=${CLEAN_CHROME_UA}`);
 
   waWindow = new BrowserWindow({
     width: 960,
     height: 720,
     show: false,
-    title: 'واتساب - كتاتيب',
+    title: `واتساب - ${programName}`,
     autoHideMenuBar: true,
     webPreferences: {
       partition: WA_PARTITION,
@@ -411,6 +423,23 @@ function initWhatsAppManager() {
       waWindow.webContents.setBackgroundThrottling(false);
     }
     try { waWindow.webContents.setAudioMuted(true); } catch (e) {}
+    // تسجيل اسم البرنامج في navigator.userAgent داخل الصفحة ليظهر اسم البرنامج في قائمة «الأجهزة المرتبطة» بواتساب الجوال (بنفس آلية لجان المستقرة)
+    waWindow.webContents.on('dom-ready', () => {
+      const liveProgName = getSavedProgramName();
+      try { waWindow.setTitle(`واتساب - ${liveProgName}`); } catch (e) {}
+      waWindow.webContents.executeJavaScript(`
+        try {
+          const prog = ${JSON.stringify(liveProgName)};
+          const orig = navigator.userAgent;
+          if (prog && !orig.includes(prog)) {
+            Object.defineProperty(navigator, 'userAgent', {
+              get: () => orig + ' ' + prog,
+              configurable: true
+            });
+          }
+        } catch(e) {}
+      `).catch(() => {});
+    });
     waWindow.webContents.on('render-process-gone', (ev, details) => {
       logWA(`render-process-gone reason=${details && details.reason}`);
     });

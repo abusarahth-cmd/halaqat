@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION_LABEL = 'الإصدار 11 (v11)';
+  const APP_VERSION_LABEL = 'الإصدار 12 (v12)';
   const SESSION_KEY = 'katateeb_mobile_session_v1';
   const SAVED_CREDS_KEY = 'katateeb_mobile_saved_creds_v1';
   const PENDING_KEY = 'katateeb_mobile_pending_v1';
@@ -240,6 +240,7 @@
   async function callRpc(url, key, fnName, body) {
     const res = await fetch(`${url}/rest/v1/rpc/${fnName}`, {
       method: 'POST',
+      cache: 'no-store',
       headers: { 'Content-Type': 'application/json', 'apikey': key, 'Authorization': `Bearer ${key}` },
       body: JSON.stringify(body || {})
     });
@@ -781,7 +782,9 @@
     if (log.status === 'absent') return 0;
     if (log.status === 'excused') {
       const sc = extractHifzScore(log);
-      return (sc !== null && sc > 0) ? 10 : 2;
+      if (sc !== null && sc > 5) return 10;
+      if (sc !== null && sc >= 1 && sc <= 5) return 2;
+      return 0;
     }
     return 0;
   }
@@ -866,7 +869,7 @@
 
       const savedSummaryBanner = isSaved ? `
         <div style="background:${isAbsent ? '#fef2f2' : '#ecfdf5'};border:1px solid ${isAbsent ? '#fca5a5' : '#86efac'};border-radius:0.65rem;padding:0.42rem 0.65rem;margin-bottom:0.55rem;font-size:0.78rem;color:${isAbsent ? '#991b1b' : '#065f46'};font-weight:700;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;">
-          <span>✓ محفوظ ليوم ${esc(date)}: ${status === 'present' ? 'حاضر (+10)' : status === 'absent' ? 'غائب (0 — لا يُقبل حفظ أو تميز)' : status === 'late' ? 'متأخر (+7)' : status === 'excused' ? (score !== null && score > 0 ? 'مستأذن ومسمّع (+10)' : 'مستأذن (+2)') : 'مسجل'}</span>
+          <span>✓ محفوظ ليوم ${esc(date)}: ${status === 'present' ? 'حاضر (+10)' : status === 'absent' ? 'غائب (0 — لا يُقبل حفظ أو تميز)' : status === 'late' ? 'متأخر (+7)' : status === 'excused' ? (score !== null && score > 5 ? 'مستأذن (+10)' : score !== null && score >= 1 ? 'مستأذن (+2)' : 'مستأذن (0)') : 'مسجل'}</span>
           <span>${!isAbsent && score !== null ? `الدرجة: ${score}/10` : ''}${!isAbsent && log.hifzSurah ? ` • ${esc(log.hifzSurah)}` : ''}</span>
         </div>
       ` : '';
@@ -1283,7 +1286,13 @@
     const ae = document.activeElement;
     if (!ae) return false;
     const tag = (ae.tagName || '').toUpperCase();
-    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    if (tag === 'TEXTAREA') return true;
+    if (tag === 'INPUT') {
+      const type = String(ae.type || 'text').toLowerCase();
+      return type === 'text' || type === 'search' || type === 'number' || type === 'tel' || type === 'password' || type === 'email';
+    }
+    // لا نمنع التحديث التلقائي لمجرد أن التركيز بقي على قائمة اختيار <select> أو تاريخ
+    return false;
   }
 
   function getMobileSessionFingerprint() {
@@ -1374,6 +1383,7 @@
       persistLocal();
 
       const afterFp = getMobileSessionFingerprint();
+      if (!isMobileAdmin()) applyMobileDateRestriction();
       if (beforeFp !== afterFp || showMsg) {
         applyMobileHeaderBranding();
         populateMobileCircleSelect();
@@ -1392,8 +1402,55 @@
     }
   };
 
-  window.addEventListener('online', () => { updateSyncPill(); syncMobileNow(false); });
+  let swReloadQueued = false;
+  function triggerLiveAppReload() {
+    if (swReloadQueued) return;
+    swReloadQueued = true;
+    toast('يتوفر إصدار جديد — جاري التحديث التلقائي الآن...');
+    const doReload = () => {
+      if (isMobileUserTyping()) { setTimeout(doReload, 1500); return; }
+      window.location.reload();
+    };
+    setTimeout(doReload, 1000);
+  }
+
+  let swRegRef = null;
+  function setupLivePwaAutoUpdate() {
+    if (!('serviceWorker' in navigator)) return;
+    let hadController = Boolean(navigator.serviceWorker.controller);
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController) triggerLiveAppReload();
+      hadController = true;
+    });
+    navigator.serviceWorker.addEventListener('message', (ev) => {
+      if (ev && ev.data && ev.data.type === 'SW_UPDATED') {
+        triggerLiveAppReload();
+      }
+    });
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
+      swRegRef = reg;
+      reg.update().catch(() => {});
+      setInterval(() => { if (navigator.onLine) reg.update().catch(() => {}); }, 25000);
+    }).catch(() => {});
+  }
+
+  window.addEventListener('online', () => { updateSyncPill(); syncMobileNow(false); if (swRegRef) swRegRef.update().catch(() => {}); });
   window.addEventListener('offline', () => updateSyncPill());
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      if (swRegRef && navigator.onLine) swRegRef.update().catch(() => {});
+      if (session) {
+        applyMobileDateRestriction();
+        if (navigator.onLine) syncMobileNow(false);
+      }
+    }
+  });
+  window.addEventListener('focus', () => {
+    if (session) {
+      applyMobileDateRestriction();
+      if (navigator.onLine) syncMobileNow(false);
+    }
+  });
   document.addEventListener('focusout', () => {
     setTimeout(() => {
       if (pendingMobileRender && !isMobileUserTyping()) {
@@ -1404,7 +1461,7 @@
   });
 
   document.addEventListener('DOMContentLoaded', () => {
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+    setupLivePwaAutoUpdate();
     const loginVer = document.getElementById('login-version-badge');
     if (loginVer) loginVer.innerHTML = `<i class="fas fa-code-branch"></i> ${APP_VERSION_LABEL}`;
     loadLocalSession();

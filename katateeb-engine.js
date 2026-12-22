@@ -17,12 +17,20 @@
   const LAST_SEEN_VER_KEY = 'katateeb_last_seen_version_v1';
   const ATTENDANCE_POINTS_PRESENT = 10;
   const ATTENDANCE_POINTS_LATE = 7;
-  const ATTENDANCE_POINTS_EXCUSED_WITH_HIFZ = 10;
-  const ATTENDANCE_POINTS_EXCUSED_NO_HIFZ = 2;
+  const ATTENDANCE_POINTS_EXCUSED_HIGH = 10;
+  const ATTENDANCE_POINTS_EXCUSED_MID = 2;
+  const ATTENDANCE_POINTS_EXCUSED_ZERO = 0;
   const ATTENDANCE_POINTS_ABSENT = 0;
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '12.0.0': [
+      'إضافة تبويب مستقل «حضور المعلمين» للمشرف العام لمتابعة الحضور والتأخر والاستئذان والغياب، مع تحديد معلم محدد أو فترة (من - إلى) ومعاينة وطباعة السجل وإرسال شهادة شكر PDF عبر الواتساب.',
+      'تعديل دقيق لنقاط الاستئذان: درجة حفظ أكثر من 5 من 10 تُحتسب (10 نقاط)، درجة حفظ من 1 إلى 5 تُحتسب (نقطتان 2)، ودرجة حفظ 0 من 10 تُحتسب (0 نقاط).',
+      'تمكين المشرف العام عند فتح التعديل من تعديل حالة الطالب (حاضر/غائب/متأخر/مستأذن) ودرجة الحفظ مباشرة في الجداول وسجل الطالب التاريخي.',
+      'تسجيل اسم البرنامج في الواتساب عند الربط ليظهر في قائمة الأجهزة المرتبطة.',
+      'إصلاح التحديث التلقائي المباشر للبيانات والتحديثات الجديدة في تطبيق المعلم ومشرف الحلقات دون الحاجة للخروج من التطبيق وإعادة الدخول، مع تقييد مشرف الحلقات باليوم الحالي فقط.'
+    ],
     '11.0.0': [
       'إصلاح جذري نهائي لعدم خروج الواتساب عند إغلاق البرنامج وإعادة فتحه: إغلاق نافذة الواتساب بلطف وحفظ ملفات الجلسة و IndexedDB و Cookies بالكامل على القرص قبل خروج التطبيق بدلاً من الإغلاق القسري السريع.',
       'قصر التعامل في حساب المعلم (ومشرف الحلقات) على اليوم الحالي فقط ومنع الرجوع للأيام السابقة أو القادمة (الرجوع للأيام السابقة متاح للمشرف العام فقط في الكمبيوتر والجوال).',
@@ -442,7 +450,9 @@
     if (log.status === 'absent') return ATTENDANCE_POINTS_ABSENT;
     if (log.status === 'excused') {
       const sc = extractHifzScore(log);
-      return (sc !== null && sc > 0) ? ATTENDANCE_POINTS_EXCUSED_WITH_HIFZ : ATTENDANCE_POINTS_EXCUSED_NO_HIFZ;
+      if (sc !== null && sc > 5) return ATTENDANCE_POINTS_EXCUSED_HIGH;
+      if (sc !== null && sc >= 1 && sc <= 5) return ATTENDANCE_POINTS_EXCUSED_MID;
+      return ATTENDANCE_POINTS_EXCUSED_ZERO;
     }
     return 0;
   }
@@ -483,11 +493,16 @@
     return Boolean(log && log.status === 'absent');
   }
 
-  function getTeacherAttendanceStats(teacherId) {
+  function getTeacherAttendanceStats(teacherId, fromDate, toDate) {
     let present = 0, absent = 0, late = 0, excused = 0;
+    const seenDates = new Set();
     for (let i = 0; i < appData.teacherLogs.length; i++) {
       const log = appData.teacherLogs[i];
-      if (log.teacherId !== teacherId) continue;
+      if (!log || log.teacherId !== teacherId || !log.date) continue;
+      if (fromDate && log.date < fromDate) continue;
+      if (toDate && log.date > toDate) continue;
+      if (seenDates.has(log.date)) continue;
+      seenDates.add(log.date);
       if (log.status === 'present') present++;
       else if (log.status === 'absent') absent++;
       else if (log.status === 'late') late++;
@@ -782,7 +797,7 @@
   function applyDesktopDateRestrictions() {
     const isAdmin = currentSession.role === 'admin';
     const today = todayStr();
-    ['att-date-input', 'hifz-date-input'].forEach((id) => {
+    ['att-date-input', 'hifz-date-input', 'tatt-date-input'].forEach((id) => {
       const el = document.getElementById(id);
       if (!el) return;
       if (!isAdmin) {
@@ -827,13 +842,14 @@
   }
 
   window.clearTabHistoryFilter = function (prefix) {
-    const sEl = document.getElementById(`${prefix}-student-filter`);
+    const sEl = document.getElementById(prefix === 'tatt' ? 'tatt-teacher-filter' : `${prefix}-student-filter`);
     const fEl = document.getElementById(`${prefix}-from-date`);
     const tEl = document.getElementById(`${prefix}-to-date`);
     if (sEl) sEl.value = 'all';
     if (fEl) fEl.value = '';
     if (tEl) tEl.value = '';
     if (prefix === 'att') renderAttendanceTab();
+    else if (prefix === 'tatt') renderTeachersAttendanceTab();
     else if (prefix === 'hifz') renderHifzTab();
     else if (prefix === 'pts') renderPointsTab();
     else if (prefix === 'exc') renderExcellenceTab();
@@ -874,21 +890,41 @@
 
     if (tabType === 'attendance') {
       const stats = getStudentAttendanceStats(st.id, fromDate, toDate);
+      const canEditAttHist = !forPrint && currentSession.role === 'admin' && adminEditMode.attendance;
       const rowsHtml = daily.length === 0
         ? '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:1.2rem;">لا توجد سجلات حضور لهذا الطالب في الفترة المحددة.</td></tr>'
         : daily.map((l, i) => {
             const sc = l.status === 'absent' ? null : extractHifzScore(l);
             const dayPts = calcDayAttendancePoints(l);
-            const stText = forPrint
+            let stCell = forPrint
               ? (l.status === 'present' ? 'حاضر' : l.status === 'absent' ? 'غائب' : l.status === 'late' ? 'متأخر' : l.status === 'excused' ? 'مستأذن' : '---')
               : translateStatus(l.status);
+            let scoreCell = sc !== null ? `${sc} / 10` : 'لم يُسمّع';
+
+            if (canEditAttHist) {
+              stCell = `
+                <div class="att-btn-group">
+                  <button type="button" class="att-btn present ${l.status === 'present' ? 'active' : ''}" onclick="setStudentAttendance('${st.id}','${l.date}','present')">حاضر</button>
+                  <button type="button" class="att-btn absent ${l.status === 'absent' ? 'active' : ''}" onclick="setStudentAttendance('${st.id}','${l.date}','absent')">غائب</button>
+                  <button type="button" class="att-btn late ${l.status === 'late' ? 'active' : ''}" onclick="setStudentAttendance('${st.id}','${l.date}','late')">متأخر</button>
+                  <button type="button" class="att-btn excused ${l.status === 'excused' ? 'active' : ''}" onclick="setStudentAttendance('${st.id}','${l.date}','excused')">مستأذن</button>
+                </div>
+              `;
+              if (l.status !== 'absent') {
+                let scOpts = '<option value="">-- لم يُسمّع --</option>';
+                for (let k = 10; k >= 0; k--) scOpts += `<option value="${k}" ${sc === k ? 'selected' : ''}>${k} / 10</option>`;
+                scoreCell = `<select class="form-control" style="padding:0.25rem 0.4rem;font-size:0.8rem;font-weight:800;" onchange="adminEditStudentHistoryScore('${st.id}','${l.date}',this.value)">${scOpts}</select>`;
+              } else {
+                scoreCell = '<span style="color:#dc2626;font-size:0.78rem;font-weight:700;">غائب</span>';
+              }
+            }
             return `
               <tr>
                 <td>${i + 1}</td>
                 <td><strong>${escapeHtml(l.date)}</strong></td>
                 <td>${formatArabicWeekday(l.date)}</td>
-                <td>${stText}</td>
-                <td>${sc !== null ? `${sc} / 10` : 'لم يُسمّع'}</td>
+                <td>${stCell}</td>
+                <td>${scoreCell}</td>
                 <td class="gold-cell"><strong>+${dayPts} نقطة</strong></td>
                 <td>${escapeHtml(l.recordedBy || '---')}</td>
                 <td>${escapeHtml(l.notes || '---')}</td>
@@ -939,23 +975,45 @@
     if (tabType === 'hifz') {
       const hStats = getStudentHifzStats(st.id, fromDate, toDate);
       const maxScore = daily.reduce((mx, l) => { const s = l.status === 'absent' ? null : extractHifzScore(l); return (s !== null && s > mx) ? s : mx; }, 0);
+      const canEditHifzHist = !forPrint && currentSession.role === 'admin' && adminEditMode.hifz;
       const rowsHtml = daily.length === 0
         ? '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:1.2rem;">لا توجد سجلات حفظ لهذا الطالب في الفترة المحددة.</td></tr>'
         : daily.map((l, i) => {
             const isAbs = l.status === 'absent';
             const sc = isAbs ? null : extractHifzScore(l);
-            const stText = forPrint
+            let stCell = forPrint
               ? (l.status === 'present' ? 'حاضر' : l.status === 'absent' ? 'غائب' : l.status === 'late' ? 'متأخر' : l.status === 'excused' ? 'مستأذن' : '---')
               : translateStatus(l.status);
+            let surahCell = isAbs ? '---' : escapeHtml(l.hifzSurah || '---');
+            let scoreCell = `<strong>${sc !== null ? `${sc} / 10` : '---'}</strong>`;
+            let revCell = isAbs ? '---' : escapeHtml(l.reviewText || '---');
+
+            if (canEditHifzHist) {
+              stCell = `
+                <select class="form-control" style="padding:0.25rem 0.35rem;font-size:0.78rem;font-weight:800;" onchange="adminEditStudentHistoryStatus('${st.id}','${l.date}',this.value)">
+                  <option value="present" ${l.status === 'present' ? 'selected' : ''}>حاضر</option>
+                  <option value="late" ${l.status === 'late' ? 'selected' : ''}>متأخر</option>
+                  <option value="excused" ${l.status === 'excused' ? 'selected' : ''}>مستأذن</option>
+                  <option value="absent" ${l.status === 'absent' ? 'selected' : ''}>غائب</option>
+                </select>
+              `;
+              if (!isAbs) {
+                surahCell = `<input type="text" class="form-control" style="padding:0.25rem 0.4rem;font-size:0.8rem;" value="${escapeHtml(l.hifzSurah || '')}" onchange="updateHifzField('${st.id}','${l.date}','hifzSurah',this.value)">`;
+                let scOpts = '<option value="">-- الدرجة --</option>';
+                for (let k = 10; k >= 0; k--) scOpts += `<option value="${k}" ${sc === k ? 'selected' : ''}>${k} / 10</option>`;
+                scoreCell = `<select class="form-control" style="padding:0.25rem 0.35rem;font-size:0.8rem;font-weight:800;" onchange="updateHifzScore('${st.id}','${l.date}',this.value)">${scOpts}</select>`;
+                revCell = `<input type="text" class="form-control" style="padding:0.25rem 0.4rem;font-size:0.8rem;" value="${escapeHtml(l.reviewText || '')}" onchange="updateHifzField('${st.id}','${l.date}','reviewText',this.value)">`;
+              }
+            }
             return `
               <tr>
                 <td>${i + 1}</td>
                 <td><strong>${escapeHtml(l.date)}</strong></td>
                 <td>${formatArabicWeekday(l.date)}</td>
-                <td>${stText}</td>
-                <td>${isAbs ? '---' : escapeHtml(l.hifzSurah || '---')}</td>
-                <td class="gold-cell"><strong>${sc !== null ? `${sc} / 10` : '---'}</strong></td>
-                <td>${isAbs ? '---' : escapeHtml(l.reviewText || '---')}</td>
+                <td>${stCell}</td>
+                <td>${surahCell}</td>
+                <td class="gold-cell">${scoreCell}</td>
+                <td>${revCell}</td>
                 <td>${escapeHtml(l.notes || '---')}</td>
                 <td>${escapeHtml(l.recordedBy || '---')}</td>
               </tr>
@@ -1143,9 +1201,9 @@
     const tchAttBtn = document.getElementById('seg-btn-att-teachers');
     if (tchAttBtn) tchAttBtn.style.display = currentSession.role === 'teacher' ? 'none' : 'flex';
 
-    // إظهار شريط استعراض سجل الطالب والفترة الزمنية (من - إلى) للمشرف العام (ومشرف الحلقات للاطلاع)، وإخفاؤه عن المعلم لحصره باليوم الحالي فقط
+    // إظهار شريط استعراض السجل والفترة الزمنية (من - إلى) للمشرف العام فقط، وإخفاؤه عن المعلم ومشرف الحلقات لحصرهما باليوم الحالي فقط
     document.querySelectorAll('.history-filter-bar').forEach((bar) => {
-      bar.style.display = currentSession.role === 'teacher' ? 'none' : 'flex';
+      bar.style.display = currentSession.role === 'admin' ? 'flex' : 'none';
     });
 
     applyDesktopDateRestrictions();
@@ -1166,6 +1224,7 @@
     else if (tabId === 'supervisors') renderSupervisorsTab();
     else if (tabId === 'students') renderStudentsTab();
     else if (tabId === 'attendance') renderAttendanceTab();
+    else if (tabId === 'teachers-att') renderTeachersAttendanceTab();
     else if (tabId === 'hifz') renderHifzTab();
     else if (tabId === 'points') renderPointsTab();
     else if (tabId === 'excellence') renderExcellenceTab();
@@ -1278,6 +1337,7 @@
     renderSupervisorsTab();
     renderStudentsTab();
     renderAttendanceTab();
+    renderTeachersAttendanceTab();
     renderHifzTab();
     renderPointsTab();
     renderExcellenceTab();
@@ -2264,15 +2324,247 @@
     renderAttendanceTab();
   };
 
+  window.adminEditStudentHistoryScore = function (studentId, date, rawVal) {
+    if (currentSession.role !== 'admin' || !adminEditMode.attendance) return showToast('اضغط «تفعيل التعديل» أولاً', 'warning');
+    if (isStudentAbsentOnDate(studentId, date)) return showToast('الطالب غائب في هذا اليوم — غيّر حالته أولاً لتعديل درجة الحفظ', 'warning');
+    if (rawVal === '') {
+      upsertDailyLog(studentId, date, { hifzScore: '', hifzGrade: '', reviewGrade: '' });
+    } else {
+      const n = Math.max(0, Math.min(10, Number(rawVal) || 0));
+      const gradeLabel = n >= 9 ? 'ممتاز' : n >= 7 ? 'جيد جداً' : n >= 5 ? 'جيد' : 'يحتاج مراجعة';
+      upsertDailyLog(studentId, date, { hifzScore: n, hifzGrade: `${n}/10 - ${gradeLabel}`, reviewGrade: `SCORE:${n}` });
+    }
+    renderAttendanceTab();
+    renderHifzTab();
+  };
+
+  window.adminEditStudentHistoryStatus = function (studentId, date, status) {
+    if (currentSession.role !== 'admin' || (!adminEditMode.hifz && !adminEditMode.attendance)) return showToast('اضغط «تفعيل التعديل» أولاً', 'warning');
+    if (status === 'absent') {
+      upsertDailyLog(studentId, date, { status: 'absent', hifzScore: '', hifzGrade: '', reviewGrade: '', hifzSurah: '', reviewText: '' });
+    } else {
+      upsertDailyLog(studentId, date, { status });
+    }
+    renderAttendanceTab();
+    renderHifzTab();
+  };
+
   window.setTeacherAttendance = function (teacherId, date, status) {
     if (currentSession.role !== 'admin' && date !== todayStr()) return showToast('التعامل متاح في اليوم الحالي فقط — الرجوع للأيام السابقة للمشرف العام فقط', 'warning');
     upsertTeacherLog(teacherId, date, { status });
     renderAttendanceTab();
+    renderTeachersAttendanceTab();
   };
 
   window.updateTeacherLogNote = function (teacherId, date, notes) {
     if (currentSession.role !== 'admin' && date !== todayStr()) return;
     upsertTeacherLog(teacherId, date, { notes });
+  };
+
+  // =========================================================================
+  // 9.5 تبويب حضور المعلمين المستقل (متابعة + سجل كامل لكل معلم + فترة من-إلى + طباعة + شهادة PDF واتساب)
+  // =========================================================================
+  function buildTeacherHistoryHtml(teacherId, fromDate, toDate, forPrint) {
+    const t = appData.teachers.find((x) => x.id === teacherId);
+    if (!t) return { html: '', title: 'سجل حضور المعلم' };
+    const cIds = Array.isArray(t.circleIds) ? t.circleIds : (t.circleId ? [t.circleId] : []);
+    const cNames = cIds.map((id) => (getCircleById(id) || {}).name).filter(Boolean).join('، ') || '---';
+    const periodText = getPeriodLabel(fromDate, toDate);
+    const stats = getTeacherAttendanceStats(t.id, fromDate, toDate);
+
+    const logs = appData.teacherLogs
+      .filter((l) => l && l.teacherId === t.id && (!fromDate || l.date >= fromDate) && (!toDate || l.date <= toDate))
+      .slice()
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+    const rowsHtml = logs.length === 0
+      ? '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:1.2rem;">لا توجد سجلات حضور لهذا المعلم في الفترة المحددة.</td></tr>'
+      : logs.map((l, i) => {
+          const stCell = forPrint
+            ? (l.status === 'present' ? 'حاضر' : l.status === 'absent' ? 'غائب' : l.status === 'late' ? 'متأخر' : l.status === 'excused' ? 'مستأذن' : '---')
+            : translateStatus(l.status);
+          return `
+            <tr>
+              <td>${i + 1}</td>
+              <td><strong>${escapeHtml(l.date)}</strong></td>
+              <td>${formatArabicWeekday(l.date)}</td>
+              <td>${stCell}</td>
+              <td>${escapeHtml(l.recordedBy || '---')}</td>
+              <td>${escapeHtml(l.notes || '---')}</td>
+            </tr>
+          `;
+        }).join('');
+
+    const headerActions = forPrint ? '' : `
+      <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+        <button type="button" class="btn btn-sm btn-success" onclick="sendSingleCertificateWhatsApp('attendance_teachers','${t.id}',1,'all')"><i class="fab fa-whatsapp"></i> إرسال شهادة شكر PDF واتساب</button>
+        <button type="button" class="btn btn-sm btn-primary" onclick="openTabPrintPreview('teachers_att')"><i class="fas fa-print"></i> معاينة وطباعة سجل المعلم</button>
+        <button type="button" class="btn btn-sm btn-outline" onclick="clearTabHistoryFilter('tatt')"><i class="fas fa-arrow-right"></i> العودة لجميع المعلمين</button>
+      </div>
+    `;
+
+    const body = `
+      ${forPrint ? `
+        <div class="kpi-strip">
+          <div class="kpi-box"><span>المعلم</span><strong>${escapeHtml(t.name)}</strong></div>
+          <div class="kpi-box"><span>الحلقة</span><strong>${escapeHtml(cNames)}</strong></div>
+          <div class="kpi-box"><span>الحضور</span><strong>${stats.present}</strong></div>
+          <div class="kpi-box"><span>التأخر</span><strong>${stats.late}</strong></div>
+          <div class="kpi-box"><span>الاستئذان</span><strong>${stats.excused}</strong></div>
+          <div class="kpi-box"><span>الغياب</span><strong>${stats.absent}</strong></div>
+        </div>
+        <p style="font-size:12px;font-weight:700;color:#475569;margin-bottom:8px;">${escapeHtml(periodText)}</p>
+      ` : `
+        <div class="student-history-card">
+          <div class="student-history-head">
+            <div>
+              <h3 style="color:var(--secondary);font-size:1.05rem;font-weight:900;"><i class="fas fa-chalkboard-teacher" style="color:var(--primary);"></i> سجل الحضور الكامل للمعلم: ${escapeHtml(t.name)}</h3>
+              <div style="font-size:0.82rem;color:var(--text-muted);font-weight:700;margin-top:2px;">الحلقة: ${escapeHtml(cNames)} • ${escapeHtml(periodText)}</div>
+            </div>
+            ${headerActions}
+          </div>
+          <div style="display:flex;gap:0.55rem;flex-wrap:wrap;margin-bottom:0.85rem;">
+            <span class="badge badge-success">حاضر: ${stats.present} يوم</span>
+            <span class="badge badge-warning">متأخر: ${stats.late} يوم</span>
+            <span class="badge badge-info">مستأذن: ${stats.excused} يوم</span>
+            <span class="badge badge-danger">غائب: ${stats.absent} يوم</span>
+          </div>
+      `}
+      <div class="table-responsive">
+        <table>
+          <thead><tr><th>#</th><th>التاريخ</th><th>اليوم</th><th>الحالة</th><th>بواسطة</th><th>ملاحظات</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+      ${forPrint ? '' : '</div>'}
+    `;
+    return { html: body, title: `سجل حضور المعلم — ${t.name}` };
+  }
+
+  window.selectTeacherForHistory = function (teacherId) {
+    const sel = document.getElementById('tatt-teacher-filter');
+    if (sel) sel.value = teacherId;
+    renderTeachersAttendanceTab();
+  };
+
+  window.renderTeachersAttendanceTab = function () {
+    applyDesktopDateRestrictions();
+    const dateEl = document.getElementById('tatt-date-input');
+    if (dateEl && !dateEl.value) dateEl.value = todayStr();
+    const date = currentSession.role === 'admin' ? ((dateEl && dateEl.value) || todayStr()) : todayStr();
+
+    const teachers = getAccessibleTeachers();
+    const sel = document.getElementById('tatt-teacher-filter');
+    let selectedTeacherId = 'all';
+    if (sel) {
+      const prev = sel.value || 'all';
+      sel.innerHTML = '<option value="all">جميع المعلمين</option>' +
+        teachers.map((t) => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.name)}</option>`).join('');
+      if (prev !== 'all' && Array.from(sel.options).some((o) => o.value === prev)) {
+        sel.value = prev;
+        selectedTeacherId = prev;
+      } else {
+        sel.value = 'all';
+      }
+    }
+
+    const fromDate = (document.getElementById('tatt-from-date') || {}).value || '';
+    const toDate = (document.getElementById('tatt-to-date') || {}).value || '';
+
+    let sumP = 0, sumL = 0, sumE = 0, sumA = 0;
+    const statsList = teachers.map((t) => {
+      const st = getTeacherAttendanceStats(t.id, fromDate, toDate);
+      if (selectedTeacherId === 'all' || selectedTeacherId === t.id) {
+        sumP += st.present;
+        sumL += st.late;
+        sumE += st.excused;
+        sumA += st.absent;
+      }
+      return { teacher: t, stats: st };
+    });
+
+    const kpP = document.getElementById('tatt-kpi-present');
+    const kpL = document.getElementById('tatt-kpi-late');
+    const kpE = document.getElementById('tatt-kpi-excused');
+    const kpA = document.getElementById('tatt-kpi-absent');
+    if (kpP) kpP.textContent = sumP;
+    if (kpL) kpL.textContent = sumL;
+    if (kpE) kpE.textContent = sumE;
+    if (kpA) kpA.textContent = sumA;
+
+    const histBox = document.getElementById('tatt-teacher-history-box');
+    const tblWrap = document.getElementById('tatt-table-wrap');
+    if (selectedTeacherId && selectedTeacherId !== 'all') {
+      if (histBox) {
+        histBox.innerHTML = buildTeacherHistoryHtml(selectedTeacherId, fromDate, toDate, false).html;
+        histBox.style.display = 'block';
+      }
+      if (tblWrap) tblWrap.style.display = 'none';
+    } else {
+      if (histBox) { histBox.innerHTML = ''; histBox.style.display = 'none'; }
+      if (tblWrap) tblWrap.style.display = '';
+    }
+
+    const tbody = document.getElementById('tatt-tbody');
+    if (!tbody) return;
+    if (statsList.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="11" class="empty-state"><i class="fas fa-chalkboard-teacher"></i>لا يوجد معلمون مضافون حالياً.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = statsList.map((item, idx) => {
+      const t = item.teacher;
+      const stats = item.stats;
+      const log = appData.teacherLogs.find((x) => x.id === `${t.id}_${date}`) || {};
+      const status = log.status || '';
+      const cIds = Array.isArray(t.circleIds) ? t.circleIds : (t.circleId ? [t.circleId] : []);
+      const cNames = cIds.map((id) => (getCircleById(id) || {}).name).filter(Boolean).join('، ') || '---';
+      return `
+        <tr>
+          <td><input type="checkbox" class="tatt-cb" value="${escapeHtml(t.id)}" data-absent="${stats.absent}" data-attended="${stats.attendedDays}"></td>
+          <td>${idx + 1}</td>
+          <td><strong>${escapeHtml(t.name)}</strong></td>
+          <td>${escapeHtml(cNames)}</td>
+          <td>
+            <div class="att-btn-group">
+              <button type="button" class="att-btn present ${status === 'present' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','present')">حاضر</button>
+              <button type="button" class="att-btn absent ${status === 'absent' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','absent')">غائب</button>
+              <button type="button" class="att-btn late ${status === 'late' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','late')">متأخر</button>
+              <button type="button" class="att-btn excused ${status === 'excused' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','excused')">مستأذن</button>
+            </div>
+          </td>
+          <td><span class="badge badge-success">${stats.present}</span></td>
+          <td><span class="badge badge-warning">${stats.late}</span></td>
+          <td><span class="badge badge-info">${stats.excused}</span></td>
+          <td><span class="badge ${stats.absent > 0 ? 'badge-danger' : 'badge-info'}">${stats.absent}</span></td>
+          <td><input type="text" class="form-control" style="padding:0.3rem 0.45rem;font-size:0.8rem;" placeholder="ملاحظة..." value="${escapeHtml(log.notes || '')}" onchange="updateTeacherLogNote('${t.id}','${date}',this.value)"></td>
+          <td style="text-align:center;white-space:nowrap;">
+            ${currentSession.role === 'admin' ? `<button type="button" class="btn btn-sm btn-outline" onclick="selectTeacherForHistory('${t.id}')" title="عرض سجل المعلم الكامل"><i class="fas fa-history"></i></button>` : ''}
+            <button type="button" class="btn btn-sm btn-success" onclick="sendSingleCertificateWhatsApp('attendance_teachers','${t.id}',${idx + 1},'all')" title="إرسال شهادة شكر PDF للمعلم واتساب"><i class="fab fa-whatsapp"></i> شهادة PDF</button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  };
+
+  window.markAllTeachersPresentFromTab = function () {
+    const date = currentSession.role === 'admin' ? (document.getElementById('tatt-date-input').value || todayStr()) : todayStr();
+    const list = getAccessibleTeachers();
+    if (list.length === 0) return showToast('لا يوجد معلمون', 'warning');
+    list.forEach((t) => upsertTeacherLog(t.id, date, { status: 'present' }));
+    renderTeachersAttendanceTab();
+    renderAttendanceTab();
+    showToast(`تم تحضير ${list.length} معلماً كـ حاضر`, 'success');
+  };
+
+  window.selectDisciplinedTeachersFromTab = function () {
+    let cnt = 0;
+    document.querySelectorAll('.tatt-cb').forEach((cb) => {
+      const ok = Number(cb.getAttribute('data-absent')) === 0 && Number(cb.getAttribute('data-attended')) > 0;
+      cb.checked = ok;
+      if (ok) cnt++;
+    });
+    showToast(cnt > 0 ? `تم تحديد ${cnt} معلماً منضبطاً (صفر غياب)` : 'لم يُسجل حضور للمعلمين بعد', cnt > 0 ? 'success' : 'info');
   };
 
   window.markAllStudentsPresent = function () {
@@ -2387,7 +2679,10 @@
           <td><span class="rank-medal ${rankCls}">${idx + 1}</span></td>
           <td>
             <strong>${escapeHtml(st.name)}</strong>
-            ${absentToday ? '<div><span class="badge badge-danger" style="font-size:0.7rem;margin-top:2px;">غائب اليوم — لا يُقبل حفظ</span></div>' : ''}
+            ${absentToday ? `<div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin-top:2px;">
+              <span class="badge badge-danger" style="font-size:0.7rem;">غائب اليوم — لا يُقبل حفظ</span>
+              ${(currentSession.role === 'admin' && adminEditMode.hifz) ? `<button type="button" class="btn btn-sm btn-outline" style="padding:1px 6px;font-size:0.7rem;" onclick="adminEditStudentHistoryStatus('${st.id}','${date}','present')">تحويل لحاضر</button>` : ''}
+            </div>` : ''}
           </td>
           <td>${escapeHtml(item.circleName)}</td>
           <td>
@@ -3097,6 +3392,7 @@
     const selectorMap = {
       attendance_students: '.att-std-cb:checked',
       attendance_teachers: '.att-tch-cb:checked',
+      teachers_att_tab: '.tatt-cb:checked',
       hifz: '.hifz-cb:checked',
       points: '.pts-cb:checked',
       excellence: '.exc-cb:checked'
@@ -3104,10 +3400,12 @@
     const scopeSelMap = {
       attendance_students: 'att-circle-select',
       attendance_teachers: null,
+      teachers_att_tab: null,
       hifz: 'hifz-circle-select',
       points: 'pts-circle-select',
       excellence: 'exc-circle-select'
     };
+    const effectiveCategory = category === 'teachers_att_tab' ? 'attendance_teachers' : category;
     const checked = Array.from(document.querySelectorAll(selectorMap[category] || ''));
     if (checked.length === 0) {
       return showToast('يرجى تحديد طالب/معلم واحد على الأقل (أو استخدام أزرار تحديد الأوائل) قبل الإرسال!', 'warning');
@@ -3117,22 +3415,22 @@
     const scopeMode = scopeSelectId ? ((document.getElementById(scopeSelectId) || {}).value || 'all') : 'all';
     const items = checked.map((cb, idx) => {
       const id = cb.value;
-      const obj = category === 'attendance_teachers'
+      const obj = effectiveCategory === 'attendance_teachers'
         ? appData.teachers.find((t) => t.id === id)
         : appData.students.find((s) => s.id === id);
       return { id, rank: Number(cb.getAttribute('data-rank')) || (idx + 1), name: obj ? obj.name : id };
     });
 
     const first = items[0];
-    const sampleData = buildCertPreviewData(category, first.id, first.rank, scopeMode);
+    const sampleData = buildCertPreviewData(effectiveCategory, first.id, first.rank, scopeMode);
     if (!sampleData) return showToast('تعذر تجهيز معاينة الشهادة', 'error');
 
     openWhatsAppPreviewModal({
       kind: 'bulk_cert',
-      category,
+      category: effectiveCategory,
       items,
       scopeMode: scopeMode === 'all' ? 'all' : 'circle',
-      allowScopeSwitch: category !== 'attendance_teachers',
+      allowScopeSwitch: effectiveCategory !== 'attendance_teachers',
       previewSample: first,
       title: `معاينة قبل الإرسال الجماعي (${items.length} شهادة PDF)`,
       recipientsSummary: `سيتم إرسال <strong>${items.length} شهادة PDF</strong> عبر الواتساب (نموذج المعاينة أدناه لـ: <strong>${escapeHtml(first.name)}</strong>، ولكل مستلم شهادته ورسالته باسمه ودرجته).`,
@@ -3634,6 +3932,39 @@
       return openPrintPreview(`تقرير حركة حضور الطلاب (${label})`, body, `تقرير_حضور_الطلاب_${date}`, false);
     }
 
+    if (tabType === 'teachers_att') {
+      const selT = (document.getElementById('tatt-teacher-filter') || {}).value || 'all';
+      const fromD = (document.getElementById('tatt-from-date') || {}).value || '';
+      const toD = (document.getElementById('tatt-to-date') || {}).value || '';
+      if (selT && selT !== 'all') {
+        const res = buildTeacherHistoryHtml(selT, fromD, toD, true);
+        return openPrintPreview(res.title, res.html, `سجل_حضور_معلم_${today}`, false);
+      }
+      const date = (document.getElementById('tatt-date-input') || {}).value || today;
+      const teachers = getAccessibleTeachers();
+      let sumP = 0, sumL = 0, sumE = 0, sumA = 0;
+      const rows = teachers.map((t, i) => {
+        const log = appData.teacherLogs.find((x) => x.id === `${t.id}_${date}`) || {};
+        const stText = log.status === 'present' ? 'حاضر' : log.status === 'absent' ? 'غائب' : log.status === 'late' ? 'متأخر' : log.status === 'excused' ? 'مستأذن' : 'غير مسجل';
+        const stats = getTeacherAttendanceStats(t.id, fromD, toD);
+        sumP += stats.present; sumL += stats.late; sumE += stats.excused; sumA += stats.absent;
+        const cIds = Array.isArray(t.circleIds) ? t.circleIds : (t.circleId ? [t.circleId] : []);
+        const cNames = cIds.map((id) => (getCircleById(id) || {}).name).filter(Boolean).join('، ') || '---';
+        return `<tr><td>${i + 1}</td><td><strong>${escapeHtml(t.name)}</strong></td><td>${escapeHtml(cNames)}</td><td>${stText}</td><td>${stats.present}</td><td>${stats.late}</td><td>${stats.excused}</td><td>${stats.absent}</td><td>${escapeHtml(log.notes || '---')}</td></tr>`;
+      }).join('');
+      const body = `
+        <div class="kpi-strip">
+          <div class="kpi-box"><span>الفترة / التاريخ</span><strong>${escapeHtml(fromD || toD ? getPeriodLabel(fromD, toD) : date)}</strong></div>
+          <div class="kpi-box"><span>الحضور</span><strong>${sumP}</strong></div>
+          <div class="kpi-box"><span>التأخر</span><strong>${sumL}</strong></div>
+          <div class="kpi-box"><span>الاستئذان</span><strong>${sumE}</strong></div>
+          <div class="kpi-box"><span>الغياب</span><strong>${sumA}</strong></div>
+        </div>
+        <table><thead><tr><th>#</th><th>اسم المعلم</th><th>الحلقة المسندة</th><th>حالة اليوم</th><th>الحضور</th><th>التأخر</th><th>الاستئذان</th><th>الغياب</th><th>ملاحظة</th></tr></thead><tbody>${rows || '<tr><td colspan="9" style="text-align:center;">لا توجد بيانات</td></tr>'}</tbody></table>
+      `;
+      return openPrintPreview('تقرير سجل حضور المعلمين الشامل', body, `تقرير_حضور_المعلمين_${date}`, true);
+    }
+
     if (tabType === 'attendance_teachers') {
       const date = (document.getElementById('att-date-input') || {}).value || today;
       const teachers = getAccessibleTeachers();
@@ -4066,9 +4397,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '11.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 11';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v11';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '12.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 12';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v12';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -4096,7 +4427,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 11 (v11)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 12 (v12)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');

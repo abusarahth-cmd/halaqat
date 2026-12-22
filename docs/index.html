@@ -234,7 +234,7 @@
         إعدادات اتصال السحابة المتقدمة
       </div>
       <div style="margin-top:0.85rem;">
-        <span id="login-version-badge" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 11 (v11)</span>
+        <span id="login-version-badge" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 12 (v12)</span>
       </div>
     </div>
   </section>
@@ -250,7 +250,7 @@
             <small id="m-center-title">مجمع كتاتيب</small>
             <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:3px;">
               <span id="m-role-pill" class="role-tag-pill"><i class="fas fa-user"></i> المعلم</span>
-              <span id="m-version-pill" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 11 (v11)</span>
+              <span id="m-version-pill" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 12 (v12)</span>
             </div>
           </div>
         </div>
@@ -264,7 +264,7 @@
         </div>
       </div>
       <div class="header-controls">
-        <select id="m-circle-select" onchange="renderMobileActiveView()"></select>
+        <select id="m-circle-select" onchange="this.blur(); renderMobileActiveView()"></select>
         <div style="display:flex;gap:4px;align-items:center;flex:1;">
           <button type="button" id="btn-m-date-prev" onclick="shiftMobileDate(-1)" title="اليوم السابق" style="padding:0.46rem 0.6rem;border-radius:0.6rem;border:none;background:rgba(255,255,255,0.2);color:#fff;font-weight:900;cursor:pointer;">◀</button>
           <input type="date" id="m-date-input" onchange="onMobileDateChange()" style="flex:1;min-width:120px;">
@@ -325,6 +325,6 @@
   </section>
 
   <div id="m-toast"></div>
-  <script src="mobile-app.js"></script>
+  <script src="mobile-app.js?v=12"></script>
 </body>
 </html>
