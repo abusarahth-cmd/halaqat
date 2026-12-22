@@ -24,6 +24,11 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '13.0.0': [
+      'حل جذري نهائي للتحديث الفوري للبيانات في تطبيق مشرف الحلقات والمعلم بدون الحاجة للخروج من التطبيق (إضافة مهلة AbortController لمنع تعليق المزامنة + اعتماد اللقطة السحابية الموثوقة + تحديث فوري عند تبديل التبويبات).',
+      'تصميم الهيدر العلوي بشكل احترافي موحّد بنفس لون خلفية القائمة الجانبية مع إبراز توقيع «برمجة أبو حمد» في مكان مميز وخط واضح.',
+      'قفل تبويب «حضور المعلمين» على وضع الاطلاع فقط للمشرف العام حتى الضغط على «تفعيل التعديل»، مع عرض شريط تاريخ اليوم واليوم تلقائياً كل يوم وإمكانية تحديد فترة العرض (من - إلى) للجميع أو لمعلم محدد.'
+    ],
     '12.0.0': [
       'إضافة تبويب مستقل «حضور المعلمين» للمشرف العام لمتابعة الحضور والتأخر والاستئذان والغياب، مع تحديد معلم محدد أو فترة (من - إلى) ومعاينة وطباعة السجل وإرسال شهادة شكر PDF عبر الواتساب.',
       'تعديل دقيق لنقاط الاستئذان: درجة حفظ أكثر من 5 من 10 تُحتسب (10 نقاط)، درجة حفظ من 1 إلى 5 تُحتسب (نقطتان 2)، ودرجة حفظ 0 من 10 تُحتسب (0 نقاط).',
@@ -102,7 +107,7 @@
   let syncAutoTimer = null;
   let cancelCertSending = false;
   let pendingUiRefresh = false;
-  let adminEditMode = { attendance: false, hifz: false, points: false };
+  let adminEditMode = { attendance: false, teachersAtt: false, hifz: false, points: false };
   let activeWaPreviewJob = null;
   let activeDialogResolver = null;
 
@@ -773,6 +778,7 @@
     adminEditMode[tabKey] = !adminEditMode[tabKey];
     updateAdminEditButtons();
     if (tabKey === 'attendance') renderAttendanceTab();
+    else if (tabKey === 'teachersAtt') renderTeachersAttendanceTab();
     else if (tabKey === 'hifz') renderHifzTab();
     else if (tabKey === 'points') renderPointsTab();
     showToast(adminEditMode[tabKey] ? 'تم تفعيل إمكانية التعديل في هذا التبويب' : 'تم قفل التعديل والعودة لوضع الاطلاع فقط', 'info');
@@ -780,7 +786,7 @@
 
   function updateAdminEditButtons() {
     const isAdmin = currentSession.role === 'admin';
-    ['attendance', 'hifz', 'points'].forEach((k) => {
+    ['attendance', 'teachersAtt', 'hifz', 'points'].forEach((k) => {
       const btn = document.getElementById(`btn-toggle-edit-${k}`);
       if (!btn) return;
       btn.style.display = isAdmin ? 'inline-flex' : 'none';
@@ -1185,7 +1191,7 @@
   }
 
   function applyRoleVisibility() {
-    adminEditMode = { attendance: false, hifz: false, points: false };
+    adminEditMode = { attendance: false, teachersAtt: false, hifz: false, points: false };
     const roleBadge = document.getElementById('sidebar-role-badge');
     if (roleBadge) {
       const icon = currentSession.role === 'admin' ? 'fa-user-shield' : currentSession.role === 'supervisor' ? 'fa-user-tie' : 'fa-chalkboard-teacher';
@@ -2249,6 +2255,8 @@
     // 2) حضور المعلمين
     const teachers = getAccessibleTeachers();
     const tchTbody = document.getElementById('att-teachers-tbody');
+    const isTchLocked = isTeacherAttEditLocked();
+    const tDis = isTchLocked ? 'disabled' : '';
     let tp = 0, ta = 0, tl = 0, tex = 0;
     if (teachers.length === 0) {
       tchTbody.innerHTML = '<tr><td colspan="9" class="empty-state"><i class="fas fa-chalkboard-teacher"></i>لا يوجد معلمون في نطاق صلاحيتك.</td></tr>';
@@ -2271,15 +2279,15 @@
             <td>${escapeHtml(cNames)}</td>
             <td>
               <div class="att-btn-group">
-                <button type="button" class="att-btn present ${status === 'present' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','present')">حاضر</button>
-                <button type="button" class="att-btn absent ${status === 'absent' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','absent')">غائب</button>
-                <button type="button" class="att-btn late ${status === 'late' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','late')">متأخر</button>
-                <button type="button" class="att-btn excused ${status === 'excused' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','excused')">مستأذن</button>
+                <button type="button" ${tDis} class="att-btn present ${status === 'present' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','present')">حاضر</button>
+                <button type="button" ${tDis} class="att-btn absent ${status === 'absent' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','absent')">غائب</button>
+                <button type="button" ${tDis} class="att-btn late ${status === 'late' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','late')">متأخر</button>
+                <button type="button" ${tDis} class="att-btn excused ${status === 'excused' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','excused')">مستأذن</button>
               </div>
             </td>
             <td><span class="badge badge-success">${stats.attendedDays} يوم</span></td>
             <td><span class="badge ${stats.absent > 0 ? 'badge-danger' : 'badge-info'}">${stats.absent}</span></td>
-            <td><input type="text" class="form-control" style="padding:0.3rem 0.45rem;font-size:0.8rem;" placeholder="ملاحظة..." value="${escapeHtml(log.notes || '')}" onchange="updateTeacherLogNote('${t.id}','${date}',this.value)"></td>
+            <td><input type="text" ${tDis} class="form-control" style="padding:0.3rem 0.45rem;font-size:0.8rem;" placeholder="${isTchLocked ? 'وضع الاطلاع' : 'ملاحظة...'}" value="${escapeHtml(log.notes || '')}" onchange="updateTeacherLogNote('${t.id}','${date}',this.value)"></td>
             <td style="text-align:center;">
               <button type="button" class="btn btn-sm btn-success" onclick="sendSingleCertificateWhatsApp('attendance_teachers','${t.id}',${idx + 1},'all')" title="إرسال شهادة شكر PDF للمعلم"><i class="fab fa-whatsapp"></i> شهادة PDF</button>
             </td>
@@ -2349,7 +2357,12 @@
     renderHifzTab();
   };
 
+  function isTeacherAttEditLocked() {
+    return currentSession.role === 'admin' && !adminEditMode.teachersAtt;
+  }
+
   window.setTeacherAttendance = function (teacherId, date, status) {
+    if (isTeacherAttEditLocked()) return showToast('أنت في وضع الاطلاع فقط — اضغط «تفعيل التعديل» أولاً', 'warning');
     if (currentSession.role !== 'admin' && date !== todayStr()) return showToast('التعامل متاح في اليوم الحالي فقط — الرجوع للأيام السابقة للمشرف العام فقط', 'warning');
     upsertTeacherLog(teacherId, date, { status });
     renderAttendanceTab();
@@ -2357,6 +2370,7 @@
   };
 
   window.updateTeacherLogNote = function (teacherId, date, notes) {
+    if (isTeacherAttEditLocked()) return showToast('أنت في وضع الاطلاع فقط — اضغط «تفعيل التعديل» أولاً', 'warning');
     if (currentSession.role !== 'admin' && date !== todayStr()) return;
     upsertTeacherLog(teacherId, date, { notes });
   };
@@ -2377,12 +2391,23 @@
       .slice()
       .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
 
+    const canEditTchHist = !forPrint && (currentSession.role !== 'admin' || adminEditMode.teachersAtt);
     const rowsHtml = logs.length === 0
       ? '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:1.2rem;">لا توجد سجلات حضور لهذا المعلم في الفترة المحددة.</td></tr>'
       : logs.map((l, i) => {
-          const stCell = forPrint
+          let stCell = forPrint
             ? (l.status === 'present' ? 'حاضر' : l.status === 'absent' ? 'غائب' : l.status === 'late' ? 'متأخر' : l.status === 'excused' ? 'مستأذن' : '---')
             : translateStatus(l.status);
+          if (canEditTchHist && currentSession.role === 'admin') {
+            stCell = `
+              <div class="att-btn-group">
+                <button type="button" class="att-btn present ${l.status === 'present' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${l.date}','present')">حاضر</button>
+                <button type="button" class="att-btn absent ${l.status === 'absent' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${l.date}','absent')">غائب</button>
+                <button type="button" class="att-btn late ${l.status === 'late' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${l.date}','late')">متأخر</button>
+                <button type="button" class="att-btn excused ${l.status === 'excused' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${l.date}','excused')">مستأذن</button>
+              </div>
+            `;
+          }
           return `
             <tr>
               <td>${i + 1}</td>
@@ -2449,9 +2474,21 @@
 
   window.renderTeachersAttendanceTab = function () {
     applyDesktopDateRestrictions();
+    const today = todayStr();
     const dateEl = document.getElementById('tatt-date-input');
-    if (dateEl && !dateEl.value) dateEl.value = todayStr();
-    const date = currentSession.role === 'admin' ? ((dateEl && dateEl.value) || todayStr()) : todayStr();
+    if (dateEl && !dateEl.value) dateEl.value = today;
+    const date = currentSession.role === 'admin' ? ((dateEl && dateEl.value) || today) : today;
+    const isLocked = isTeacherAttEditLocked();
+
+    // تحديث شريط تاريخ اليوم في أعلى تبويب حضور المعلمين تلقائياً كل يوم
+    const todayBanner = document.getElementById('tatt-today-banner-label');
+    if (todayBanner) {
+      const isToday = date === today;
+      todayBanner.innerHTML = `<i class="fas fa-calendar-day"></i> حضور المعلمين — يوم ${formatArabicWeekday(date)} الموافق ${escapeHtml(date)}${isToday ? ' (اليوم)' : ''}`;
+    }
+
+    const markAllBtn = document.getElementById('btn-tatt-mark-all');
+    if (markAllBtn) markAllBtn.style.display = isLocked ? 'none' : 'inline-flex';
 
     const teachers = getAccessibleTeachers();
     const sel = document.getElementById('tatt-teacher-filter');
@@ -2470,6 +2507,11 @@
 
     const fromDate = (document.getElementById('tatt-from-date') || {}).value || '';
     const toDate = (document.getElementById('tatt-to-date') || {}).value || '';
+    const periodPill = document.getElementById('tatt-period-pill');
+    if (periodPill) {
+      const scopeTxt = selectedTeacherId === 'all' ? 'جميع المعلمين' : ((teachers.find((x) => x.id === selectedTeacherId) || {}).name || 'معلم محدد');
+      periodPill.textContent = `${scopeTxt} • ${getPeriodLabel(fromDate, toDate)}`;
+    }
 
     let sumP = 0, sumL = 0, sumE = 0, sumA = 0;
     const statsList = teachers.map((t) => {
@@ -2512,6 +2554,7 @@
       return;
     }
 
+    const dis = isLocked ? 'disabled' : '';
     tbody.innerHTML = statsList.map((item, idx) => {
       const t = item.teacher;
       const stats = item.stats;
@@ -2527,17 +2570,17 @@
           <td>${escapeHtml(cNames)}</td>
           <td>
             <div class="att-btn-group">
-              <button type="button" class="att-btn present ${status === 'present' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','present')">حاضر</button>
-              <button type="button" class="att-btn absent ${status === 'absent' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','absent')">غائب</button>
-              <button type="button" class="att-btn late ${status === 'late' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','late')">متأخر</button>
-              <button type="button" class="att-btn excused ${status === 'excused' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','excused')">مستأذن</button>
+              <button type="button" ${dis} class="att-btn present ${status === 'present' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','present')">حاضر</button>
+              <button type="button" ${dis} class="att-btn absent ${status === 'absent' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','absent')">غائب</button>
+              <button type="button" ${dis} class="att-btn late ${status === 'late' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','late')">متأخر</button>
+              <button type="button" ${dis} class="att-btn excused ${status === 'excused' ? 'active' : ''}" onclick="setTeacherAttendance('${t.id}','${date}','excused')">مستأذن</button>
             </div>
           </td>
           <td><span class="badge badge-success">${stats.present}</span></td>
           <td><span class="badge badge-warning">${stats.late}</span></td>
           <td><span class="badge badge-info">${stats.excused}</span></td>
           <td><span class="badge ${stats.absent > 0 ? 'badge-danger' : 'badge-info'}">${stats.absent}</span></td>
-          <td><input type="text" class="form-control" style="padding:0.3rem 0.45rem;font-size:0.8rem;" placeholder="ملاحظة..." value="${escapeHtml(log.notes || '')}" onchange="updateTeacherLogNote('${t.id}','${date}',this.value)"></td>
+          <td><input type="text" ${dis} class="form-control" style="padding:0.3rem 0.45rem;font-size:0.8rem;" placeholder="${isLocked ? 'وضع الاطلاع' : 'ملاحظة...'}" value="${escapeHtml(log.notes || '')}" onchange="updateTeacherLogNote('${t.id}','${date}',this.value)"></td>
           <td style="text-align:center;white-space:nowrap;">
             ${currentSession.role === 'admin' ? `<button type="button" class="btn btn-sm btn-outline" onclick="selectTeacherForHistory('${t.id}')" title="عرض سجل المعلم الكامل"><i class="fas fa-history"></i></button>` : ''}
             <button type="button" class="btn btn-sm btn-success" onclick="sendSingleCertificateWhatsApp('attendance_teachers','${t.id}',${idx + 1},'all')" title="إرسال شهادة شكر PDF للمعلم واتساب"><i class="fab fa-whatsapp"></i> شهادة PDF</button>
@@ -2548,6 +2591,7 @@
   };
 
   window.markAllTeachersPresentFromTab = function () {
+    if (isTeacherAttEditLocked()) return showToast('أنت في وضع الاطلاع فقط — اضغط «تفعيل التعديل» أولاً', 'warning');
     const date = currentSession.role === 'admin' ? (document.getElementById('tatt-date-input').value || todayStr()) : todayStr();
     const list = getAccessibleTeachers();
     if (list.length === 0) return showToast('لا يوجد معلمون', 'warning');
@@ -2578,6 +2622,7 @@
   };
 
   window.markAllTeachersPresent = function () {
+    if (isTeacherAttEditLocked()) return showToast('أنت في وضع الاطلاع فقط — اضغط «تفعيل التعديل» أولاً', 'warning');
     const date = currentSession.role === 'admin' ? (document.getElementById('att-date-input').value || todayStr()) : todayStr();
     const list = getAccessibleTeachers();
     if (list.length === 0) return showToast('لا يوجد معلمون', 'warning');
@@ -4397,9 +4442,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '12.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 12';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v12';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '13.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 13';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v13';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -4427,7 +4472,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 12 (v12)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 13 (v13)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');

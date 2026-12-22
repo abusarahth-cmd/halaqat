@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION_LABEL = 'الإصدار 12 (v12)';
+  const APP_VERSION_LABEL = 'الإصدار 13 (v13)';
   const SESSION_KEY = 'katateeb_mobile_session_v1';
   const SAVED_CREDS_KEY = 'katateeb_mobile_saved_creds_v1';
   const PENDING_KEY = 'katateeb_mobile_pending_v1';
@@ -238,17 +238,24 @@
   }
 
   async function callRpc(url, key, fnName, body) {
-    const res = await fetch(`${url}/rest/v1/rpc/${fnName}`, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: { 'Content-Type': 'application/json', 'apikey': key, 'Authorization': `Bearer ${key}` },
-      body: JSON.stringify(body || {})
-    });
-    const text = await res.text();
-    let json = null;
-    try { json = text ? JSON.parse(text) : null; } catch (e) {}
-    if (!res.ok) throw new Error((json && (json.message || json.error)) || `HTTP ${res.status}`);
-    return json;
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 8000) : null;
+    try {
+      const res = await fetch(`${url}/rest/v1/rpc/${fnName}`, {
+        method: 'POST',
+        cache: 'no-store',
+        signal: controller ? controller.signal : undefined,
+        headers: { 'Content-Type': 'application/json', 'apikey': key, 'Authorization': `Bearer ${key}` },
+        body: JSON.stringify(body || {})
+      });
+      const text = await res.text();
+      let json = null;
+      try { json = text ? JSON.parse(text) : null; } catch (e) {}
+      if (!res.ok) throw new Error((json && (json.message || json.error)) || `HTTP ${res.status}`);
+      return json;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
   }
 
   function loadSavedCreds() {
@@ -582,6 +589,10 @@
       if (nEl) nEl.classList.toggle('active', t === tab);
     });
     renderMobileActiveView();
+    // جلب فوري لآخر البيانات السحابية بمجرد التنقل بين التبويبات
+    if (session && navigator.onLine && !isSyncing) {
+      syncMobileNow(false);
+    }
   };
 
   function getSelectedCircleStudents() {
@@ -1298,14 +1309,15 @@
   function getMobileSessionFingerprint() {
     if (!session) return '';
     return JSON.stringify({
+      u: session.userName || '',
       n: (session.centerMeta && session.centerMeta.name) || '',
       o: (session.centerMeta && session.centerMeta.organization) || '',
       c: (session.circles || []).map((x) => `${x.id}:${x.name}`),
       t: (session.teachers || []).map((x) => `${x.id}:${x.name}:${(x.circleIds || []).join(',')}`),
       s: (session.students || []).map((x) => `${x.id}:${x.name}:${x.circleId}`),
-      dl: (session.dailyLogs || []).map((x) => `${x.id}:${x.status}:${x.hifzScore}:${x.hifzSurah}:${x.updatedAt}`),
-      tl: (session.teacherLogs || []).map((x) => `${x.id}:${x.status}:${x.notes}:${x.updatedAt}`),
-      pl: (session.pointLogs || []).length
+      dl: (session.dailyLogs || []).map((x) => `${x.id}:${x.status}:${extractHifzScore(x)}:${x.hifzGrade || ''}:${x.hifzSurah || ''}:${x.reviewText || ''}:${x.notes || ''}:${x.updatedAt || ''}`),
+      tl: (session.teacherLogs || []).map((x) => `${x.id}:${x.status}:${x.notes || ''}:${x.updatedAt || ''}`),
+      pl: (session.pointLogs || []).map((x) => `${x.id}:${x.points}:${x.note || ''}`)
     });
   }
 
@@ -1345,21 +1357,30 @@
     const beforeFp = getMobileSessionFingerprint();
     const dailyToSend = pending.dailyLogs.slice();
     const pointsToSend = pending.pointLogs.slice();
+    const hasOutbound = dailyToSend.length > 0 || pointsToSend.length > 0;
     try {
-      const res = await callRpc(cfg.url, cfg.key, 'ktb_mobile_sync', {
-        p_center_code: session.centerCode,
-        p_pin: session.pin,
-        p_daily_logs: dailyToSend,
-        p_point_logs: pointsToSend,
-        p_since: session.lastSyncAt || null
-      });
+      // عند وجود تعديلات معلّقة نرفعها عبر ktb_mobile_sync، وعند الجلب فقط نستخدم ktb_mobile_login السريع لتفادي أي تأخير أو قفل
+      const res = hasOutbound
+        ? await callRpc(cfg.url, cfg.key, 'ktb_mobile_sync', {
+            p_center_code: session.centerCode,
+            p_pin: session.pin,
+            p_daily_logs: dailyToSend,
+            p_point_logs: pointsToSend,
+            p_since: session.lastSyncAt || null
+          })
+        : await callRpc(cfg.url, cfg.key, 'ktb_mobile_login', {
+            p_center_code: session.centerCode,
+            p_pin: session.pin
+          });
       if (!res || res.ok === false) throw new Error((res && res.error) || 'فشل المزامنة');
 
       // إزالة فقط العناصر التي تم إرسالها بنجاح (مع الاحتفاظ بأي تعديل أُضيف أثناء انتظار الشبكة)
-      const sentDailyIds = new Set(dailyToSend.map((x) => `${x.id}|${x.updatedAt || ''}`));
-      const sentPointIds = new Set(pointsToSend.map((x) => x.id));
-      pending.dailyLogs = pending.dailyLogs.filter((x) => !sentDailyIds.has(`${x.id}|${x.updatedAt || ''}`));
-      pending.pointLogs = pending.pointLogs.filter((x) => !sentPointIds.has(x.id));
+      if (hasOutbound) {
+        const sentDailyIds = new Set(dailyToSend.map((x) => `${x.id}|${x.updatedAt || ''}`));
+        const sentPointIds = new Set(pointsToSend.map((x) => x.id));
+        pending.dailyLogs = pending.dailyLogs.filter((x) => !sentDailyIds.has(`${x.id}|${x.updatedAt || ''}`));
+        pending.pointLogs = pending.pointLogs.filter((x) => !sentPointIds.has(x.id));
+      }
 
       if (res.userName) session.userName = res.userName;
       if (res.centerMeta) session.centerMeta = res.centerMeta;
@@ -1367,17 +1388,30 @@
       if (Array.isArray(res.students)) session.students = res.students;
       session.teachers = extractTeachersForSession(session.centerMeta || {}, session.circles || []);
 
-      if (Array.isArray(res.dailyLogs)) {
-        const split = splitRemoteDailyAndTeacherLogs(res.dailyLogs, session.centerMeta || {});
-        session.dailyLogs = mergeDailyLogsByTimestamp(session.dailyLogs, split.studentLogs);
-        session.teacherLogs = mergeTeacherLogsByTimestamp(session.teacherLogs || [], split.teacherLogs);
-      } else if (session.centerMeta && Array.isArray(session.centerMeta.teacherLogs)) {
-        session.teacherLogs = mergeTeacherLogsByTimestamp(session.teacherLogs || [], session.centerMeta.teacherLogs);
-      }
+      // اعتماد اللقطة السحابية الكاملة كمصدر موثوق (تمنع أي تضارب ساعات أو كاش قديم) مع دمج أي تعديل محلي لم يُرسل بعد
+      const split = splitRemoteDailyAndTeacherLogs(res.dailyLogs || [], session.centerMeta || {});
+      const pendingStudentLogs = pending.dailyLogs.filter((x) => !isTeacherAttRow(x));
+      const pendingTeacherLogs = pending.dailyLogs.filter((x) => isTeacherAttRow(x)).map(decodeTeacherAttRow).filter(Boolean);
+
+      session.dailyLogs = pendingStudentLogs.length > 0
+        ? mergeDailyLogsByTimestamp(split.studentLogs, pendingStudentLogs)
+        : split.studentLogs.map((l) => {
+            const sc = extractHifzScore(l);
+            return sc !== null ? Object.assign({}, l, { hifzScore: sc }) : l;
+          });
+
+      session.teacherLogs = pendingTeacherLogs.length > 0
+        ? mergeTeacherLogsByTimestamp(split.teacherLogs, pendingTeacherLogs)
+        : split.teacherLogs;
+
       if (Array.isArray(res.pointLogs)) {
-        const pMap = new Map((session.pointLogs || []).map((x) => [x.id, x]));
-        res.pointLogs.forEach((x) => pMap.set(x.id, x));
-        session.pointLogs = Array.from(pMap.values());
+        if (pending.pointLogs.length > 0) {
+          const pMap = new Map(res.pointLogs.map((x) => [x.id, x]));
+          pending.pointLogs.forEach((x) => pMap.set(x.id, x));
+          session.pointLogs = Array.from(pMap.values());
+        } else {
+          session.pointLogs = res.pointLogs.slice();
+        }
       }
       session.lastSyncAt = res.serverTime || new Date().toISOString();
       persistLocal();
@@ -1393,7 +1427,7 @@
           renderMobileActiveView();
         }
       }
-      if (showMsg) toast('تمت المزامنة والرفع للسحابة بنجاح ✓');
+      if (showMsg) toast('تمت المزامنة وجلب أحدث البيانات بنجاح ✓');
     } catch (err) {
       if (showMsg) toast('تعذر الرفع: ' + err.message);
     } finally {

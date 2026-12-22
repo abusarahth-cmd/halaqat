@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 12)</title>
+    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 13)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
@@ -209,20 +209,36 @@
             gap: 0.45rem; font-size: 0.77rem; color: #d1fae5; flex-shrink: 0;
         }
 
-        /* المحتوى الرئيسي */
+        /* المحتوى الرئيسي والهيدر الاحترافي بلون القائمة الجانبية */
         .main-content { flex: 1; display: flex; flex-direction: column; min-width: 0; width: 100%; height: 100vh; overflow: hidden; }
         .topbar {
-            background: #fff; padding: 0.65rem 1.3rem;
-            border-bottom: 2px solid var(--border);
-            display: flex; align-items: center; justify-content: space-between; gap: 0.8rem;
-            flex-shrink: 0; box-shadow: 0 2px 8px rgba(6, 78, 59, 0.05);
+            background: var(--sidebar-grad); color: #fff;
+            padding: 0.72rem 1.35rem;
+            border-bottom: 2.5px solid rgba(251, 191, 36, 0.55);
+            display: flex; align-items: center; justify-content: space-between; gap: 0.9rem;
+            flex-shrink: 0; box-shadow: 0 4px 16px rgba(2, 44, 34, 0.24);
         }
         .center-badge { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
         .center-badge img {
-            width: 44px; height: 44px; border-radius: 11px; object-fit: cover;
-            border: 2px solid var(--primary-light); background: #f0fdf4; flex-shrink: 0;
+            width: 46px; height: 46px; border-radius: 12px; object-fit: cover;
+            border: 2px solid #fbbf24; background: rgba(255,255,255,0.12); flex-shrink: 0;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.22);
         }
-        .topbar-right { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; justify-content: flex-end; }
+        .topbar-center-brand {
+            display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+        }
+        .dev-signature-badge {
+            display: inline-flex; align-items: center; gap: 0.5rem;
+            padding: 0.42rem 1.15rem; border-radius: 999px;
+            background: linear-gradient(135deg, rgba(217, 119, 6, 0.34), rgba(245, 158, 11, 0.16));
+            border: 1.5px solid rgba(251, 191, 36, 0.8);
+            color: #fef3c7; font-size: 0.98rem; font-weight: 900; letter-spacing: 0.25px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255,255,255,0.22);
+            white-space: nowrap;
+        }
+        .dev-signature-badge i { color: #fbbf24; font-size: 0.95rem; }
+        .topbar-right { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; }
+        .topbar .badge { box-shadow: 0 2px 8px rgba(0,0,0,0.18); }
 
         .content-area { flex: 1; overflow-y: auto; padding: 1.2rem 1.4rem 2.2rem; width: 100%; }
         .tab-section { display: none; animation: fadeIn 0.18s ease; width: 100%; }
@@ -486,7 +502,7 @@
             <div style="text-align: center; margin-bottom: 1rem;">
                 <img src="icon.png" alt="كتاتيب" style="width: 68px; height: 68px; border-radius: 16px; border: 2px solid #fbbf24; margin-bottom: 0.6rem;">
                 <h2 style="font-size: 1.55rem; font-weight: 900; color: #fff;">مرحباً بكم في برنامج كتاتيب</h2>
-                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 12</p>
+                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 13</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
@@ -618,7 +634,7 @@
         <div class="sidebar-footer">
             <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: 800;">
                 <i class="fas fa-code-branch" style="color: #fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 12 (v12)</span>
+                <span id="sidebar-app-version">الإصدار 13 (v13)</span>
             </span>
             <button type="button" onclick="checkForAppUpdates(true)" style="background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(251,191,36,0.35); border-radius: 6px; padding: 3px 8px; font-size: 0.74rem; font-weight: 700; cursor: pointer;">
                 <i class="fas fa-sync-alt"></i> تحديث
@@ -633,10 +649,16 @@
                 <img id="top-center-logo" src="icon.png" alt="الشعار">
                 <div>
                     <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-                        <h3 id="top-center-name" style="font-size: 1.04rem; font-weight: 900; color: var(--secondary);">مجمع حلقات تحفيظ القرآن الكريم</h3>
+                        <h3 id="top-center-name" style="font-size: 1.08rem; font-weight: 900; color: #ffffff;">مجمع حلقات تحفيظ القرآن الكريم</h3>
                         <span id="top-center-code-badge" class="badge badge-gold">رمز المجمع: ---</span>
                     </div>
-                    <p id="top-center-org" style="font-size: 0.78rem; color: var(--text-muted); font-weight: 600;">الجمعية الخيرية لتحفيظ القرآن الكريم — حلقات البنين</p>
+                    <p id="top-center-org" style="font-size: 0.8rem; color: #fde68a; font-weight: 700;">الجمعية الخيرية لتحفيظ القرآن الكريم — حلقات البنين</p>
+                </div>
+            </div>
+            <div class="topbar-center-brand">
+                <div class="dev-signature-badge">
+                    <i class="fas fa-code"></i>
+                    <span>برمجة أبو حمد</span>
                 </div>
             </div>
             <div class="topbar-right">
@@ -1102,7 +1124,13 @@
             <!-- ========================================================== -->
             <section id="tab-teachers-att" class="tab-section">
                 <div class="page-title">
-                    <h1><i class="fas fa-user-check"></i> حضور ومتابعة المعلمين</h1>
+                    <div>
+                        <h1><i class="fas fa-user-check"></i> حضور ومتابعة المعلمين</h1>
+                        <div style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;margin-top:0.35rem;">
+                            <span id="tatt-today-banner-label" class="badge badge-gold" style="font-size:0.86rem;padding:0.32rem 0.85rem;"><i class="fas fa-calendar-day"></i> حضور المعلمين لليوم: ---</span>
+                            <span id="tatt-period-pill" class="badge badge-info" style="font-size:0.8rem;">العرض: جميع التواريخ المسجلة</span>
+                        </div>
+                    </div>
                     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
                         <input type="date" id="tatt-date-input" class="form-control" onchange="renderTeachersAttendanceTab()">
                         <button type="button" class="btn btn-primary" onclick="saveAttendanceAndSync()"><i class="fas fa-cloud-upload-alt"></i> حفظ ومزامنة</button>
@@ -1130,7 +1158,8 @@
 
                 <div class="card">
                     <div class="action-toolbar">
-                        <button type="button" class="btn btn-sm btn-success" onclick="markAllTeachersPresentFromTab()"><i class="fas fa-check-double"></i> تحضير جميع المعلمين حاضر</button>
+                        <button type="button" class="btn btn-sm btn-warning" id="btn-toggle-edit-teachersAtt" onclick="toggleAdminEditMode('teachersAtt')" style="display:none;"><i class="fas fa-lock"></i> وضع الاطلاع (تفعيل التعديل)</button>
+                        <button type="button" class="btn btn-sm btn-success" id="btn-tatt-mark-all" onclick="markAllTeachersPresentFromTab()"><i class="fas fa-check-double"></i> تحضير جميع المعلمين حاضر</button>
                         <button type="button" class="btn btn-sm btn-outline" onclick="selectDisciplinedTeachersFromTab()"><i class="fas fa-check-square"></i> تحديد المعلمين المنضبطين</button>
                         <button type="button" class="btn btn-sm btn-gold-sm" onclick="sendSelectedCertificatesWhatsApp('teachers_att_tab')"><i class="fab fa-whatsapp"></i> إرسال شهادة شكر PDF للمعلمين المحددين واتساب</button>
                         <button type="button" class="btn btn-sm btn-primary" onclick="openTabPrintPreview('teachers_att')"><i class="fas fa-print"></i> معاينة وطباعة السجل</button>
@@ -1539,9 +1568,9 @@
                     <div class="card" style="border-right: 4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color: #0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 12 (v12)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 13 (v13)</span>
                         </div>
-                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 12 (v12)</div>
+                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 13 (v13)</div>
                         <div id="updater-settings-progress-wrap" style="display: none; margin-bottom: 0.8rem;">
                             <div style="display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 700; color: #0369a1; margin-bottom: 0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>

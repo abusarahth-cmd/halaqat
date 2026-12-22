@@ -26,27 +26,34 @@
 
   async function callRpc(cfg, fnName, params) {
     const endpoint = `${cfg.url}/rest/v1/rpc/${fnName}`;
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': cfg.anonKey,
-        'Authorization': `Bearer ${cfg.anonKey}`,
-        'Prefer': 'return=representation'
-      },
-      body: JSON.stringify(params || {})
-    });
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 10000) : null;
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        cache: 'no-store',
+        signal: controller ? controller.signal : undefined,
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': cfg.anonKey,
+          'Authorization': `Bearer ${cfg.anonKey}`,
+          'Prefer': 'return=representation'
+        },
+        body: JSON.stringify(params || {})
+      });
 
-    const text = await res.text();
-    let json = null;
-    try { json = text ? JSON.parse(text) : null; } catch (e) { json = { raw: text }; }
+      const text = await res.text();
+      let json = null;
+      try { json = text ? JSON.parse(text) : null; } catch (e) { json = { raw: text }; }
 
-    if (!res.ok) {
-      const msg = (json && (json.message || json.error || json.hint)) || `HTTP ${res.status}`;
-      throw new Error(msg);
+      if (!res.ok) {
+        const msg = (json && (json.message || json.error || json.hint)) || `HTTP ${res.status}`;
+        throw new Error(msg);
+      }
+      return json;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
     }
-    return json;
   }
 
   function mergeByIdWithTimestamp(localArr, remoteArr, idField) {
