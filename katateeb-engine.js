@@ -19,6 +19,12 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '5.0.0': [
+      'إعادة بناء محرك التحديث التلقائي المباشر (التحميل الكامل الموثوق + نافذة تقدم التحديث الحية + التثبيت وإعادة التشغيل التلقائي فور اكتمال التحميل).',
+      'معاينة طباعة احترافية وتقارير رسمية في جميع التبويبات مع خيارات الطباعة وحفظ PDF و Word.',
+      'حفظ تلقائي لرمز المجمع والرقم السري للمعلمين ومشرفي الحلقات في الجوال والكمبيوتر للدخول بضغطة زر.',
+      'تثبيت درجة الحفظ (من 10) والسورة والحضور والملاحظات يومياً في تطبيق المعلم مع زر «حفظ»، وضبط نقاط التميز بحد أقصى نقطة واحدة (+5) يومياً مع التعديل والحذف.'
+    ],
     '4.0.0': [
       'تفعيل التحميل والتثبيت التلقائي المباشر للتحديثات الجديدة مع شريط تقدم حي، وإظهار رسالة «ما تم تحديثه» لمرة واحدة بعد التحديث.',
       'تطوير تطبيق المعلم على الجوال: تثبيت درجة الحفظ (من 10) والسورة والحضور والمراجعة والملاحظات يومياً مع زر «حفظ» لكل طالب وزر «حفظ الكل» وأزرار التنقل بين الأيام.',
@@ -3110,9 +3116,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '4.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 4';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v4';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '5.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 5';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v5';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -3135,9 +3141,11 @@
     openModal('modal-whats-new');
   }
 
+  let autoUpdateModalShownForThisSession = false;
+
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 4 (v4)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 5 (v5)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
@@ -3159,11 +3167,35 @@
     if (bIn) bIn.style.display = st.status === 'downloaded' ? 'inline-flex' : 'none';
     if (wrap) wrap.style.display = st.status === 'downloading' ? 'block' : 'none';
 
+    // إذا وصلت حالة available لأي سبب نطلق التحميل تلقائياً فوراً
+    if (st.status === 'available' && window.updaterAPI && window.updaterAPI.downloadUpdate) {
+      window.updaterAPI.downloadUpdate().catch(() => {});
+    }
+
     if (st.status === 'downloading' || st.status === 'downloaded') {
+      const pVal = Math.max(1, st.percent || 0);
       if (liveBanner) liveBanner.style.display = 'flex';
       if (liveText) liveText.textContent = st.message || 'جاري تحميل التحديث وتثبيته تلقائياً...';
-      if (liveBar) liveBar.style.width = `${st.percent || 0}%`;
-      if (livePct) livePct.textContent = `${st.percent || 0}%`;
+      if (liveBar) liveBar.style.width = `${pVal}%`;
+      if (livePct) livePct.textContent = `${pVal}%`;
+
+      const mMsg = document.getElementById('auto-upd-msg');
+      const mBar = document.getElementById('auto-upd-bar');
+      const mMeta = document.getElementById('auto-upd-meta');
+      const mInst = document.getElementById('btn-modal-install-now');
+      if (mMsg) mMsg.textContent = st.message || 'جاري تحميل التحديث...';
+      if (mBar) mBar.style.width = `${pVal}%`;
+      if (mMeta) {
+        const mbDone = st.transferred ? (st.transferred / (1024 * 1024)).toFixed(1) : '0';
+        const mbTot = st.total ? (st.total / (1024 * 1024)).toFixed(1) : '';
+        mMeta.textContent = mbTot ? `${pVal}%  (${mbDone} MB / ${mbTot} MB)` : `${pVal}%`;
+      }
+      if (mInst) mInst.style.display = st.status === 'downloaded' ? 'inline-flex' : 'none';
+
+      if (!autoUpdateModalShownForThisSession) {
+        autoUpdateModalShownForThisSession = true;
+        openModal('modal-auto-update');
+      }
     } else if (liveBanner) {
       liveBanner.style.display = 'none';
     }
@@ -3175,6 +3207,11 @@
     }
     if (st.status === 'downloaded') {
       showToast(st.message || 'تم تحميل التحديث وجاري التثبيت تلقائياً الآن...', 'success');
+    }
+    if (st.status === 'error' && !st.silent) {
+      closeModal('modal-auto-update');
+      autoUpdateModalShownForThisSession = false;
+      showToast(st.message || 'تعذر التحقق من التحديثات', 'error');
     }
   }
 

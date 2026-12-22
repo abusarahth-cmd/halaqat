@@ -123,19 +123,37 @@ function translateUpdaterError(err) {
   return 'تعذر التحقق من التحديثات في الوقت الحالي، يرجى المحاولة لاحقاً.';
 }
 
+const updaterLogPath = path.join(dataDir, 'updater.log');
+function logUpdater(line) {
+  try {
+    fs.appendFileSync(updaterLogPath, `[${new Date().toISOString()}] ${line}\n`, 'utf8');
+  } catch (e) {}
+}
+
+let downloadWatchdogTimer = null;
+let hasReceivedDownloadProgress = false;
+
 function setupAutoUpdater() {
   // تحميل وتثبيت تلقائي مباشر فور توفر أي تحديث جديد بدون انتظار نقر المستخدم
   autoUpdater.autoDownload = true;
+  autoUpdater.disableDifferentialDownload = true; // تحميل مباشر للمثبّت الكامل لضمان عدم فشل التحديث التفاضلي عند القفز بين الإصدارات
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.autoRunAppAfterInstall = true;
   autoUpdater.allowDowngrade = false;
   autoUpdater.allowPrerelease = false;
+  autoUpdater.logger = {
+    info: (m) => logUpdater('INFO: ' + m),
+    warn: (m) => logUpdater('WARN: ' + m),
+    error: (m) => logUpdater('ERROR: ' + m),
+    debug: (m) => logUpdater('DEBUG: ' + m)
+  };
   try {
     autoUpdater.requestHeaders = { 'Cache-Control': 'no-cache, no-store, must-revalidate' };
   } catch (e) {}
 
   autoUpdater.on('checking-for-update', () => {
     isCheckingForUpdate = true;
+    logUpdater('Checking for update...');
     emitUpdateState({
       status: 'checking',
       message: 'جاري التحقق من وجود تحديثات جديدة...',
@@ -146,7 +164,9 @@ function setupAutoUpdater() {
   autoUpdater.on('update-available', (info) => {
     isCheckingForUpdate = false;
     isDownloadingUpdate = true;
+    hasReceivedDownloadProgress = false;
     const verInfo = formatDisplayVersion(info && info.version);
+    logUpdater(`Update available: ${verInfo.raw}`);
     let notes = '';
     if (info && info.releaseNotes) {
       if (typeof info.releaseNotes === 'string') {
@@ -167,17 +187,21 @@ function setupAutoUpdater() {
       silent: false
     });
     isManualUpdateCheck = false;
-    // ضمان بدء التحميل فوراً حتى لو لم يبدأ تلقائياً
-    try {
-      if (!autoUpdater.autoDownload) {
-        autoUpdater.downloadUpdate().catch(() => {});
+
+    // مراقب احتياطي: إذا لم يبدأ التقدم خلال 6 ثوانٍ يتم استدعاء downloadUpdate صراحةً
+    if (downloadWatchdogTimer) clearTimeout(downloadWatchdogTimer);
+    downloadWatchdogTimer = setTimeout(() => {
+      if (isDownloadingUpdate && !hasReceivedDownloadProgress && updateState.status !== 'downloaded') {
+        logUpdater('Watchdog triggering explicit downloadUpdate()');
+        try { autoUpdater.downloadUpdate().catch((e) => logUpdater('Watchdog download error: ' + e.message)); } catch (e) {}
       }
-    } catch (e) {}
+    }, 6000);
   });
 
   autoUpdater.on('update-not-available', () => {
     isCheckingForUpdate = false;
     const cur = formatDisplayVersion(app.getVersion());
+    logUpdater(`No update available. Current: ${cur.raw}`);
     emitUpdateState({
       status: 'not-available',
       availableVersion: null,
@@ -190,6 +214,8 @@ function setupAutoUpdater() {
 
   autoUpdater.on('download-progress', (progressObj) => {
     isDownloadingUpdate = true;
+    hasReceivedDownloadProgress = true;
+    if (downloadWatchdogTimer) { clearTimeout(downloadWatchdogTimer); downloadWatchdogTimer = null; }
     const pct = Math.min(100, Math.max(0, Math.round((progressObj && progressObj.percent) || 0)));
     emitUpdateState({
       status: 'downloading',
@@ -205,7 +231,10 @@ function setupAutoUpdater() {
   autoUpdater.on('update-downloaded', (info) => {
     isDownloadingUpdate = false;
     isCheckingForUpdate = false;
+    hasReceivedDownloadProgress = true;
+    if (downloadWatchdogTimer) { clearTimeout(downloadWatchdogTimer); downloadWatchdogTimer = null; }
     const verInfo = formatDisplayVersion(info && info.version);
+    logUpdater(`Update downloaded: ${verInfo.raw}. Auto-installing silently...`);
     emitUpdateState({
       status: 'downloaded',
       availableVersion: verInfo,
@@ -213,15 +242,16 @@ function setupAutoUpdater() {
       message: `اكتمل تحميل ${verInfo.arabic} (${verInfo.short}) — جاري التثبيت وإعادة التشغيل تلقائياً الآن...`,
       silent: false
     });
-    // التثبيت التلقائي الفوري بعد ثانيتين لضمان حفظ بيانات المستخدم
     setTimeout(() => {
       if (!isInstallingUpdate) {
         performSilentAutoInstall();
       }
-    }, 2200);
+    }, 2000);
   });
 
   autoUpdater.on('error', (err) => {
+    if (downloadWatchdogTimer) { clearTimeout(downloadWatchdogTimer); downloadWatchdogTimer = null; }
+    logUpdater('Updater error: ' + String((err && (err.stack || err.message)) || err));
     const wasManual = isManualUpdateCheck;
     const wasDownloading = isDownloadingUpdate;
     isCheckingForUpdate = false;
