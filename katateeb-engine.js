@@ -19,6 +19,9 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '9.0.0': [
+      'إصلاح جذري نهائي لمشكلة خروج الواتساب بعد الربط: إنشاء جلسة تخزين نظيفة تماماً ومستقلة (persist:whatsapp_katateeb_session) خالية من أي بقايا قديمة، وإزالة أي اعتراض على الترويسات أو الصلاحيات، ومطابقة آلية الجلسة المستقرة في برنامج لجان مع حماية زر تحديث الرمز من إعادة التحميل أثناء الاتصال.'
+    ],
     '8.0.0': [
       'إصلاح جذري نهائي لعدم تسجيل خروج الواتساب بعد الربط (توحيد User-Agent لتطبيق Electron و Service Workers وترويسات Client Hints وحفظ مفاتيح الجلسة دورياً ومنع تجميد مؤقتات الخلفية).',
       'عرض «اسم البرنامج» و«اسم الحلقات» و«اسم المشرف العام» المسجلين في الإعدادات مباشرة في أعلى القائمة الجانبية مكان عبارة كتاتيب.',
@@ -3569,9 +3572,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '8.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 8';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v8';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '9.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 9';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v9';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -3599,7 +3602,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 8 (v8)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 9 (v9)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');

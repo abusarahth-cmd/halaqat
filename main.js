@@ -346,6 +346,14 @@ async function triggerUpdateCheck(manual) {
 // ==========================================
 // محرك ربط الواتساب الحقيقي (WhatsApp Web Session)
 // ==========================================
+const WA_PARTITION = 'persist:whatsapp_katateeb_session';
+const waLogPath = path.join(dataDir, 'whatsapp.log');
+function logWA(line) {
+  try {
+    fs.appendFileSync(waLogPath, `[${new Date().toISOString()}] ${line}\n`, 'utf8');
+  } catch (e) {}
+}
+
 let waWindow = null;
 let waStatus = {
   connected: false,
@@ -355,7 +363,6 @@ let waStatus = {
 };
 let lastRawQR = null;
 let waCheckInterval = null;
-let waFlushInterval = null;
 let isSendingWhatsAppMessage = false;
 let waDisconnectStrikes = 0;
 
@@ -370,49 +377,22 @@ function notifyMainWindow(channel, payload) {
 function initWhatsAppManager() {
   if (waWindow && !waWindow.isDestroyed()) return;
 
-  const waSession = session.fromPartition('persist:whatsapp_katateeb');
-  // استخدام نسخة Chromium الحقيقية المدمجة في Electron بدقة لتتطابق 100% مع ترويسات Sec-CH-UA و Service Workers فلا تقطع خوادم واتساب الجلسة أبداً!
+  // استخدام جلسة نظيفة تماماً ومستقلة بدون أي اعتراض على الترويسات أو الصلاحيات (مطابقة لآلية لجان المستقرة + UA نظيف للنسخة الحقيقية من Chromium)
+  const waSession = session.fromPartition(WA_PARTITION);
   waSession.setUserAgent(CLEAN_CHROME_UA);
 
-  // السماح لواتساب ويب بالتخزين الدائم (IndexedDB / persistent-storage) والإشعارات لحفظ مفاتيح التشفير والجلسة دون فقدان
-  try {
-    waSession.setPermissionRequestHandler((wc, permission, callback) => {
-      if (permission === 'notifications' || permission === 'persistent-storage' || permission === 'media' || permission === 'clipboard-read') {
-        callback(true);
-      } else {
-        callback(false);
-      }
-    });
-    waSession.setPermissionCheckHandler((wc, permission) => {
-      if (permission === 'notifications' || permission === 'persistent-storage' || permission === 'clipboard-read') return true;
-      return false;
-    });
-  } catch (e) {}
-
-  // توحيد جميع ترويسات Client Hints لواتساب ويب وإزالة أي أثر لاسم Electron أو اسم التطبيق
-  try {
-    waSession.webRequest.onBeforeSendHeaders({ urls: ['*://*.whatsapp.com/*', '*://*.whatsapp.net/*'] }, (details, callback) => {
-      details.requestHeaders['User-Agent'] = CLEAN_CHROME_UA;
-      details.requestHeaders['Sec-CH-UA'] = `"Not/A)Brand";v="8", "Chromium";v="${CHROME_MAJOR}", "Google Chrome";v="${CHROME_MAJOR}"`;
-      details.requestHeaders['Sec-CH-UA-Full-Version'] = `"${REAL_CHROME_VER}"`;
-      details.requestHeaders['Sec-CH-UA-Full-Version-List'] = `"Not/A)Brand";v="8.0.0.0", "Chromium";v="${REAL_CHROME_VER}", "Google Chrome";v="${REAL_CHROME_VER}"`;
-      details.requestHeaders['Sec-CH-UA-Mobile'] = '?0';
-      details.requestHeaders['Sec-CH-UA-Platform'] = '"Windows"';
-      callback({ requestHeaders: details.requestHeaders });
-    });
-  } catch (e) {}
+  logWA(`initWhatsAppManager partition=${WA_PARTITION} ua=${CLEAN_CHROME_UA}`);
 
   waWindow = new BrowserWindow({
-    width: 1024,
-    height: 760,
+    width: 960,
+    height: 720,
     show: false,
-    paintWhenInitiallyHidden: true,
     title: 'واتساب - كتاتيب',
     autoHideMenuBar: true,
     webPreferences: {
-      partition: 'persist:whatsapp_katateeb',
+      partition: WA_PARTITION,
       backgroundThrottling: false,
-      contextIsolation: true,
+      contextIsolation: false,
       nodeIntegration: false
     }
   });
@@ -422,7 +402,12 @@ function initWhatsAppManager() {
       waWindow.webContents.setBackgroundThrottling(false);
     }
     try { waWindow.webContents.setAudioMuted(true); } catch (e) {}
-    try { waWindow.webContents.setUserAgent(CLEAN_CHROME_UA); } catch (e) {}
+    waWindow.webContents.on('render-process-gone', (ev, details) => {
+      logWA(`render-process-gone reason=${details && details.reason}`);
+    });
+    waWindow.webContents.on('did-fail-load', (ev, code, desc, url) => {
+      logWA(`did-fail-load code=${code} desc=${desc} url=${url}`);
+    });
   }
 
   waWindow.on('close', (e) => {
@@ -432,17 +417,10 @@ function initWhatsAppManager() {
     }
   });
 
-  waWindow.loadURL('https://web.whatsapp.com', { userAgent: CLEAN_CHROME_UA });
+  waWindow.loadURL('https://web.whatsapp.com');
 
   if (waCheckInterval) clearInterval(waCheckInterval);
   waCheckInterval = setInterval(checkWhatsAppState, 3000);
-
-  if (waFlushInterval) clearInterval(waFlushInterval);
-  waFlushInterval = setInterval(() => {
-    if (waStatus.connected) {
-      try { session.fromPartition('persist:whatsapp_katateeb').flushStorageData(); } catch (e) {}
-    }
-  }, 45000);
 }
 
 async function checkWhatsAppState() {
@@ -454,6 +432,7 @@ async function checkWhatsAppState() {
       const chatList = document.querySelector('#pane-side') ||
                        document.querySelector('[data-testid="chat-list"]') ||
                        document.querySelector('#side') ||
+                       document.querySelector('[data-testid="conversation-panel-wrapper"]') ||
                        document.querySelector('[aria-label="Chat list"]') ||
                        document.querySelector('[aria-label="قائمة الدردشات"]');
       const qrDiv = document.querySelector('div[data-ref]');
@@ -463,9 +442,9 @@ async function checkWhatsAppState() {
         return { connected: true };
       }
 
-      // فقط إذا ظهر زر تحديث باركود منتهي الصلاحية أثناء عدم الاتصال
-      if (!chatList) {
-        const reloadBtn = document.querySelector('span[data-icon="refresh-large"]')?.closest('button, [role="button"]') ||
+      // فقط إذا كان مربع QR ظاهراً فعلياً وظهرت أيقونة إعادة تحميل الرمز المنتهي
+      if (!chatList && qrDiv) {
+        const reloadBtn = qrDiv.querySelector('span[data-icon="refresh-large"]')?.closest('button, [role="button"]') ||
                           document.querySelector('button[aria-label="Click to reload QR code"]');
         if (reloadBtn) {
           try { reloadBtn.click(); } catch(e) {}
@@ -494,11 +473,7 @@ async function checkWhatsAppState() {
         waStatus.qr = null;
         waStatus.qrImage = null;
         lastRawQR = null;
-        // حفظ بيانات الجلسة ومفاتيح التشفير فوراً وبعد 6 ثوانٍ على القرص لثبات الاتصال
-        try { session.fromPartition('persist:whatsapp_katateeb').flushStorageData(); } catch (e) {}
-        setTimeout(() => {
-          try { session.fromPartition('persist:whatsapp_katateeb').flushStorageData(); } catch (e) {}
-        }, 6000);
+        logWA('WhatsApp CONNECTED (ready)');
         notifyMainWindow('wa-status', {
           connected: true,
           status: 'ready',
@@ -519,6 +494,7 @@ async function checkWhatsAppState() {
         waDisconnectStrikes++;
         if (waDisconnectStrikes < 6) return;
         waStatus.connected = false;
+        logWA(`WhatsApp DISCONNECTED (QR reappeared after ${waDisconnectStrikes} checks)`);
         notifyMainWindow('wa-status', {
           connected: false,
           status: 'disconnected',
@@ -646,10 +622,6 @@ function cleanupAndForceQuit() {
     clearInterval(waCheckInterval);
     waCheckInterval = null;
   }
-  if (waFlushInterval) {
-    clearInterval(waFlushInterval);
-    waFlushInterval = null;
-  }
   try {
     app.releaseSingleInstanceLock();
   } catch (e) {}
@@ -699,10 +671,15 @@ if (ipcMain) {
   });
 
   ipcMain.handle('wa-refresh-qr', async () => {
+    // حماية: لا تقم بإعادة تحميل الواتساب أبداً إذا كانت الجلسة متصلة بالفعل
+    if (waStatus.connected) {
+      return { success: true, alreadyConnected: true };
+    }
     if (waWindow && !waWindow.isDestroyed()) {
       lastRawQR = null;
       waStatus.qrImage = null;
-      waWindow.loadURL('https://web.whatsapp.com', { userAgent: CLEAN_CHROME_UA });
+      logWA('User requested QR refresh');
+      waWindow.loadURL('https://web.whatsapp.com');
       return { success: true };
     }
     initWhatsAppManager();
@@ -711,14 +688,16 @@ if (ipcMain) {
 
   ipcMain.handle('wa-logout', async () => {
     try {
-      const waSession = session.fromPartition('persist:whatsapp_katateeb');
+      logWA('User explicitly clicked logout');
+      const waSession = session.fromPartition(WA_PARTITION);
       await waSession.clearStorageData();
       waStatus.connected = false;
       waStatus.qr = null;
       waStatus.qrImage = null;
       lastRawQR = null;
+      waDisconnectStrikes = 0;
       if (waWindow && !waWindow.isDestroyed()) {
-        waWindow.loadURL('https://web.whatsapp.com', { userAgent: CLEAN_CHROME_UA });
+        waWindow.loadURL('https://web.whatsapp.com');
       }
       notifyMainWindow('wa-status', {
         connected: false,
