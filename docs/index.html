@@ -227,7 +227,11 @@
       </div>
       <div class="header-controls">
         <select id="m-circle-select" onchange="renderMobileActiveView()"></select>
-        <input type="date" id="m-date-input" onchange="renderMobileActiveView()">
+        <div style="display:flex;gap:4px;align-items:center;flex:1;">
+          <button type="button" onclick="shiftMobileDate(-1)" title="اليوم السابق" style="padding:0.46rem 0.6rem;border-radius:0.6rem;border:none;background:rgba(255,255,255,0.2);color:#fff;font-weight:900;cursor:pointer;">◀</button>
+          <input type="date" id="m-date-input" onchange="renderMobileActiveView()" style="flex:1;min-width:120px;">
+          <button type="button" onclick="shiftMobileDate(1)" title="اليوم التالي" style="padding:0.46rem 0.6rem;border-radius:0.6rem;border:none;background:rgba(255,255,255,0.2);color:#fff;font-weight:900;cursor:pointer;">▶</button>
+        </div>
       </div>
     </header>
 
@@ -236,7 +240,7 @@
       <div id="panel-attendance" class="view-panel active">
         <div class="action-bar">
           <button type="button" class="btn-sm btn-emerald" onclick="mobileMarkAllPresent()"><i class="fas fa-check-double"></i> تحضير الكل حاضر</button>
-          <button type="button" class="btn-sm btn-amber" onclick="syncMobileNow(true)"><i class="fas fa-cloud-upload-alt"></i> رفع للسحابة</button>
+          <button type="button" class="btn-sm btn-amber" onclick="saveAllMobileAttendanceCards()"><i class="fas fa-save"></i> حفظ الكل ورفع للسحابة</button>
         </div>
         <div id="m-attendance-list"></div>
       </div>

@@ -81,9 +81,15 @@
 
   function decodeDailyLogFromCloud(log) {
     const out = Object.assign({}, log);
-    if ((out.hifzScore === undefined || out.hifzScore === null || out.hifzScore === '') && typeof out.reviewGrade === 'string' && out.reviewGrade.startsWith('SCORE:')) {
-      const n = Number(out.reviewGrade.slice(6));
-      if (!isNaN(n)) out.hifzScore = n;
+    if (out.hifzScore === undefined || out.hifzScore === null || out.hifzScore === '') {
+      if (typeof out.hifzGrade === 'string') {
+        const m = out.hifzGrade.match(/^(\d+(?:\.\d+)?)\s*\/\s*10/);
+        if (m) out.hifzScore = Number(m[1]);
+      }
+      if ((out.hifzScore === undefined || out.hifzScore === null || out.hifzScore === '') && typeof out.reviewGrade === 'string' && out.reviewGrade.startsWith('SCORE:')) {
+        const n = Number(out.reviewGrade.slice(6));
+        if (!isNaN(n)) out.hifzScore = n;
+      }
     }
     return out;
   }

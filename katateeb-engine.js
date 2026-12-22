@@ -19,11 +19,15 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '4.0.0': [
+      'تفعيل التحميل والتثبيت التلقائي المباشر للتحديثات الجديدة مع شريط تقدم حي، وإظهار رسالة «ما تم تحديثه» لمرة واحدة بعد التحديث.',
+      'تطوير تطبيق المعلم على الجوال: تثبيت درجة الحفظ (من 10) والسورة والحضور والمراجعة والملاحظات يومياً مع زر «حفظ» لكل طالب وزر «حفظ الكل» وأزرار التنقل بين الأيام.',
+      'تطوير نقاط التميز للمعلم: إمكانية الإضافة والتعديل والحذف مع منع إعطاء الطالب أكثر من نقطة تميز واحدة (+5) في اليوم الواحد.',
+      'معاينة طباعة احترافية وتقارير رسمية في جميع التبويبات مع حفظ تلقائي لبيانات الدخول.'
+    ],
     '3.0.0': [
-      'إضافة زر «معاينة وطباعة تقرير احترافي» في جميع التبويبات (لوحة التحكم، الحلقات، المعلمين، المشرفين، الطلاب، الحضور، الحفظ، نقاط التحفيز، التميز، والتقارير).',
-      'نافذة معاينة طباعة احترافية لكل تقرير مع خيارات الطباعة الفورية، حفظ PDF، حفظ Word، وتبديل اتجاه الورقة (عمودي / أفقي).',
-      'حفظ رمز المجمع والرقم السري تلقائياً للمعلمين ومشرفي الحلقات في الجوال والكمبيوتر للدخول بضغطة زر واحدة بدون إعادة إدخال.',
-      'ترقية التحديث التلقائي ليحمّل ويثبّت التحديثات الجديدة مباشرة مع عرض رسالة لمرة واحدة توضّح ما تم تحديثه.'
+      'إضافة زر «معاينة وطباعة تقرير احترافي» في جميع التبويبات.',
+      'حفظ رمز المجمع والرقم السري تلقائياً للمعلمين ومشرفي الحلقات.'
     ]
   };
 
@@ -361,6 +365,13 @@
       const n = Number(log.hifzScore);
       if (!isNaN(n)) return Math.max(0, Math.min(10, n));
     }
+    if (typeof log.hifzGrade === 'string') {
+      const m = log.hifzGrade.match(/^(\d+(?:\.\d+)?)\s*\/\s*10/);
+      if (m) {
+        const n = Number(m[1]);
+        if (!isNaN(n)) return Math.max(0, Math.min(10, n));
+      }
+    }
     if (typeof log.reviewGrade === 'string' && log.reviewGrade.startsWith('SCORE:')) {
       const n = Number(log.reviewGrade.slice(6));
       if (!isNaN(n)) return Math.max(0, Math.min(10, n));
@@ -368,11 +379,28 @@
     return null;
   }
 
+  function getActivePointLogs() {
+    const all = appData.pointLogs || [];
+    const revoked = new Set();
+    all.forEach((p) => {
+      if (p && typeof p.note === 'string' && p.note.startsWith('REV:')) {
+        revoked.add(p.note.slice(4));
+      }
+    });
+    return all.filter((p) => {
+      if (!p || !p.id) return false;
+      if (typeof p.note === 'string' && p.note.startsWith('REV:')) return false;
+      if (revoked.has(p.id)) return false;
+      return true;
+    });
+  }
+
   function getStudentMotivationPoints(studentId) {
+    const active = getActivePointLogs();
     let sum = 0;
-    for (let i = 0; i < appData.pointLogs.length; i++) {
-      if (appData.pointLogs[i].studentId === studentId) {
-        sum += Number(appData.pointLogs[i].points) || 0;
+    for (let i = 0; i < active.length; i++) {
+      if (active[i].studentId === studentId) {
+        sum += Number(active[i].points) || 0;
       }
     }
     return sum;
@@ -1767,11 +1795,11 @@
 
   window.updateHifzScore = function (studentId, date, rawVal) {
     if (rawVal === '') {
-      upsertDailyLog(studentId, date, { hifzScore: '', reviewGrade: '' });
+      upsertDailyLog(studentId, date, { hifzScore: '', hifzGrade: '', reviewGrade: '' });
     } else {
       const n = Math.max(0, Math.min(10, Number(rawVal) || 0));
       const gradeLabel = n >= 9 ? 'ممتاز' : n >= 7 ? 'جيد جداً' : n >= 5 ? 'جيد' : 'يحتاج مراجعة';
-      upsertDailyLog(studentId, date, { hifzScore: n, hifzGrade: gradeLabel, reviewGrade: `SCORE:${n}` });
+      upsertDailyLog(studentId, date, { hifzScore: n, hifzGrade: `${n}/10 - ${gradeLabel}`, reviewGrade: `SCORE:${n}` });
     }
     renderHifzTab();
   };
@@ -1824,7 +1852,7 @@
     }
 
     const allowedSet = new Set(getAccessibleCircles().map((c) => c.id));
-    const recent = appData.pointLogs
+    const recent = getActivePointLogs()
       .filter((p) => currentSession.allowedCircleIds === null || allowedSet.has(p.circleId))
       .slice().sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
       .slice(0, 25);
@@ -1853,12 +1881,20 @@
     const st = appData.students.find((s) => s.id === studentId);
     const crit = appData.pointCriteria.find((c) => c.id === criteriaId);
     if (!st || !crit) return;
+    const today = todayStr();
+    // للمعلم: منع إعطاء الطالب أكثر من نقطة تميز واحدة في اليوم الواحد
+    if (currentSession.role === 'teacher') {
+      const alreadyToday = getActivePointLogs().find((p) => p.studentId === st.id && p.date === today && Number(p.points) > 0);
+      if (alreadyToday) {
+        return showToast(`تم منح الطالب ${st.name} نقطة تميز اليوم بالفعل (${alreadyToday.criteriaName}). يمكنك حذفها من السجل أدناه ثم إضافة غيرها.`, 'warning');
+      }
+    }
     const pts = Number(crit.points) || DEFAULT_MOTIVATION_POINTS;
     appData.pointLogs.push({
       id: generateId('pt'),
       studentId: st.id,
       circleId: st.circleId || '',
-      date: todayStr(),
+      date: today,
       criteriaId: crit.id,
       criteriaName: crit.name,
       points: pts,
@@ -1907,9 +1943,24 @@
 
   window.deletePointLog = function (id) {
     if (!confirm('حذف حركة النقاط هذه؟')) return;
-    appData.pointLogs = appData.pointLogs.filter((p) => p.id !== id);
+    const orig = appData.pointLogs.find((p) => p.id === id);
+    if (orig) {
+      appData.pointLogs.push({
+        id: `rev_${orig.id}`,
+        studentId: orig.studentId,
+        circleId: orig.circleId || '',
+        date: orig.date || todayStr(),
+        criteriaId: 'revoke',
+        criteriaName: `إلغاء: ${orig.criteriaName || ''}`,
+        points: -(Number(orig.points) || 0),
+        note: `REV:${orig.id}`,
+        recordedBy: currentSession.userName,
+        createdAt: new Date().toISOString()
+      });
+    }
     saveData();
     renderPointsTab();
+    showToast('تم حذف نقطة التميز وتحديث الرصيد', 'info');
   };
 
   window.openCriteriaModal = function () {
@@ -3059,9 +3110,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '3.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 3';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v3';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '4.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 4';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v4';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -3086,7 +3137,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 3 (v3)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 4 (v4)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
@@ -3096,19 +3147,34 @@
     const lbl = document.getElementById('updater-settings-progress-label');
     const bDl = document.getElementById('btn-download-update');
     const bIn = document.getElementById('btn-install-update');
+    const liveBanner = document.getElementById('live-updater-banner');
+    const liveText = document.getElementById('live-updater-text');
+    const liveBar = document.getElementById('live-updater-bar');
+    const livePct = document.getElementById('live-updater-pct');
+
     if (sVer) sVer.textContent = verText;
     if (setVer) setVer.textContent = verText;
     if (box && st.message) box.textContent = st.message;
     if (bDl) bDl.style.display = st.status === 'available' ? 'inline-flex' : 'none';
     if (bIn) bIn.style.display = st.status === 'downloaded' ? 'inline-flex' : 'none';
     if (wrap) wrap.style.display = st.status === 'downloading' ? 'block' : 'none';
+
+    if (st.status === 'downloading' || st.status === 'downloaded') {
+      if (liveBanner) liveBanner.style.display = 'flex';
+      if (liveText) liveText.textContent = st.message || 'جاري تحميل التحديث وتثبيته تلقائياً...';
+      if (liveBar) liveBar.style.width = `${st.percent || 0}%`;
+      if (livePct) livePct.textContent = `${st.percent || 0}%`;
+    } else if (liveBanner) {
+      liveBanner.style.display = 'none';
+    }
+
     if (st.status === 'downloading') {
       if (bar) bar.style.width = `${st.percent || 0}%`;
       if (pct) pct.textContent = `${st.percent || 0}%`;
       if (lbl) lbl.textContent = st.message || 'جاري التحميل تلقائياً...';
     }
     if (st.status === 'downloaded') {
-      showToast(st.message || 'تم تحميل التحديث وجاري التثبيت تلقائياً...', 'success');
+      showToast(st.message || 'تم تحميل التحديث وجاري التثبيت تلقائياً الآن...', 'success');
     }
   }
 

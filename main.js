@@ -162,11 +162,17 @@ function setupAutoUpdater() {
       status: 'downloading',
       availableVersion: verInfo,
       releaseNotes: notes,
-      percent: 0,
+      percent: 1,
       message: `تم العثور على ${verInfo.arabic} (${verInfo.short}) — جاري التحميل والتحديث تلقائياً...`,
       silent: false
     });
     isManualUpdateCheck = false;
+    // ضمان بدء التحميل فوراً حتى لو لم يبدأ تلقائياً
+    try {
+      if (!autoUpdater.autoDownload) {
+        autoUpdater.downloadUpdate().catch(() => {});
+      }
+    } catch (e) {}
   });
 
   autoUpdater.on('update-not-available', () => {
