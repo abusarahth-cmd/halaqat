@@ -1,9 +1,10 @@
 /**
  * ============================================================================
- * Katateeb Mobile PWA App v4 — بوابة المعلم والمشرف على الجوال (أوفلاين + سحابي)
- * - حفظ تلقائي لرمز المجمع والرقم السري للدخول بضغطة زر
- * - ثبات تام لدرجة الحفظ (من 10) والسورة والحضور والمراجعة والملاحظات يومياً مع زر «حفظ» لكل طالب
- * - نقاط التميز: حد أقصى نقطة تميز واحدة (+5) للطالب في اليوم الواحد مع إمكانية التعديل والحذف
+ * Katateeb Mobile PWA App v6 — تطبيق المعلم ومشرف الحلقات على الجوال
+ * - عرض «اسم البرنامج — اسم الحلقة / الحلقات» كعنوان رئيسي في الشاشة والترويسة
+ * - منع تسجيل درجة الحفظ (0-10) أو نقاط التميز (+5) للطالب الغائب في نفس اليوم
+ * - اختيار نقطة التميز من قائمة منسدلة مع إظهار الصيغة المختارة بجانب اسم الطالب + تعديل وحذف (بحد أقصى نقطة واحدة يومياً)
+ * - ثبات تام للبيانات اليومية مع زر «حفظ» لكل طالب وحفظ بيانات الدخول بضغطة زر
  * ============================================================================
  */
 (function () {
@@ -62,9 +63,8 @@
     }));
   }
 
-  // استخراج درجة الحفظ (من 10) بثبات تام من hifzScore أو hifzGrade ("9/10 - ممتاز") أو reviewGrade
   function extractHifzScore(log) {
-    if (!log) return null;
+    if (!log || log.status === 'absent') return null;
     if (log.hifzScore !== undefined && log.hifzScore !== null && log.hifzScore !== '') {
       const n = Number(log.hifzScore);
       if (!isNaN(n)) return Math.max(0, Math.min(10, n));
@@ -90,7 +90,20 @@
     return `${n}/10 - ${label}`;
   }
 
-  // تصفية نقاط التميز النشطة (استبعاد النقاط التي تم حذفها أو تعديلها عبر سجل الإلغاء REV:)
+  function deduplicateMobileDailyLogs(logs) {
+    const byKey = new Map();
+    (logs || []).forEach((l) => {
+      if (!l || !l.studentId || !l.date) return;
+      const k = `${l.studentId}_${l.date}`;
+      const norm = Object.assign({}, l, { id: k });
+      const prev = byKey.get(k);
+      if (!prev || (Date.parse(norm.updatedAt || 0) || 0) >= (Date.parse(prev.updatedAt || 0) || 0)) {
+        byKey.set(k, norm);
+      }
+    });
+    return Array.from(byKey.values());
+  }
+
   function getActivePointLogs() {
     const all = (session && session.pointLogs) || [];
     const revokedIds = new Set();
@@ -108,12 +121,24 @@
   }
 
   function getStudentDayPointLog(studentId, date) {
-    const active = getActivePointLogs();
-    return active.find((p) => p.studentId === studentId && p.date === date && Number(p.points) > 0) || null;
+    return getActivePointLogs().find((p) => p.studentId === studentId && p.date === date && Number(p.points) > 0) || null;
+  }
+
+  function isStudentAbsentOnDate(studentId, date) {
+    const log = ((session && session.dailyLogs) || []).find((l) => l.studentId === studentId && l.date === date);
+    return Boolean(log && log.status === 'absent');
   }
 
   function loadLocalSession() {
-    try { const s = localStorage.getItem(SESSION_KEY); if (s) session = JSON.parse(s); } catch (e) { session = null; }
+    try {
+      const s = localStorage.getItem(SESSION_KEY);
+      if (s) {
+        session = JSON.parse(s);
+        if (session && Array.isArray(session.dailyLogs)) {
+          session.dailyLogs = deduplicateMobileDailyLogs(session.dailyLogs);
+        }
+      }
+    } catch (e) { session = null; }
     try { const p = localStorage.getItem(PENDING_KEY); if (p) pending = JSON.parse(p); } catch (e) { pending = { dailyLogs: [], pointLogs: [] }; }
     if (!Array.isArray(pending.dailyLogs)) pending.dailyLogs = [];
     if (!Array.isArray(pending.pointLogs)) pending.pointLogs = [];
@@ -139,10 +164,15 @@
   }
 
   function loadSavedCreds() {
-    try {
-      const raw = localStorage.getItem(SAVED_CREDS_KEY);
-      return raw ? JSON.parse(raw) : null;
-    } catch (e) { return null; }
+    try { const raw = localStorage.getItem(SAVED_CREDS_KEY); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+  }
+
+  function buildRoleProgramTitle(programName, circlesArr) {
+    const pName = (programName || 'برنامج حلقات التحفيظ').trim();
+    const cNames = (circlesArr || []).map((c) => c && c.name).filter(Boolean);
+    if (cNames.length === 0) return pName;
+    if (cNames.length <= 3) return `${pName} — ${cNames.join('، ')}`;
+    return `${pName} — ${cNames.slice(0, 2).join('، ')} (+${cNames.length - 2} حلقات)`;
   }
 
   function applySavedCredsToLoginForm() {
@@ -151,13 +181,22 @@
     const lbl = document.getElementById('saved-creds-label');
     const cInp = document.getElementById('inp-center-code');
     const pInp = document.getElementById('inp-pin');
+    const titleEl = document.getElementById('login-program-title');
+    const subEl = document.getElementById('login-circles-subtitle');
+    const logoEl = document.getElementById('login-logo-img');
+
     if (saved && saved.centerCode && saved.pin) {
       if (cInp && !cInp.value) cInp.value = saved.centerCode;
       if (pInp && !pInp.value) pInp.value = saved.pin;
+      if (titleEl && saved.programTitle) titleEl.textContent = saved.programTitle;
+      if (subEl && saved.userName) subEl.textContent = saved.userName;
+      if (logoEl && saved.logo) logoEl.src = saved.logo;
       if (lbl) lbl.textContent = saved.userName ? `✓ محفوظ: ${saved.userName} — اضغط دخول مباشرة` : '✓ بياناتك محفوظة — اضغط تسجيل الدخول مباشرة';
       if (banner) banner.classList.remove('hidden');
-    } else if (banner) {
-      banner.classList.add('hidden');
+    } else {
+      if (banner) banner.classList.add('hidden');
+      if (titleEl) titleEl.textContent = 'برنامج حلقات التحفيظ';
+      if (subEl) subEl.textContent = 'دخول المعلمين ومشرفي الحلقات';
     }
   }
 
@@ -167,8 +206,7 @@
     const pInp = document.getElementById('inp-pin');
     if (cInp) cInp.value = '';
     if (pInp) pInp.value = '';
-    const banner = document.getElementById('saved-creds-banner');
-    if (banner) banner.classList.add('hidden');
+    applySavedCredsToLoginForm();
     toast('تم مسح البيانات المحفوظة، يمكنك إدخال حساب آخر');
   };
 
@@ -215,20 +253,27 @@
         circles: res.circles || [],
         students: res.students || [],
         criteria: (res.centerMeta && res.centerMeta.pointCriteria) || [
-          { id: 'c_discipline', name: 'الانضباط والحضور', points: 5 },
-          { id: 'c_tajweed', name: 'جودة التلاوة', points: 5 },
-          { id: 'c_morals', name: 'الانضباط الأخلاقي', points: 5 },
-          { id: 'c_calm', name: 'الهدوء وقت الحلقة', points: 5 }
+          { id: 'c_discipline', name: 'الانضباط والحضور المبكر', points: 5 },
+          { id: 'c_tajweed', name: 'جودة التلاوة والأداء', points: 5 },
+          { id: 'c_morals', name: 'الانضباط الأخلاقي والأدب', points: 5 },
+          { id: 'c_calm', name: 'الهدوء وقت الحلقة', points: 5 },
+          { id: 'c_initiative', name: 'المبادرة والتميز', points: 5 }
         ],
-        dailyLogs: res.dailyLogs || [],
+        dailyLogs: deduplicateMobileDailyLogs(res.dailyLogs || []),
         pointLogs: res.pointLogs || [],
         lastSyncAt: res.serverTime || new Date().toISOString()
       };
       persistLocal();
+      const progTitle = buildRoleProgramTitle(session.centerMeta && session.centerMeta.name, session.circles);
       const remCb = document.getElementById('chk-remember-mobile');
       if (!remCb || remCb.checked) {
         localStorage.setItem(SAVED_CREDS_KEY, JSON.stringify({
-          centerCode, pin, userName: res.userName || '', role: res.role || ''
+          centerCode,
+          pin,
+          userName: res.userName || '',
+          role: res.role || '',
+          programTitle: progTitle,
+          logo: (session.centerMeta && session.centerMeta.logo) || ''
         }));
       } else {
         localStorage.removeItem(SAVED_CREDS_KEY);
@@ -247,8 +292,12 @@
   function enterAppView() {
     document.getElementById('login-view').classList.add('hidden');
     document.getElementById('app-view').classList.remove('hidden');
-    document.getElementById('m-user-title').textContent = session.userName || 'المعلم';
-    document.getElementById('m-center-title').textContent = (session.centerMeta && session.centerMeta.name) || session.centerCode;
+
+    const fullTitle = buildRoleProgramTitle(session.centerMeta && session.centerMeta.name, session.circles);
+    document.title = fullTitle;
+    document.getElementById('m-user-title').textContent = fullTitle;
+    const orgPart = (session.centerMeta && session.centerMeta.organization) ? ` • ${session.centerMeta.organization}` : '';
+    document.getElementById('m-center-title').textContent = `${session.userName || ''}${orgPart}`;
     if (session.centerMeta && session.centerMeta.logo) document.getElementById('m-logo').src = session.centerMeta.logo;
 
     const dateEl = document.getElementById('m-date-input');
@@ -302,8 +351,10 @@
 
   function getStudentTotals(stId) {
     let attended = 0, absences = 0, hifzTotal = 0;
+    const seenDates = new Set();
     (session.dailyLogs || []).forEach((l) => {
-      if (l.studentId !== stId) return;
+      if (l.studentId !== stId || !l.date || seenDates.has(l.date)) return;
+      seenDates.add(l.date);
       if (l.status === 'present' || l.status === 'late') attended++;
       else if (l.status === 'absent') absences++;
       const sc = extractHifzScore(l);
@@ -323,7 +374,7 @@
   };
 
   // =========================================================================
-  // 1. شاشة الحضور وتقييم الحفظ والملاحظات (مع زر حفظ واضح لكل طالب)
+  // 1. شاشة الحضور وتقييم الحفظ والملاحظات (يُمنع الحفظ للطالب الغائب)
   // =========================================================================
   function renderMobileAttendance() {
     const date = document.getElementById('m-date-input').value || todayStr();
@@ -337,22 +388,24 @@
     }
 
     wrap.innerHTML = list.map((st) => {
-      const log = (session.dailyLogs || []).find((l) => l.id === `${st.id}_${date}`) || null;
+      const log = (session.dailyLogs || []).find((l) => l.studentId === st.id && l.date === date) || null;
       const status = (log && log.status) || '';
-      const score = extractHifzScore(log);
+      const isAbsent = status === 'absent';
+      const score = isAbsent ? null : extractHifzScore(log);
       const totals = getStudentTotals(st.id);
       const dis = isReadOnly ? 'disabled' : '';
+      const hifzDis = (isReadOnly || isAbsent) ? 'disabled' : '';
       const isSaved = Boolean(log && (log.status || score !== null || log.hifzSurah || log.notes));
 
-      let scoreOpts = '<option value="">درجة الحفظ (من 10)</option>';
+      let scoreOpts = '<option value="">درجة الحفظ (0 إلى 10)</option>';
       for (let sc = 10; sc >= 0; sc--) {
         scoreOpts += `<option value="${sc}" ${score === sc ? 'selected' : ''}>${sc} / 10</option>`;
       }
 
       const savedSummaryBanner = isSaved ? `
-        <div style="background:#ecfdf5;border:1px solid #86efac;border-radius:0.65rem;padding:0.42rem 0.65rem;margin-bottom:0.55rem;font-size:0.78rem;color:#065f46;font-weight:700;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;">
-          <span>✓ محفوظ ليوم ${esc(date)}: ${status === 'present' ? 'حاضر' : status === 'absent' ? 'غائب' : status === 'late' ? 'متأخر' : status === 'excused' ? 'مستأذن' : 'مسجل'}</span>
-          <span>${score !== null ? `الدرجة: ${score}/10` : ''}${log.hifzSurah ? ` • ${esc(log.hifzSurah)}` : ''}</span>
+        <div style="background:${isAbsent ? '#fef2f2' : '#ecfdf5'};border:1px solid ${isAbsent ? '#fca5a5' : '#86efac'};border-radius:0.65rem;padding:0.42rem 0.65rem;margin-bottom:0.55rem;font-size:0.78rem;color:${isAbsent ? '#991b1b' : '#065f46'};font-weight:700;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;">
+          <span>✓ محفوظ ليوم ${esc(date)}: ${status === 'present' ? 'حاضر (+5)' : status === 'absent' ? 'غائب (لا يُقبل حفظ أو تميز)' : status === 'late' ? 'متأخر' : status === 'excused' ? 'مستأذن' : 'مسجل'}</span>
+          <span>${!isAbsent && score !== null ? `الدرجة: ${score}/10` : ''}${!isAbsent && log.hifzSurah ? ` • ${esc(log.hifzSurah)}` : ''}</span>
         </div>
       ` : '';
 
@@ -369,19 +422,27 @@
             <button type="button" ${dis} class="att-btn late ${status === 'late' ? 'active' : ''}" onclick="mSetStatus('${st.id}','${date}','late')">متأخر</button>
             <button type="button" ${dis} class="att-btn excused ${status === 'excused' ? 'active' : ''}" onclick="mSetStatus('${st.id}','${date}','excused')">مستأذن</button>
           </div>
-          ${!isReadOnly ? `
-          <div class="hifz-row">
-            <input type="text" id="msurah-${esc(st.id)}" class="m-input" placeholder="السورة والآيات (مثال: النبأ 1-15)" value="${esc((log && log.hifzSurah) || '')}">
-            <select id="mscore-${esc(st.id)}" class="m-input" style="font-weight:800;color:${score !== null && score >= 8 ? '#047857' : '#92400e'};">${scoreOpts}</select>
-          </div>
-          <div class="hifz-row" style="grid-template-columns:1fr 1fr;">
-            <input type="text" id="mrev-${esc(st.id)}" class="m-input" placeholder="المراجعة اليوم..." value="${esc((log && log.reviewText) || '')}">
-            <input type="text" id="mnotes-${esc(st.id)}" class="m-input" placeholder="ملاحظات المعلم..." value="${esc((log && log.notes) || '')}">
-          </div>
-          <button type="button" onclick="saveStudentMobileCard('${st.id}','${date}')" style="width:100%;margin-top:0.35rem;padding:0.55rem;border-radius:0.65rem;border:none;background:${isSaved ? '#047857' : 'linear-gradient(135deg,#047857,#065f46)'};color:#fff;font-weight:800;font-size:0.86rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">
-            <i class="fas fa-save"></i> ${isSaved ? 'حفظ التعديلات ليوم ' + date : 'حفظ الحضور والدرجة والملاحظات'}
-          </button>
-          ` : `<div style="font-size:0.8rem;color:var(--muted);">أيام الحضور: <strong>${totals.attended}</strong> | الغياب: <strong>${totals.absences}</strong></div>`}
+          ${!isReadOnly ? (isAbsent ? `
+            <div style="background:#fef2f2;border:1px dashed #f87171;border-radius:0.65rem;padding:0.55rem;text-align:center;color:#991b1b;font-size:0.8rem;font-weight:800;margin-bottom:0.45rem;">
+              <i class="fas fa-ban"></i> الطالب غائب اليوم — لا يمكن إدخال درجة حفظ أو نقاط تميز له
+            </div>
+            <input type="text" id="mnotes-${esc(st.id)}" class="m-input" placeholder="ملاحظة حول الغياب (اختياري)..." value="${esc((log && log.notes) || '')}">
+            <button type="button" onclick="saveStudentMobileCard('${st.id}','${date}')" style="width:100%;margin-top:0.35rem;padding:0.52rem;border-radius:0.65rem;border:none;background:#991b1b;color:#fff;font-weight:800;font-size:0.84rem;cursor:pointer;">
+              <i class="fas fa-save"></i> حفظ حالة الغياب والملاحظة
+            </button>
+          ` : `
+            <div class="hifz-row">
+              <input type="text" ${hifzDis} id="msurah-${esc(st.id)}" class="m-input" placeholder="السورة والآيات (مثال: النبأ 1-15)" value="${esc((log && log.hifzSurah) || '')}">
+              <select ${hifzDis} id="mscore-${esc(st.id)}" class="m-input" style="font-weight:800;color:${score !== null && score >= 8 ? '#047857' : '#92400e'};">${scoreOpts}</select>
+            </div>
+            <div class="hifz-row" style="grid-template-columns:1fr 1fr;">
+              <input type="text" ${hifzDis} id="mrev-${esc(st.id)}" class="m-input" placeholder="المراجعة اليوم..." value="${esc((log && log.reviewText) || '')}">
+              <input type="text" id="mnotes-${esc(st.id)}" class="m-input" placeholder="ملاحظات المعلم..." value="${esc((log && log.notes) || '')}">
+            </div>
+            <button type="button" onclick="saveStudentMobileCard('${st.id}','${date}')" style="width:100%;margin-top:0.35rem;padding:0.55rem;border-radius:0.65rem;border:none;background:linear-gradient(135deg,#047857,#065f46);color:#fff;font-weight:800;font-size:0.86rem;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">
+              <i class="fas fa-save"></i> ${isSaved ? 'حفظ التعديلات ليوم ' + date : 'حفظ الحضور والدرجة والملاحظات'}
+            </button>
+          `) : `<div style="font-size:0.8rem;color:var(--muted);">أيام الحضور: <strong>${totals.attended}</strong> | الغياب: <strong>${totals.absences}</strong></div>`}
         </div>
       `;
     }).join('');
@@ -391,7 +452,7 @@
     const st = (session.students || []).find((s) => s.id === stId);
     if (!st) return;
     const logId = `${stId}_${date}`;
-    let log = session.dailyLogs.find((l) => l.id === logId);
+    let log = session.dailyLogs.find((l) => l.studentId === stId && l.date === date);
     if (!log) {
       log = {
         id: logId, studentId: st.id, circleId: st.circleId || '', date,
@@ -401,7 +462,7 @@
       };
       session.dailyLogs.push(log);
     }
-    Object.assign(log, patch, { recordedBy: session.userName, updatedAt: new Date().toISOString() });
+    Object.assign(log, patch, { id: logId, recordedBy: session.userName, updatedAt: new Date().toISOString() });
     const pIdx = pending.dailyLogs.findIndex((x) => x.id === logId);
     if (pIdx >= 0) pending.dailyLogs[pIdx] = log;
     else pending.dailyLogs.push(log);
@@ -410,11 +471,27 @@
 
   window.mSetStatus = function (stId, date, status) {
     if (session.role === 'supervisor') return;
-    // احتفظ بالقيم المكتوبة حالياً في الحقول قبل إعادة الرسم
     const surahEl = document.getElementById(`msurah-${stId}`);
     const scoreEl = document.getElementById(`mscore-${stId}`);
     const revEl = document.getElementById(`mrev-${stId}`);
     const notesEl = document.getElementById(`mnotes-${stId}`);
+
+    if (status === 'absent') {
+      // في حال الغياب تُمسح درجة الحفظ ونقطة التميز لهذا اليوم تلقائياً
+      upsertMobileDaily(stId, date, {
+        status: 'absent',
+        hifzSurah: '', hifzScore: '', hifzGrade: '', reviewGrade: '', reviewText: '',
+        notes: notesEl ? notesEl.value.trim() : ''
+      });
+      const dayPt = getStudentDayPointLog(stId, date);
+      if (dayPt) revokePointRecord(dayPt);
+      persistLocal();
+      renderMobileAttendance();
+      toast('تم تسجيل غائب (لا يُقبل رصد حفظ أو تميز للغائب)');
+      scheduleAutoMobileSync();
+      return;
+    }
+
     const patch = { status };
     if (surahEl) patch.hifzSurah = surahEl.value.trim();
     if (revEl) patch.reviewText = revEl.value.trim();
@@ -432,17 +509,31 @@
 
   window.saveStudentMobileCard = function (stId, date, silent) {
     if (session.role === 'supervisor') return;
+    const existing = (session.dailyLogs || []).find((l) => l.studentId === stId && l.date === date);
+    const isAbsent = existing && existing.status === 'absent';
+    const notesEl = document.getElementById(`mnotes-${stId}`);
+
+    if (isAbsent) {
+      upsertMobileDaily(stId, date, {
+        status: 'absent', hifzSurah: '', hifzScore: '', hifzGrade: '', reviewGrade: '', reviewText: '',
+        notes: notesEl ? notesEl.value.trim() : ''
+      });
+      if (!silent) {
+        renderMobileAttendance();
+        toast(`✓ تم حفظ الغياب والملاحظة ليوم ${date}`);
+        syncMobileNow(false);
+      }
+      return;
+    }
+
     const surahEl = document.getElementById(`msurah-${stId}`);
     const scoreEl = document.getElementById(`mscore-${stId}`);
     const revEl = document.getElementById(`mrev-${stId}`);
-    const notesEl = document.getElementById(`mnotes-${stId}`);
-    const existing = (session.dailyLogs || []).find((l) => l.id === `${stId}_${date}`);
-
     const rawScore = scoreEl ? scoreEl.value : '';
     const hasScore = rawScore !== '';
     const numScore = hasScore ? Math.max(0, Math.min(10, Number(rawScore) || 0)) : '';
 
-    const patch = {
+    upsertMobileDaily(stId, date, {
       status: (existing && existing.status) || 'present',
       hifzSurah: surahEl ? surahEl.value.trim() : '',
       hifzScore: numScore,
@@ -450,8 +541,7 @@
       reviewGrade: hasScore ? `SCORE:${numScore}` : '',
       reviewText: revEl ? revEl.value.trim() : '',
       notes: notesEl ? notesEl.value.trim() : ''
-    };
-    upsertMobileDaily(stId, date, patch);
+    });
     if (!silent) {
       renderMobileAttendance();
       const st = (session.students || []).find((s) => s.id === stId);
@@ -465,7 +555,7 @@
     const date = document.getElementById('m-date-input').value || todayStr();
     const list = getSelectedCircleStudents();
     list.forEach((st) => {
-      const existing = (session.dailyLogs || []).find((l) => l.id === `${st.id}_${date}`);
+      const existing = (session.dailyLogs || []).find((l) => l.studentId === st.id && l.date === date);
       const surahEl = document.getElementById(`msurah-${st.id}`);
       const scoreEl = document.getElementById(`mscore-${st.id}`);
       const revEl = document.getElementById(`mrev-${st.id}`);
@@ -490,13 +580,14 @@
   };
 
   // =========================================================================
-  // 2. شاشة نقاط التميز (حد أقصى نقطة واحدة يومياً + تعديل + حذف)
+  // 2. شاشة نقاط التميز (قائمة منسدلة + ظهور الصيغة المختارة عند اسم الطالب + منع للغائب)
   // =========================================================================
   function renderMobilePoints() {
     const date = document.getElementById('m-date-input').value || todayStr();
     const list = getSelectedCircleStudents().map((s) => ({
       student: s,
       totals: getStudentTotals(s.id),
+      absentToday: isStudentAbsentOnDate(s.id, date),
       todayPoint: getStudentDayPointLog(s.id, date)
     })).sort((a, b) => b.totals.motivation - a.totals.motivation);
 
@@ -508,77 +599,81 @@
 
     const ruleBanner = `
       <div style="background:#fffbeb;border:1.5px solid #fde68a;border-radius:0.85rem;padding:0.65rem 0.85rem;margin-bottom:0.75rem;font-size:0.8rem;color:#78350f;font-weight:700;">
-        <i class="fas fa-info-circle" style="color:#d97706;"></i>
-        نظام نقاط التميز ليوم <strong>${esc(date)}</strong>: يُسمح بمنح كل طالب <strong>نقطة تميز واحدة فقط (+5 نقاط) يومياً</strong>، مع إمكانية التعديل أو الحذف في أي وقت.
+        <i class="fas fa-star" style="color:#d97706;"></i>
+        نقاط التميز ليوم <strong>${esc(date)}</strong>: اختر صيغة التميز من القائمة (<strong>+5 نقاط</strong> — نقطة واحدة كحد أقصى يومياً، وتُمنع عن الغائب).
       </div>
     `;
 
+    const critList = session.criteria || [];
     wrap.innerHTML = ruleBanner + list.map((item, idx) => {
       const st = item.student;
       const tp = item.todayPoint;
       const isEditing = editingPointStudentId === st.id;
 
-      let actionHtml = '';
-      if (tp && !isEditing) {
-        actionHtml = `
-          <div style="background:#ecfdf5;border:1.5px solid #86efac;border-radius:0.75rem;padding:0.6rem 0.75rem;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-            <div style="font-size:0.82rem;color:#065f46;font-weight:800;">
-              ✅ نقطة تميز اليوم: <span>${esc(tp.criteriaName || 'تميز')}</span> (+${tp.points})
-            </div>
+      // شارة الصيغة المختارة ظاهرة مباشرة بجانب اسم الطالب!
+      const chosenBadge = tp ? `
+        <span style="display:inline-flex;align-items:center;gap:4px;background:#dcfce7;color:#166534;border:1px solid #86efac;padding:2px 8px;border-radius:999px;font-size:0.74rem;font-weight:800;margin-right:4px;">
+          ⭐ ${esc(tp.criteriaName)} (+${tp.points})
+        </span>
+      ` : '';
+
+      let bodyHtml = '';
+      if (item.absentToday) {
+        bodyHtml = `
+          <div style="background:#fef2f2;border:1px dashed #f87171;border-radius:0.65rem;padding:0.5rem;text-align:center;color:#991b1b;font-size:0.8rem;font-weight:800;">
+            <i class="fas fa-ban"></i> الطالب غائب يوم ${esc(date)} — لا يُقبل منحه نقطة تميز
+          </div>
+        `;
+      } else if (tp && !isEditing) {
+        bodyHtml = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:0.7rem;padding:0.5rem 0.7rem;">
+            <span style="font-size:0.8rem;color:#065f46;font-weight:800;">✓ تم اعتماد نقطة تميز اليوم</span>
             <div style="display:flex;gap:6px;">
-              <button type="button" onclick="mStartEditDayPoint('${st.id}')" style="padding:0.35rem 0.65rem;border-radius:0.55rem;border:1px solid #d97706;background:#fffbeb;color:#92400e;font-size:0.78rem;font-weight:800;cursor:pointer;">
-                <i class="fas fa-edit"></i> تعديل
-              </button>
-              <button type="button" onclick="mDeleteDayPoint('${st.id}','${date}')" style="padding:0.35rem 0.65rem;border-radius:0.55rem;border:none;background:#dc2626;color:#fff;font-size:0.78rem;font-weight:800;cursor:pointer;">
-                <i class="fas fa-trash"></i> حذف
-              </button>
+              <button type="button" onclick="mStartEditDayPoint('${st.id}')" style="padding:0.35rem 0.65rem;border-radius:0.55rem;border:1px solid #d97706;background:#fffbeb;color:#92400e;font-size:0.78rem;font-weight:800;cursor:pointer;"><i class="fas fa-edit"></i> تعديل</button>
+              <button type="button" onclick="mDeleteDayPoint('${st.id}','${date}')" style="padding:0.35rem 0.65rem;border-radius:0.55rem;border:none;background:#dc2626;color:#fff;font-size:0.78rem;font-weight:800;cursor:pointer;"><i class="fas fa-trash"></i> حذف</button>
             </div>
           </div>
         `;
       } else {
-        const chips = (session.criteria || []).map((c) => `
-          <button type="button" class="pt-chip" onclick="mAwardOrUpdateDayPoint('${st.id}','${esc(c.id)}','${esc(c.name)}',${Number(c.points) || 5})">
-            +${Number(c.points) || 5} ${esc(c.name)}
-          </button>
-        `).join('');
-        actionHtml = `
-          ${isEditing ? `<div style="font-size:0.78rem;color:#b45309;font-weight:800;margin-bottom:5px;">اختر المعيار الجديد لتعديل نقطة اليوم: <button type="button" onclick="mCancelEditDayPoint()" style="margin-right:6px;background:none;border:none;color:#dc2626;font-weight:800;cursor:pointer;">إلغاء</button></div>` : ''}
-          <div class="chips-wrap">${chips}</div>
+        const opts = '<option value="">-- اختر صيغة نقطة التميز (+5 نقاط) --</option>' +
+          critList.map((c) => `<option value="${esc(c.id)}" ${tp && tp.criteriaId === c.id ? 'selected' : ''}>${esc(c.name)} (+5 نقاط)</option>`).join('');
+        bodyHtml = `
+          <div style="display:flex;gap:6px;align-items:center;">
+            <select id="mpt-sel-${esc(st.id)}" class="m-input" style="flex:1;font-weight:700;">${opts}</select>
+            <button type="button" onclick="mSubmitPointFromDropdown('${st.id}','${date}')" style="padding:0.52rem 0.85rem;border-radius:0.65rem;border:none;background:linear-gradient(135deg,#d97706,#b45309);color:#fff;font-weight:800;font-size:0.82rem;cursor:pointer;white-space:nowrap;">
+              ${isEditing ? 'حفظ التعديل' : 'اعتماد (+5)'}
+            </button>
+            ${isEditing ? `<button type="button" onclick="mCancelEditDayPoint()" style="padding:0.52rem 0.6rem;border-radius:0.65rem;border:1px solid #cbd5e1;background:#fff;color:#475569;font-weight:800;font-size:0.8rem;cursor:pointer;">إلغاء</button>` : ''}
+          </div>
         `;
       }
 
       return `
         <div class="student-card">
-          <div class="sc-head">
-            <span class="sc-name">#${idx + 1} — ${esc(st.name)}</span>
-            <span class="pts-badge"><i class="fas fa-star"></i> ${item.totals.motivation} نقطة تحفيز</span>
+          <div class="sc-head" style="flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px;">
+              <span class="sc-name">#${idx + 1} — ${esc(st.name)}</span>
+              ${chosenBadge}
+            </div>
+            <span class="pts-badge"><i class="fas fa-star"></i> ${item.totals.motivation} نقطة</span>
           </div>
-          ${actionHtml}
+          ${bodyHtml}
         </div>
       `;
     }).join('');
   }
 
-  window.mStartEditDayPoint = function (stId) {
-    editingPointStudentId = stId;
-    renderMobilePoints();
-  };
-
-  window.mCancelEditDayPoint = function () {
-    editingPointStudentId = null;
-    renderMobilePoints();
-  };
+  window.mStartEditDayPoint = function (stId) { editingPointStudentId = stId; renderMobilePoints(); };
+  window.mCancelEditDayPoint = function () { editingPointStudentId = null; renderMobilePoints(); };
 
   function revokePointRecord(origEntry) {
     if (!origEntry || !origEntry.id) return;
-    // إذا كانت النقطة لم تُرفع بعد للسحابة، احذفها مباشرة
     const pIdx = pending.pointLogs.findIndex((p) => p.id === origEntry.id);
     if (pIdx >= 0) {
       pending.pointLogs.splice(pIdx, 1);
       session.pointLogs = session.pointLogs.filter((p) => p.id !== origEntry.id);
       return;
     }
-    // إذا كانت مرفوعة بالفعل للسحابة، نسجل حركة إلغاء متزامنة REV:<id> لتصفيرها سحابياً وعند المشرف فوراً
     const revEntry = {
       id: `rev_${origEntry.id}`,
       studentId: origEntry.studentId,
@@ -607,17 +702,24 @@
     syncMobileNow(false);
   };
 
-  window.mAwardOrUpdateDayPoint = function (stId, critId, critName, pts) {
+  window.mSubmitPointFromDropdown = function (stId, date) {
+    if (isStudentAbsentOnDate(stId, date)) {
+      toast('الطالب غائب اليوم ولا يمكن منحه نقطة تميز!');
+      return;
+    }
+    const sel = document.getElementById(`mpt-sel-${stId}`);
+    const critId = sel ? sel.value : '';
+    if (!critId) { toast('اختر صيغة نقطة التميز من القائمة أولاً'); return; }
+    const crit = (session.criteria || []).find((c) => c.id === critId);
+    const critName = crit ? crit.name : 'نقطة تميز';
+
     const st = (session.students || []).find((s) => s.id === stId);
     if (!st) return;
-    const date = document.getElementById('m-date-input').value || todayStr();
     const existing = getStudentDayPointLog(stId, date);
-
     if (existing && editingPointStudentId !== stId) {
       toast('تم منح هذا الطالب نقطة تميز اليوم بالفعل (الحد الأقصى نقطة واحدة يومياً)');
       return;
     }
-
     if (existing && editingPointStudentId === stId) {
       revokePointRecord(existing);
     }
@@ -629,7 +731,7 @@
       date,
       criteriaId: critId,
       criteriaName: critName,
-      points: 5, // كل نقطة تميز = 5 نقاط
+      points: 5,
       note: '',
       recordedBy: session.userName,
       createdAt: new Date().toISOString()
@@ -639,24 +741,24 @@
     editingPointStudentId = null;
     persistLocal();
     renderMobilePoints();
-    toast(existing ? `✓ تم تعديل نقطة تميز ${st.name} إلى (${critName})` : `✓ تم منح +5 نقاط لـ ${st.name} (${critName})`);
+    toast(existing ? `✓ تم تعديل نقطة التميز إلى: ${critName}` : `✓ تم اعتماد +5 نقاط (${critName}) لـ ${st.name}`);
     syncMobileNow(false);
   };
 
   // =========================================================================
-  // 3. شاشة ملخص الترتيب والطلاب
+  // 3. شاشة الترتيب والطلاب
   // =========================================================================
   function renderMobileSummary() {
     const date = document.getElementById('m-date-input').value || todayStr();
     const list = getSelectedCircleStudents();
     let pres = 0, abs = 0;
     const rows = list.map((st) => {
-      const todayLog = (session.dailyLogs || []).find((l) => l.id === `${st.id}_${date}`);
+      const todayLog = (session.dailyLogs || []).find((l) => l.studentId === st.id && l.date === date);
       if (todayLog) {
         if (todayLog.status === 'present' || todayLog.status === 'late') pres++;
         else if (todayLog.status === 'absent') abs++;
       }
-      return { student: st, totals: getStudentTotals(st.id) };
+      return { student: st, totals: getStudentTotals(st.id), todayPoint: getStudentDayPointLog(st.id, date) };
     }).sort((a, b) => b.totals.grandTotal - a.totals.grandTotal);
 
     document.getElementById('ms-students').textContent = list.length;
@@ -670,7 +772,7 @@
       return `
         <div class="student-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
           <div>
-            <div class="sc-name">${i + 1}. ${esc(r.student.name)}</div>
+            <div class="sc-name">${i + 1}. ${esc(r.student.name)} ${r.todayPoint ? `<span style="font-size:0.72rem;color:#059669;">(⭐ ${esc(r.todayPoint.criteriaName)})</span>` : ''}</div>
             <div style="font-size:0.76rem;color:var(--muted);margin-top:2px;">
               حضور: ${r.totals.attPts} | حفظ: ${r.totals.hifzTotal} | تحفيز: ${r.totals.motivation} | غياب: <strong style="color:${r.totals.absences > 0 ? '#dc2626' : '#059669'};">${r.totals.absences}</strong>
             </div>
@@ -704,21 +806,23 @@
 
   function mergeDailyLogsByTimestamp(localArr, remoteArr) {
     const map = new Map();
-    (localArr || []).forEach((x) => { if (x && x.id) map.set(x.id, x); });
+    (localArr || []).forEach((x) => {
+      if (x && x.studentId && x.date) map.set(`${x.studentId}_${x.date}`, Object.assign({}, x, { id: `${x.studentId}_${x.date}` }));
+    });
     (remoteArr || []).forEach((r) => {
-      if (!r || !r.id) return;
-      const ex = map.get(r.id);
+      if (!r || !r.studentId || !r.date) return;
+      const k = `${r.studentId}_${r.date}`;
+      const ex = map.get(k);
       if (!ex) {
-        map.set(r.id, r);
+        map.set(k, Object.assign({}, r, { id: k }));
       } else {
         const lt = Date.parse(ex.updatedAt || 0) || 0;
         const rt = Date.parse(r.updatedAt || 0) || 0;
         if (rt >= lt) {
-          // حافظ على hifzScore المستخرج من hifzGrade حتى لا يُفقد أبداً
-          const merged = Object.assign({}, ex, r);
+          const merged = Object.assign({}, ex, r, { id: k });
           const sc = extractHifzScore(merged);
           if (sc !== null) merged.hifzScore = sc;
-          map.set(r.id, merged);
+          map.set(k, merged);
         }
       }
     });
@@ -742,6 +846,7 @@
       });
       if (!res || res.ok === false) throw new Error((res && res.error) || 'فشل المزامنة');
       pending = { dailyLogs: [], pointLogs: [] };
+      if (res.centerMeta) session.centerMeta = res.centerMeta;
       if (Array.isArray(res.circles)) session.circles = res.circles;
       if (Array.isArray(res.students)) session.students = res.students;
       if (Array.isArray(res.dailyLogs)) {
@@ -754,6 +859,10 @@
       }
       session.lastSyncAt = res.serverTime || new Date().toISOString();
       persistLocal();
+      const fullTitle = buildRoleProgramTitle(session.centerMeta && session.centerMeta.name, session.circles);
+      document.title = fullTitle;
+      const tEl = document.getElementById('m-user-title');
+      if (tEl) tEl.textContent = fullTitle;
       renderMobileActiveView();
       if (showMsg) toast('تمت المزامنة والرفع للسحابة بنجاح ✓');
     } catch (err) {

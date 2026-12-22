@@ -1,6 +1,6 @@
 {
   "name": "katateeb",
-  "version": "5.0.0",
+  "version": "6.0.0",
   "description": "نظام كتاتيب لإدارة حلقات تحفيظ القرآن الكريم",
   "main": "main.js",
   "repository": {

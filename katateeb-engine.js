@@ -19,6 +19,14 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '6.0.0': [
+      'إصلاح جذري لمشكلة تجمد خانات الإدخال في نوافذ الإضافة اليدوية (استبدال النوافذ التقليدية بنوافذ آمنة ومنع تحديث الخلفية أثناء الكتابة).',
+      'تفعيل وضع الاطلاع فقط للمشرف العام في تبويبات الحضور والحفظ ونقاط التحفيز، مع زر «تفعيل التعديل» في كل تبويب.',
+      'إضافة معاينة فورية لأي رسالة واتساب أو شهادة PDF قبل الإرسال مع إمكانية تعديل نص الرسالة واختيار الصيغة.',
+      'إصلاح توحيد عدّ أيام الغياب ومنع تسجيل درجة حفظ أو نقاط تميز للطالب الغائب في نفس اليوم.',
+      'استبدال «بسم الله الرحمن الرحيم» بشعار الحلقة في جميع التقارير والشهادات، وتحديث مسميات «اسم البرنامج» و«اسم الحلقات».',
+      'تطوير تطبيق المعلم ومشرف الحلقات: إظهار اسم البرنامج واسم الحلقة بالعنوان، واختيار نقطة التميز من قائمة منسدلة مع ظهور الصيغة المختارة بجانب اسم الطالب.'
+    ],
     '5.0.0': [
       'إعادة بناء محرك التحديث التلقائي المباشر (التحميل الكامل الموثوق + نافذة تقدم التحديث الحية + التثبيت وإعادة التشغيل التلقائي فور اكتمال التحميل).',
       'معاينة طباعة احترافية وتقارير رسمية في جميع التبويبات مع خيارات الطباعة وحفظ PDF و Word.',
@@ -58,6 +66,10 @@
   let syncInProgress = false;
   let syncAutoTimer = null;
   let cancelCertSending = false;
+  let pendingUiRefresh = false;
+  let adminEditMode = { attendance: false, hifz: false, points: false };
+  let activeWaPreviewJob = null;
+  let activeDialogResolver = null;
 
   // =========================================================================
   // 1. بنية البيانات والحفظ التلقائي
@@ -153,11 +165,35 @@
       }
     }
     if (!Array.isArray(merged.dailyLogs)) merged.dailyLogs = [];
+    merged.dailyLogs = deduplicateDailyLogs(merged.dailyLogs, merged.students);
     if (!Array.isArray(merged.teacherLogs)) merged.teacherLogs = [];
     if (!Array.isArray(merged.pointLogs)) merged.pointLogs = [];
     merged.schemaVersion = 2;
     merged.syncMeta = Object.assign({}, def.syncMeta, (parsed && parsed.syncMeta) || {});
     return merged;
+  }
+
+  // توحيد وإزالة أي تكرار لسجلات الحضور لنفس الطالب ونفس اليوم (يضمن دقة عدّ الحضور والغياب 100%)
+  function deduplicateDailyLogs(logs, studentsList) {
+    const validStudents = Array.isArray(studentsList) && studentsList.length > 0
+      ? new Set(studentsList.map((s) => s.id))
+      : null;
+    const byKey = new Map();
+    (logs || []).forEach((log) => {
+      if (!log || !log.studentId || !log.date) return;
+      if (validStudents && !validStudents.has(log.studentId)) return;
+      const key = `${log.studentId}_${log.date}`;
+      const normalized = Object.assign({}, log, { id: key });
+      const prev = byKey.get(key);
+      if (!prev) {
+        byKey.set(key, normalized);
+      } else {
+        const pt = Date.parse(prev.updatedAt || 0) || 0;
+        const nt = Date.parse(normalized.updatedAt || 0) || 0;
+        if (nt >= pt) byKey.set(key, normalized);
+      }
+    });
+    return Array.from(byKey.values());
   }
 
   function loadData() {
@@ -239,8 +275,72 @@
   }
   window.showToast = showToast;
 
-  function openModal(id) { const el = document.getElementById(id); if (el) el.classList.add('open'); }
-  function closeModal(id) { const el = document.getElementById(id); if (el) el.classList.remove('open'); }
+  // نوافذ تأكيد وإدخال آمنة (تمنع تجمد خانات الإدخال في Electron على ويندوز نهائياً)
+  function appConfirm(message, title) {
+    return new Promise((resolve) => {
+      activeDialogResolver = resolve;
+      document.getElementById('app-dialog-title').textContent = title || 'تأكيد';
+      document.getElementById('app-dialog-message').textContent = message || '';
+      const inp = document.getElementById('app-dialog-input');
+      inp.style.display = 'none';
+      inp.value = '';
+      document.getElementById('app-dialog-cancel').style.display = 'inline-flex';
+      openModal('modal-app-dialog');
+    });
+  }
+
+  function appPrompt(message, defaultVal, title) {
+    return new Promise((resolve) => {
+      activeDialogResolver = (ok) => {
+        const val = document.getElementById('app-dialog-input').value;
+        resolve(ok ? val : null);
+      };
+      document.getElementById('app-dialog-title').textContent = title || 'إدخال';
+      document.getElementById('app-dialog-message').textContent = message || '';
+      const inp = document.getElementById('app-dialog-input');
+      inp.style.display = 'block';
+      inp.value = defaultVal !== undefined ? String(defaultVal) : '';
+      document.getElementById('app-dialog-cancel').style.display = 'inline-flex';
+      openModal('modal-app-dialog');
+      setTimeout(() => { inp.focus(); inp.select(); }, 60);
+    });
+  }
+
+  window.resolveAppDialog = function (result) {
+    closeModal('modal-app-dialog');
+    const cb = activeDialogResolver;
+    activeDialogResolver = null;
+    if (typeof cb === 'function') cb(Boolean(result));
+  };
+
+  function openModal(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.add('open');
+    try { window.focus(); } catch (e) {}
+    // ضمان أن جميع حقول الإدخال داخل النافذة قابلة للكتابة ومفكوكة التركيز
+    el.querySelectorAll('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), textarea, select').forEach((f) => {
+      if (!f.hasAttribute('data-locked')) {
+        f.disabled = false;
+        f.readOnly = false;
+      }
+    });
+    setTimeout(() => {
+      const firstInput = el.querySelector('input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([disabled]), textarea:not([disabled])');
+      if (firstInput && firstInput.offsetParent !== null) {
+        try { firstInput.focus(); } catch (e) {}
+      }
+    }, 55);
+  }
+
+  function closeModal(id) {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('open');
+    if (pendingUiRefresh && !document.querySelector('.modal-backdrop.open')) {
+      pendingUiRefresh = false;
+      refreshAllUI();
+    }
+  }
   window.openModal = openModal;
   window.closeModal = closeModal;
 
@@ -309,14 +409,18 @@
 
   function getStudentAttendanceStats(studentId, fromDate, toDate) {
     let present = 0, absent = 0, late = 0, excused = 0, total = 0;
+    const absentDates = [];
+    const seenDates = new Set();
     for (let i = 0; i < appData.dailyLogs.length; i++) {
       const log = appData.dailyLogs[i];
-      if (log.studentId !== studentId) continue;
+      if (!log || log.studentId !== studentId || !log.date) continue;
       if (fromDate && log.date < fromDate) continue;
       if (toDate && log.date > toDate) continue;
+      if (seenDates.has(log.date)) continue;
+      seenDates.add(log.date);
       total++;
       if (log.status === 'present') present++;
-      else if (log.status === 'absent') absent++;
+      else if (log.status === 'absent') { absent++; absentDates.push(log.date); }
       else if (log.status === 'late') late++;
       else if (log.status === 'excused') excused++;
     }
@@ -324,12 +428,18 @@
     return {
       present,
       absent,
+      absentDates,
       late,
       excused,
       total,
       attendedDays,
       attendancePoints: attendedDays * ATTENDANCE_POINTS_PER_DAY
     };
+  }
+
+  function isStudentAbsentOnDate(studentId, date) {
+    const log = appData.dailyLogs.find((l) => l.studentId === studentId && l.date === date);
+    return Boolean(log && log.status === 'absent');
   }
 
   function getTeacherAttendanceStats(teacherId) {
@@ -592,15 +702,42 @@
     if (inp) inp.focus();
   };
 
-  window.exitApp = function () {
-    if (confirm('هل ترغب في إغلاق برنامج كتاتيب؟ (جميع بياناتك محفوظة تلقائياً)')) {
+  window.exitApp = async function () {
+    if (await appConfirm('هل ترغب في إغلاق برنامج كتاتيب؟ (جميع بياناتك محفوظة تلقائياً)', 'إغلاق البرنامج')) {
       saveData(true);
       if (window.electronAPI && window.electronAPI.quitApp) window.electronAPI.quitApp();
       else window.close();
     }
   };
 
+  window.toggleAdminEditMode = function (tabKey) {
+    if (currentSession.role !== 'admin') return;
+    adminEditMode[tabKey] = !adminEditMode[tabKey];
+    updateAdminEditButtons();
+    if (tabKey === 'attendance') renderAttendanceTab();
+    else if (tabKey === 'hifz') renderHifzTab();
+    else if (tabKey === 'points') renderPointsTab();
+    showToast(adminEditMode[tabKey] ? 'تم تفعيل إمكانية التعديل في هذا التبويب' : 'تم قفل التعديل والعودة لوضع الاطلاع فقط', 'info');
+  };
+
+  function updateAdminEditButtons() {
+    const isAdmin = currentSession.role === 'admin';
+    ['attendance', 'hifz', 'points'].forEach((k) => {
+      const btn = document.getElementById(`btn-toggle-edit-${k}`);
+      if (!btn) return;
+      btn.style.display = isAdmin ? 'inline-flex' : 'none';
+      if (adminEditMode[k]) {
+        btn.className = 'btn btn-sm btn-success';
+        btn.innerHTML = '<i class="fas fa-unlock"></i> التعديل مفعّل (اضغط للقفل)';
+      } else {
+        btn.className = 'btn btn-sm btn-warning';
+        btn.innerHTML = '<i class="fas fa-lock"></i> وضع الاطلاع (تفعيل التعديل)';
+      }
+    });
+  }
+
   function applyRoleVisibility() {
+    adminEditMode = { attendance: false, hifz: false, points: false };
     const roleBadge = document.getElementById('sidebar-role-badge');
     if (roleBadge) {
       const icon = currentSession.role === 'admin' ? 'fa-user-shield' : currentSession.role === 'supervisor' ? 'fa-user-tie' : 'fa-chalkboard-teacher';
@@ -613,13 +750,10 @@
     const critBtn = document.getElementById('btn-manage-criteria');
     if (critBtn) critBtn.style.display = currentSession.role === 'admin' ? '' : 'none';
 
-    // المعلم لا يرى تبويب تحضير المعلمين
     const tchAttBtn = document.getElementById('seg-btn-att-teachers');
     if (tchAttBtn) tchAttBtn.style.display = currentSession.role === 'teacher' ? 'none' : 'flex';
 
-    // مشرف الحلقات يتابع حضور الطلاب فقط ولا يحضّرهم (يحضّر المعلمين فقط)
-    const markAllStdBtn = document.getElementById('btn-att-mark-all-students');
-    if (markAllStdBtn) markAllStdBtn.style.display = currentSession.role === 'supervisor' ? 'none' : '';
+    updateAdminEditButtons();
   }
 
   window.switchTab = function (tabId) {
@@ -947,8 +1081,8 @@
     showToast('تم حفظ الحلقة بنجاح', 'success');
   };
 
-  window.deleteCircle = function (id) {
-    if (!confirm('حذف هذه الحلقة؟ (لن يُحذف الطلاب بل سيصبحون غير مسندين)')) return;
+  window.deleteCircle = async function (id) {
+    if (!(await appConfirm('حذف هذه الحلقة؟ (لن يُحذف الطلاب بل سيصبحون غير مسندين)', 'حذف حلقة'))) return;
     appData.circles = appData.circles.filter((c) => c.id !== id);
     appData.students.forEach((s) => { if (s.circleId === id) s.circleId = ''; });
     appData.teachers.forEach((t) => { if (Array.isArray(t.circleIds)) t.circleIds = t.circleIds.filter((x) => x !== id); });
@@ -958,14 +1092,15 @@
     showToast('تم حذف الحلقة', 'info');
   };
 
-  window.quickCreate15Circles = function () {
+  window.quickCreate15Circles = async function () {
     const names = [
       'حلقة أبي بكر الصديق', 'حلقة عمر بن الخطاب', 'حلقة عثمان بن عفان', 'حلقة علي بن أبي طالب',
       'حلقة عبد الله بن مسعود', 'حلقة أبي بن كعب', 'حلقة زيد بن ثابت', 'حلقة معاذ بن جبل',
       'حلقة عبد الله بن عباس', 'حلقة أنس بن مالك', 'حلقة سعد بن أبي وقاص', 'حلقة خالد بن الوليد',
       'حلقة بلال بن رباح', 'حلقة سلمان الفارسي', 'حلقة مصعب بن عمير'
     ];
-    const cnt = parseInt(prompt('كم عدد الحلقات التي تريد إنشاءها؟ (الافتراضي: 15)', '15'), 10);
+    const raw = await appPrompt('كم عدد الحلقات التي تريد إنشاءها؟ (الافتراضي: 15)', '15', 'إنشاء حلقات سريعة');
+    const cnt = parseInt(raw, 10);
     if (!cnt || cnt < 1 || cnt > 60) return;
     for (let i = 0; i < cnt; i++) {
       const nm = names[i] || `حلقة التحفيظ (${i + 1})`;
@@ -1016,8 +1151,8 @@
     showToast('تم حفظ المعلم بنجاح', 'success');
   };
 
-  window.deleteTeacher = function (id) {
-    if (!confirm('حذف هذا المعلم؟')) return;
+  window.deleteTeacher = async function (id) {
+    if (!(await appConfirm('هل تريد حذف هذا المعلم؟', 'حذف معلم'))) return;
     appData.teachers = appData.teachers.filter((t) => t.id !== id);
     saveData();
     refreshAllUI();
@@ -1167,8 +1302,8 @@
     showToast('تم حفظ مشرف الحلقات بنجاح', 'success');
   };
 
-  window.deleteSupervisor = function (id) {
-    if (!confirm('حذف هذا المشرف؟')) return;
+  window.deleteSupervisor = async function (id) {
+    if (!(await appConfirm('هل تريد حذف هذا المشرف؟', 'حذف مشرف'))) return;
     appData.supervisors = appData.supervisors.filter((s) => s.id !== id);
     saveData();
     refreshAllUI();
@@ -1420,8 +1555,8 @@
     showToast('تم حفظ الطالب بنجاح', 'success');
   };
 
-  window.deleteStudent = function (id) {
-    if (!confirm('حذف هذا الطالب وسجلاته؟')) return;
+  window.deleteStudent = async function (id) {
+    if (!(await appConfirm('هل تريد حذف هذا الطالب وسجلاته بالكامل؟', 'حذف طالب'))) return;
     appData.students = appData.students.filter((s) => s.id !== id);
     appData.dailyLogs = appData.dailyLogs.filter((l) => l.studentId !== id);
     appData.pointLogs = appData.pointLogs.filter((p) => p.studentId !== id);
@@ -1564,22 +1699,27 @@
     const circleFilter = (document.getElementById('att-circle-select') || {}).value || 'all';
     const students = getAccessibleStudents(circleFilter);
     const stdTbody = document.getElementById('att-students-tbody');
-    const isReadOnlyStudents = currentSession.role === 'supervisor';
+    const isReadOnlyStudents = currentSession.role === 'supervisor' || (currentSession.role === 'admin' && !adminEditMode.attendance);
 
-    let p = 0, a = 0, l = 0, ex = 0;
+    const markAllBtn = document.getElementById('btn-att-mark-all-students');
+    if (markAllBtn) markAllBtn.style.display = isReadOnlyStudents ? 'none' : '';
+
+    let p = 0, a = 0, l = 0, ex = 0, totalCumulativeAbsent = 0;
     if (students.length === 0) {
       stdTbody.innerHTML = '<tr><td colspan="9" class="empty-state"><i class="fas fa-user-graduate"></i>لا يوجد طلاب في النطاق المحدد.</td></tr>';
     } else {
       stdTbody.innerHTML = students.map((st, idx) => {
-        const log = appData.dailyLogs.find((x) => x.id === `${st.id}_${date}`) || {};
+        const log = appData.dailyLogs.find((x) => x.studentId === st.id && x.date === date) || {};
         const status = log.status || '';
         if (status === 'present') p++;
         else if (status === 'absent') a++;
         else if (status === 'late') l++;
         else if (status === 'excused') ex++;
         const stats = getStudentAttendanceStats(st.id);
+        totalCumulativeAbsent += stats.absent;
         const cir = getCircleById(st.circleId);
         const dis = isReadOnlyStudents ? 'disabled' : '';
+        const absTip = stats.absentDates && stats.absentDates.length > 0 ? `تواريخ الغياب: ${stats.absentDates.join(' ، ')}` : 'لا يوجد غياب مسجل';
         return `
           <tr>
             <td><input type="checkbox" class="att-std-cb" value="${escapeHtml(st.id)}" data-absent="${stats.absent}" data-attended="${stats.attendedDays}"></td>
@@ -1596,19 +1736,19 @@
             </td>
             <td><span class="badge badge-success">${stats.attendedDays} يوم</span></td>
             <td><span class="badge badge-gold">${stats.attendancePoints} نقطة</span></td>
-            <td><span class="badge ${stats.absent > 0 ? 'badge-danger' : 'badge-info'}">${stats.absent}</span></td>
+            <td><span class="badge ${stats.absent > 0 ? 'badge-danger' : 'badge-info'}" title="${escapeHtml(absTip)}" style="cursor:help;">${stats.absent}</span></td>
             <td style="text-align:center;">
-              <button type="button" class="btn btn-sm btn-success" onclick="sendSingleCertificateWhatsApp('attendance_students','${st.id}',${idx + 1},'${circleFilter}')" title="إرسال شهادة شكر للانضباط PDF واتساب"><i class="fab fa-whatsapp"></i> شهادة PDF</button>
+              <button type="button" class="btn btn-sm btn-success" onclick="sendSingleCertificateWhatsApp('attendance_students','${st.id}',${idx + 1},'${circleFilter}')" title="معاينة وإرسال شهادة شكر PDF"><i class="fab fa-whatsapp"></i> شهادة PDF</button>
             </td>
           </tr>
         `;
       }).join('');
     }
     document.getElementById('att-quick-stats').innerHTML = `
-      <span class="badge badge-success">حاضر: ${p}</span>
-      <span class="badge badge-danger">غائب: ${a}</span>
+      <span class="badge badge-success">حاضر (${date}): ${p}</span>
+      <span class="badge badge-danger">غائب (${date}): ${a}</span>
       <span class="badge badge-warning">متأخر: ${l}</span>
-      <span class="badge badge-info">مستأذن: ${ex}</span>
+      <span class="badge badge-info" title="مجموع أيام الغياب المسجلة في جميع التواريخ">إجمالي الغياب التراكمي: ${totalCumulativeAbsent}</span>
     `;
 
     // 2) حضور المعلمين
@@ -1662,7 +1802,29 @@
 
   window.setStudentAttendance = function (studentId, date, status) {
     if (currentSession.role === 'supervisor') return showToast('صلاحية مشرف الحلقات: متابعة حضور الطلاب وتحضير المعلمين فقط', 'warning');
-    upsertDailyLog(studentId, date, { status });
+    if (currentSession.role === 'admin' && !adminEditMode.attendance) return showToast('أنت في وضع الاطلاع فقط — اضغط «تفعيل التعديل» أولاً', 'warning');
+    if (status === 'absent') {
+      // في حال الطالب غائب لا يُقبل له درجة حفظ أو نقاط تميز في نفس اليوم
+      upsertDailyLog(studentId, date, { status: 'absent', hifzScore: '', hifzGrade: '', reviewGrade: '', hifzSurah: '', reviewText: '' });
+      const dayPts = getActivePointLogs().filter((p) => p.studentId === studentId && p.date === date && Number(p.points) > 0);
+      dayPts.forEach((orig) => {
+        appData.pointLogs.push({
+          id: `rev_${orig.id}`,
+          studentId: orig.studentId,
+          circleId: orig.circleId || '',
+          date: orig.date,
+          criteriaId: 'revoke',
+          criteriaName: `إلغاء بسبب الغياب: ${orig.criteriaName || ''}`,
+          points: -(Number(orig.points) || 0),
+          note: `REV:${orig.id}`,
+          recordedBy: currentSession.userName,
+          createdAt: new Date().toISOString()
+        });
+      });
+      saveData();
+    } else {
+      upsertDailyLog(studentId, date, { status });
+    }
     renderAttendanceTab();
   };
 
@@ -1748,11 +1910,14 @@
       return;
     }
 
+    const isReadOnlyHifz = currentSession.role === 'admin' && !adminEditMode.hifz;
     tbody.innerHTML = list.map((item, idx) => {
       const st = item.student;
       const log = item.todayLog;
-      const todayScore = extractHifzScore(log);
+      const absentToday = log.status === 'absent';
+      const todayScore = absentToday ? null : extractHifzScore(log);
       const rankCls = idx === 0 ? 'rank-1' : idx === 1 ? 'rank-2' : idx === 2 ? 'rank-3' : 'rank-other';
+      const dis = (isReadOnlyHifz || absentToday) ? 'disabled' : '';
 
       let scoreOptions = '<option value="">-- الدرجة --</option>';
       for (let sc = 10; sc >= 0; sc--) {
@@ -1763,22 +1928,25 @@
         <tr>
           <td><input type="checkbox" class="hifz-cb" value="${escapeHtml(st.id)}" data-circle="${escapeHtml(st.circleId || '')}" data-rank="${idx + 1}" data-score="${item.hifz.totalScore}"></td>
           <td><span class="rank-medal ${rankCls}">${idx + 1}</span></td>
-          <td><strong>${escapeHtml(st.name)}</strong></td>
+          <td>
+            <strong>${escapeHtml(st.name)}</strong>
+            ${absentToday ? '<div><span class="badge badge-danger" style="font-size:0.7rem;margin-top:2px;">غائب اليوم — لا يُقبل حفظ</span></div>' : ''}
+          </td>
           <td>${escapeHtml(item.circleName)}</td>
           <td>
-            <input type="text" class="form-control" style="padding:0.32rem 0.5rem;font-size:0.82rem;width:100%;" placeholder="مثال: النبأ 1-15"
-              value="${escapeHtml(log.hifzSurah || '')}"
+            <input type="text" ${dis} class="form-control" style="padding:0.32rem 0.5rem;font-size:0.82rem;width:100%;" placeholder="${absentToday ? 'غائب اليوم' : 'مثال: النبأ 1-15'}"
+              value="${absentToday ? '' : escapeHtml(log.hifzSurah || '')}"
               onchange="updateHifzField('${st.id}','${date}','hifzSurah',this.value)">
           </td>
           <td>
-            <select class="form-control" style="padding:0.32rem 0.45rem;font-size:0.84rem;font-weight:800;color:${todayScore >= 8 ? '#047857' : todayScore !== null ? '#b45309' : '#64748b'};"
+            <select ${dis} class="form-control" style="padding:0.32rem 0.45rem;font-size:0.84rem;font-weight:800;color:${todayScore >= 8 ? '#047857' : todayScore !== null ? '#b45309' : '#64748b'};"
               onchange="updateHifzScore('${st.id}','${date}',this.value)">
               ${scoreOptions}
             </select>
           </td>
           <td>
-            <input type="text" class="form-control" style="padding:0.32rem 0.5rem;font-size:0.82rem;width:100%;" placeholder="المراجعة..."
-              value="${escapeHtml(log.reviewText || '')}"
+            <input type="text" ${dis} class="form-control" style="padding:0.32rem 0.5rem;font-size:0.82rem;width:100%;" placeholder="${absentToday ? '---' : 'المراجعة...'}"
+              value="${absentToday ? '' : escapeHtml(log.reviewText || '')}"
               onchange="updateHifzField('${st.id}','${date}','reviewText',this.value)">
           </td>
           <td>
@@ -1786,7 +1954,7 @@
             <div style="font-size:0.72rem;color:var(--text-muted);margin-top:2px;">المتوسط: ${item.hifz.avgScore}/10</div>
           </td>
           <td style="text-align:center;">
-            <button type="button" class="btn btn-sm btn-gold-sm" onclick="sendSingleCertificateWhatsApp('hifz','${st.id}',${idx + 1},'${circleFilter}')" title="إرسال شهادة تفوق في الحفظ PDF"><i class="fab fa-whatsapp"></i> شهادة PDF</button>
+            <button type="button" class="btn btn-sm btn-gold-sm" onclick="sendSingleCertificateWhatsApp('hifz','${st.id}',${idx + 1},'${circleFilter}')" title="معاينة وإرسال شهادة تفوق PDF"><i class="fab fa-whatsapp"></i> شهادة PDF</button>
           </td>
         </tr>
       `;
@@ -1794,12 +1962,19 @@
   };
 
   window.updateHifzField = function (studentId, date, field, value) {
+    if (currentSession.role === 'admin' && !adminEditMode.hifz) return showToast('اضغط «تفعيل التعديل» أولاً', 'warning');
+    if (isStudentAbsentOnDate(studentId, date)) return showToast('الطالب غائب في هذا اليوم ولا يُقبل رصد حفظ له!', 'error');
     const patch = {};
     patch[field] = value;
     upsertDailyLog(studentId, date, patch);
   };
 
   window.updateHifzScore = function (studentId, date, rawVal) {
+    if (currentSession.role === 'admin' && !adminEditMode.hifz) return showToast('اضغط «تفعيل التعديل» أولاً', 'warning');
+    if (isStudentAbsentOnDate(studentId, date)) {
+      renderHifzTab();
+      return showToast('الطالب غائب في هذا اليوم ولا يُقبل إدخال درجة حفظ له!', 'error');
+    }
     if (rawVal === '') {
       upsertDailyLog(studentId, date, { hifzScore: '', hifzGrade: '', reviewGrade: '' });
     } else {
@@ -1828,28 +2003,44 @@
     const total = students.reduce((acc, x) => acc + x.points, 0);
     document.getElementById('pts-circle-total-badge').textContent = `إجمالي نقاط التحفيز: ${total} نقطة`;
 
+    const isReadOnlyPts = currentSession.role === 'admin' && !adminEditMode.points;
+    const today = todayStr();
     const tbody = document.getElementById('pts-students-tbody');
     if (students.length === 0) {
       tbody.innerHTML = '<tr><td colspan="7" class="empty-state"><i class="fas fa-star"></i>لا يوجد طلاب في النطاق المحدد.</td></tr>';
     } else {
       tbody.innerHTML = students.map((item, idx) => {
         const rankCls = idx === 0 ? 'rank-1' : idx === 1 ? 'rank-2' : idx === 2 ? 'rank-3' : 'rank-other';
-        const chips = appData.pointCriteria.map((c) => `
-          <button type="button" class="criteria-chip" onclick="awardQuickPoints('${item.student.id}','${c.id}')">
-            <span style="color:#b45309;">+${Number(c.points) || DEFAULT_MOTIVATION_POINTS}</span>
-            <span>${escapeHtml(c.name)}</span>
-          </button>
-        `).join(' ');
+        const absentToday = isStudentAbsentOnDate(item.student.id, today);
+        const todayPt = getActivePointLogs().find((p) => p.studentId === item.student.id && p.date === today && Number(p.points) > 0);
+        let controlsHtml = '';
+        if (absentToday) {
+          controlsHtml = '<span class="badge badge-danger">غائب اليوم — لا يُقبل منح نقاط تميز</span>';
+        } else if (isReadOnlyPts) {
+          controlsHtml = todayPt
+            ? `<span class="badge badge-success">✓ تميز اليوم: ${escapeHtml(todayPt.criteriaName)} (+${todayPt.points})</span>`
+            : '<span style="font-size:0.8rem;color:var(--text-muted);font-weight:700;">🔒 وضع الاطلاع (اضغط «تفعيل التعديل» لإضافة نقاط)</span>';
+        } else {
+          controlsHtml = appData.pointCriteria.map((c) => `
+            <button type="button" class="criteria-chip" onclick="awardQuickPoints('${item.student.id}','${c.id}')">
+              <span style="color:#b45309;">+${Number(c.points) || DEFAULT_MOTIVATION_POINTS}</span>
+              <span>${escapeHtml(c.name)}</span>
+            </button>
+          `).join(' ');
+        }
         return `
           <tr>
             <td><input type="checkbox" class="pts-cb" value="${escapeHtml(item.student.id)}" data-circle="${escapeHtml(item.student.circleId || '')}" data-rank="${idx + 1}" data-score="${item.points}"></td>
             <td><span class="rank-medal ${rankCls}">${idx + 1}</span></td>
-            <td><strong>${escapeHtml(item.student.name)}</strong></td>
+            <td>
+              <strong>${escapeHtml(item.student.name)}</strong>
+              ${todayPt ? `<span class="badge badge-success" style="margin-right:6px;font-size:0.72rem;">⭐ ${escapeHtml(todayPt.criteriaName)}</span>` : ''}
+            </td>
             <td>${escapeHtml(item.circleName)}</td>
             <td><span class="badge badge-gold" style="font-size:0.92rem;"><i class="fas fa-star"></i> ${item.points}</span></td>
-            <td><div style="display:flex;gap:4px;flex-wrap:wrap;">${chips}</div></td>
+            <td><div style="display:flex;gap:4px;flex-wrap:wrap;">${controlsHtml}</div></td>
             <td style="text-align:center;white-space:nowrap;">
-              <button type="button" class="btn btn-sm btn-success" onclick="sendSingleCertificateWhatsApp('points','${item.student.id}',${idx + 1},'${circleFilter}')" title="إرسال شهادة تميز وتحفيز PDF"><i class="fab fa-whatsapp"></i></button>
+              <button type="button" class="btn btn-sm btn-success" onclick="sendSingleCertificateWhatsApp('points','${item.student.id}',${idx + 1},'${circleFilter}')" title="معاينة وإرسال شهادة تميز PDF"><i class="fab fa-whatsapp"></i></button>
               <button type="button" class="btn btn-sm btn-outline" onclick="openStudentProfile('${item.student.id}')" title="سجل الطالب"><i class="fas fa-history"></i></button>
             </td>
           </tr>
@@ -1884,11 +2075,14 @@
   };
 
   window.awardQuickPoints = function (studentId, criteriaId) {
+    if (currentSession.role === 'admin' && !adminEditMode.points) return showToast('اضغط «تفعيل التعديل» أولاً لتعديل النقاط', 'warning');
     const st = appData.students.find((s) => s.id === studentId);
     const crit = appData.pointCriteria.find((c) => c.id === criteriaId);
     if (!st || !crit) return;
     const today = todayStr();
-    // للمعلم: منع إعطاء الطالب أكثر من نقطة تميز واحدة في اليوم الواحد
+    if (isStudentAbsentOnDate(st.id, today)) {
+      return showToast(`الطالب ${st.name} مسجل غائب اليوم ولا يمكن منحه نقاط تميز!`, 'error');
+    }
     if (currentSession.role === 'teacher') {
       const alreadyToday = getActivePointLogs().find((p) => p.studentId === st.id && p.date === today && Number(p.points) > 0);
       if (alreadyToday) {
@@ -1914,6 +2108,7 @@
   };
 
   window.openCustomPointsModal = function () {
+    if (currentSession.role === 'admin' && !adminEditMode.points) return showToast('اضغط «تفعيل التعديل» أولاً', 'warning');
     const cFilter = (document.getElementById('pts-circle-select') || {}).value || 'all';
     const list = getAccessibleStudents(cFilter);
     document.getElementById('cpts-student').innerHTML = list.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join('');
@@ -1929,6 +2124,9 @@
     if (!studentId || isNaN(pts) || pts === 0) return showToast('أدخل بيانات صحيحة', 'warning');
     const st = appData.students.find((s) => s.id === studentId);
     if (!st) return;
+    if (pts > 0 && isStudentAbsentOnDate(st.id, todayStr())) {
+      return showToast(`الطالب ${st.name} غائب اليوم ولا يمكن منحه نقاط تميز!`, 'error');
+    }
     appData.pointLogs.push({
       id: generateId('pt'),
       studentId: st.id,
@@ -1947,8 +2145,9 @@
     showToast(`تم اعتماد (${pts > 0 ? '+' + pts : pts}) نقطة للطالب ${st.name}`, 'success');
   };
 
-  window.deletePointLog = function (id) {
-    if (!confirm('حذف حركة النقاط هذه؟')) return;
+  window.deletePointLog = async function (id) {
+    if (currentSession.role === 'admin' && !adminEditMode.points) return showToast('اضغط «تفعيل التعديل» أولاً لحذف النقاط', 'warning');
+    if (!(await appConfirm('حذف حركة النقاط هذه؟', 'حذف نقطة تميز'))) return;
     const orig = appData.pointLogs.find((p) => p.id === id);
     if (orig) {
       appData.pointLogs.push({
@@ -2176,8 +2375,8 @@
       <div class="outer"><div class="inner">
         <div class="top-bar">
           <div class="org-info"><h3>${escapeHtml(centerName)}</h3><p>${escapeHtml(orgName)}</p></div>
-          <div><div class="bismillah">بسم الله الرحمن الرحيم</div><div class="ayah">${ayah}</div></div>
-          <div>${logoHtml}</div>
+          <div style="text-align:center;">${logoHtml}<div class="ayah" style="margin-top:4px;">${ayah}</div></div>
+          <div style="text-align:left;font-size:13px;font-weight:800;color:#064e3b;">${escapeHtml(circleName)}</div>
         </div>
         <div>
           <div class="title">${escapeHtml(certTitle)}</div>
@@ -2197,7 +2396,7 @@
     return { html, waMessage, fileName: `شهادة_${recipient.name}.pdf` };
   }
 
-  async function sendOneCertTask(category, id, rank, scopeMode) {
+  async function sendOneCertTask(category, id, rank, scopeMode, customMessageOverride) {
     let recipient = null, phone = '', circleName = '---', statsObj = {};
     if (category === 'attendance_teachers') {
       recipient = appData.teachers.find((t) => t.id === id);
@@ -2217,6 +2416,9 @@
     if (!phone) return { success: false, error: `لا يوجد رقم جوال لـ ${recipient.name}` };
 
     const built = buildCertificateContent(category, recipient, rank, scopeMode, circleName, statsObj);
+    const finalMsg = (customMessageOverride !== undefined && customMessageOverride !== null && String(customMessageOverride).trim())
+      ? String(customMessageOverride).trim()
+      : built.waMessage;
 
     if (window.electronAPI && window.electronAPI.renderHtmlToPdfBase64 && window.electronAPI.sendWhatsAppMessage) {
       const pdfRes = await window.electronAPI.renderHtmlToPdfBase64({ htmlContent: built.html, landscape: true });
@@ -2225,28 +2427,172 @@
       }
       return await window.electronAPI.sendWhatsAppMessage({
         phone,
-        message: built.waMessage,
+        message: finalMsg,
         attachment: { base64: pdfRes.base64, fileName: built.fileName }
       });
     }
     return { success: false, error: 'ميزة إرسال PDF عبر الواتساب تعمل في برنامج الكمبيوتر المثبت' };
   }
 
-  window.sendSingleCertificateWhatsApp = async function (category, id, rank, scopeMode) {
-    showToast('جاري توليد الشهادة PDF وإرسالها عبر الواتساب...', 'info');
-    const res = await sendOneCertTask(category, id, rank || 1, scopeMode || 'all');
-    if (res && res.success) {
-      showToast('تم إرسال الشهادة PDF مع النص التحفيزي بنجاح ✓', 'success');
-    } else if (res && res.error === 'NOT_CONNECTED') {
-      showToast('واتساب غير مربوط! اربطه عبر الباركود من الإعدادات أولاً.', 'warning');
+  function buildCertPreviewData(category, id, rank, scopeMode) {
+    let recipient = null, phone = '', circleName = '---', statsObj = {};
+    if (category === 'attendance_teachers') {
+      recipient = appData.teachers.find((t) => t.id === id);
+      if (!recipient) return null;
+      phone = recipient.phone || '';
+      const cIds = Array.isArray(recipient.circleIds) ? recipient.circleIds : (recipient.circleId ? [recipient.circleId] : []);
+      circleName = cIds.map((cid) => (getCircleById(cid) || {}).name).filter(Boolean).join('، ') || 'حلقات البرنامج';
+      statsObj = getTeacherAttendanceStats(recipient.id);
     } else {
-      showToast('تعذر الإرسال: ' + ((res && res.error) || 'خطأ غير معروف'), 'error');
+      recipient = appData.students.find((s) => s.id === id);
+      if (!recipient) return null;
+      phone = recipient.guardianPhone || '';
+      circleName = (getCircleById(recipient.circleId) || {}).name || 'الحلقة';
+      statsObj = getStudentExcellence(recipient.id);
     }
+    return {
+      recipient, phone, circleName,
+      built: buildCertificateContent(category, recipient, rank || 1, scopeMode || 'all', circleName, statsObj)
+    };
+  }
+
+  function openWhatsAppPreviewModal(job) {
+    activeWaPreviewJob = job;
+    const titleEl = document.getElementById('wa-preview-title');
+    const recEl = document.getElementById('wa-preview-recipients-bar');
+    const scopeWrap = document.getElementById('wa-preview-scope-wrap');
+    const msgEl = document.getElementById('wa-preview-message');
+    const certWrap = document.getElementById('wa-preview-cert-wrap');
+    const certIframe = document.getElementById('wa-preview-cert-iframe');
+
+    titleEl.innerHTML = `<i class="fab fa-whatsapp"></i> ${escapeHtml(job.title || 'معاينة رسالة الواتساب قبل الإرسال')}`;
+    recEl.innerHTML = job.recipientsSummary || '';
+    msgEl.value = job.message || '';
+
+    if (job.allowScopeSwitch) {
+      scopeWrap.style.display = 'flex';
+      document.querySelectorAll('input[name="wa-preview-scope"]').forEach((r) => {
+        r.checked = r.value === (job.scopeMode === 'all' ? 'all' : 'circle');
+      });
+    } else {
+      scopeWrap.style.display = 'none';
+    }
+
+    if (job.certHtml) {
+      certWrap.style.display = 'block';
+      certIframe.srcdoc = job.certHtml;
+    } else {
+      certWrap.style.display = 'none';
+      certIframe.srcdoc = '';
+    }
+    openModal('modal-wa-preview');
+  }
+
+  window.refreshWaPreviewScope = function (newScope) {
+    if (!activeWaPreviewJob || !activeWaPreviewJob.previewSample) return;
+    activeWaPreviewJob.scopeMode = newScope;
+    const s = activeWaPreviewJob.previewSample;
+    const data = buildCertPreviewData(activeWaPreviewJob.category, s.id, s.rank, newScope);
+    if (data && data.built) {
+      document.getElementById('wa-preview-message').value = data.built.waMessage;
+      document.getElementById('wa-preview-cert-iframe').srcdoc = data.built.html;
+    }
+  };
+
+  window.printWaPreviewCert = function () {
+    const iframe = document.getElementById('wa-preview-cert-iframe');
+    if (iframe && iframe.contentWindow) {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    }
+  };
+
+  window.confirmWaPreviewSend = async function () {
+    const job = activeWaPreviewJob;
+    if (!job) return;
+    const editedMsg = document.getElementById('wa-preview-message').value;
+    activeWaPreviewJob = null;
+    closeModal('modal-wa-preview');
+
+    if (job.kind === 'single_text') {
+      await sendWhatsAppSafe(job.phone, editedMsg);
+      return;
+    }
+
+    if (job.kind === 'single_cert') {
+      showToast('جاري توليد الشهادة PDF وإرسالها عبر الواتساب...', 'info');
+      const res = await sendOneCertTask(job.category, job.id, job.rank, job.scopeMode, editedMsg);
+      if (res && res.success) showToast('تم إرسال الشهادة PDF مع الرسالة بنجاح ✓', 'success');
+      else if (res && res.error === 'NOT_CONNECTED') showToast('واتساب غير مربوط! اربطه من الإعدادات أولاً.', 'warning');
+      else showToast('تعذر الإرسال: ' + ((res && res.error) || ''), 'error');
+      return;
+    }
+
+    if (job.kind === 'bulk_cert') {
+      const items = job.items || [];
+      cancelCertSending = false;
+      const progBar = document.getElementById('cert-progress-bar');
+      const progSum = document.getElementById('cert-progress-summary');
+      const progLog = document.getElementById('cert-progress-log');
+      progBar.style.width = '0%';
+      progLog.innerHTML = '';
+      openModal('modal-cert-progress');
+
+      let sent = 0, failed = 0;
+      for (let i = 0; i < items.length; i++) {
+        if (cancelCertSending) {
+          progLog.innerHTML += `<div style="color:#d97706;">⏹ تم إيقاف الإرسال بواسطة المستخدم.</div>`;
+          break;
+        }
+        const it = items[i];
+        progSum.textContent = `جاري تجهيز وإرسال الشهادة (${i + 1} من ${items.length}): ${it.name}`;
+        // إذا عدّل المستخدم الرسالة لفرد واحد نستخدمها، وفي الجماعي نخصص لكل طالب نصه الخاص بحسب الصيغة المختارة
+        const customForThis = items.length === 1 ? editedMsg : undefined;
+        const res = await sendOneCertTask(job.category, it.id, it.rank, job.scopeMode, customForThis);
+        if (res && res.success) {
+          sent++;
+          progLog.innerHTML += `<div style="color:#059669;">✅ تم إرسال شهادة PDF إلى: <strong>${escapeHtml(it.name)}</strong></div>`;
+        } else {
+          failed++;
+          const errTxt = (res && res.error === 'NOT_CONNECTED') ? 'واتساب غير متصل!' : ((res && res.error) || 'تعذر الإرسال');
+          progLog.innerHTML += `<div style="color:#dc2626;">❌ ${escapeHtml(it.name)}: ${escapeHtml(errTxt)}</div>`;
+          if (res && res.error === 'NOT_CONNECTED') break;
+        }
+        progBar.style.width = `${Math.round(((i + 1) / items.length) * 100)}%`;
+        progLog.scrollTop = progLog.scrollHeight;
+        await new Promise((r) => setTimeout(r, 1800));
+      }
+      progSum.textContent = `اكتمل الإرسال! نجح: ${sent} | تعذر: ${failed}`;
+      return;
+    }
+
+    if (job.kind === 'bulk_text' && typeof job.onConfirm === 'function') {
+      await job.onConfirm(editedMsg);
+    }
+  };
+
+  window.sendSingleCertificateWhatsApp = function (category, id, rank, scopeMode) {
+    const data = buildCertPreviewData(category, id, rank || 1, scopeMode || 'all');
+    if (!data) return showToast('تعذر العثور على بيانات المستلم', 'error');
+    if (!data.phone) return showToast(`لا يوجد رقم جوال مسجل لـ ${data.recipient.name}`, 'warning');
+    openWhatsAppPreviewModal({
+      kind: 'single_cert',
+      category,
+      id,
+      rank: rank || 1,
+      scopeMode: scopeMode || 'all',
+      allowScopeSwitch: category !== 'attendance_teachers',
+      previewSample: { id, rank: rank || 1 },
+      title: `معاينة الشهادة والرسالة قبل الإرسال — ${data.recipient.name}`,
+      recipientsSummary: `المستلم: <strong>${escapeHtml(data.recipient.name)}</strong> | الجوال: <span dir="ltr">${escapeHtml(data.phone)}</span> | الحلقة: ${escapeHtml(data.circleName)}`,
+      message: data.built.waMessage,
+      certHtml: data.built.html
+    });
   };
 
   window.cancelBulkCertSend = function () { cancelCertSending = true; };
 
-  window.sendSelectedCertificatesWhatsApp = async function (category) {
+  window.sendSelectedCertificatesWhatsApp = function (category) {
     const selectorMap = {
       attendance_students: '.att-std-cb:checked',
       attendance_teachers: '.att-tch-cb:checked',
@@ -2268,54 +2614,30 @@
 
     const scopeSelectId = scopeSelMap[category];
     const scopeMode = scopeSelectId ? ((document.getElementById(scopeSelectId) || {}).value || 'all') : 'all';
-
-    // إذا تم تحديد الأوائل من كل حلقة على عرض "جميع الحلقات"، نخيّر المشرف بصيغة الشهادة!
-    let finalScope = scopeMode;
-    if (scopeMode === 'all' && category !== 'attendance_teachers') {
-      const useCircleWording = confirm(
-        `سيتم إرسال ${checked.length} شهادة PDF عبر الواتساب.\n\nاضغط (موافق / OK) لإرسالها بصيغة «على مستوى جميع الحلقات».\nاضغط (إلغاء / Cancel) لإرسالها بصيغة «على مستوى حلقة كل طالب».`
-      );
-      finalScope = useCircleWording ? 'all' : 'circle';
-    }
-
-    cancelCertSending = false;
-    const progBar = document.getElementById('cert-progress-bar');
-    const progSum = document.getElementById('cert-progress-summary');
-    const progLog = document.getElementById('cert-progress-log');
-    progBar.style.width = '0%';
-    progLog.innerHTML = '';
-    openModal('modal-cert-progress');
-
-    let sent = 0, failed = 0;
-    for (let i = 0; i < checked.length; i++) {
-      if (cancelCertSending) {
-        progLog.innerHTML += `<div style="color:#d97706;">⏹ تم إيقاف الإرسال بواسطة المستخدم.</div>`;
-        break;
-      }
-      const cb = checked[i];
+    const items = checked.map((cb, idx) => {
       const id = cb.value;
-      const rank = Number(cb.getAttribute('data-rank')) || (i + 1);
-      const nameObj = category === 'attendance_teachers'
+      const obj = category === 'attendance_teachers'
         ? appData.teachers.find((t) => t.id === id)
         : appData.students.find((s) => s.id === id);
-      const dispName = nameObj ? nameObj.name : id;
+      return { id, rank: Number(cb.getAttribute('data-rank')) || (idx + 1), name: obj ? obj.name : id };
+    });
 
-      progSum.textContent = `جاري تجهيز وإرسال الشهادة (${i + 1} من ${checked.length}): ${dispName}`;
-      const res = await sendOneCertTask(category, id, rank, finalScope);
-      if (res && res.success) {
-        sent++;
-        progLog.innerHTML += `<div style="color:#059669;">✅ تم إرسال شهادة PDF إلى: <strong>${escapeHtml(dispName)}</strong></div>`;
-      } else {
-        failed++;
-        const errTxt = (res && res.error === 'NOT_CONNECTED') ? 'واتساب غير متصل!' : ((res && res.error) || 'تعذر الإرسال');
-        progLog.innerHTML += `<div style="color:#dc2626;">❌ ${escapeHtml(dispName)}: ${escapeHtml(errTxt)}</div>`;
-        if (res && res.error === 'NOT_CONNECTED') break;
-      }
-      progBar.style.width = `${Math.round(((i + 1) / checked.length) * 100)}%`;
-      progLog.scrollTop = progLog.scrollHeight;
-      await new Promise((r) => setTimeout(r, 1800));
-    }
-    progSum.textContent = `اكتمل الإرسال! نجح: ${sent} | تعذر: ${failed}`;
+    const first = items[0];
+    const sampleData = buildCertPreviewData(category, first.id, first.rank, scopeMode);
+    if (!sampleData) return showToast('تعذر تجهيز معاينة الشهادة', 'error');
+
+    openWhatsAppPreviewModal({
+      kind: 'bulk_cert',
+      category,
+      items,
+      scopeMode: scopeMode === 'all' ? 'all' : 'circle',
+      allowScopeSwitch: category !== 'attendance_teachers',
+      previewSample: first,
+      title: `معاينة قبل الإرسال الجماعي (${items.length} شهادة PDF)`,
+      recipientsSummary: `سيتم إرسال <strong>${items.length} شهادة PDF</strong> عبر الواتساب (نموذج المعاينة أدناه لـ: <strong>${escapeHtml(first.name)}</strong>، ولكل مستلم شهادته ورسالته باسمه ودرجته).`,
+      message: sampleData.built.waMessage,
+      certHtml: sampleData.built.html
+    });
   };
 
   // =========================================================================
@@ -2412,51 +2734,100 @@
     return { success: false };
   }
 
-  window.sendTeacherLoginWhatsApp = async function (teacherId) {
+  window.sendTeacherLoginWhatsApp = function (teacherId) {
     const t = appData.teachers.find((x) => x.id === teacherId);
     if (!t) return;
+    if (!t.phone) return showToast('لا يوجد رقم جوال مسجل لهذا المعلم!', 'warning');
     const cIds = Array.isArray(t.circleIds) ? t.circleIds : [];
     const cName = cIds.map((id) => (getCircleById(id) || {}).name).filter(Boolean).join('، ') || 'حلقتك';
-    const msg = `السلام عليكم ورحمة الله وبركاته\nفضيلة المعلم: *${t.name}*\nتم تجهيز حسابك في برنامج *كتاتيب* لمتابعة *${cName}* في *${appData.center.name}*.\n\n📱 *رابط الجوال:*\n${buildMobilePortalUrl()}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *رمز دخول الحلقة السري:* ${t.pin}\n\nجزاكم الله خيراً وبارك في جهودكم.`;
-    await sendWhatsAppSafe(t.phone, msg);
+    const msg = `السلام عليكم ورحمة الله وبركاته\nفضيلة المعلم: *${t.name}*\nتم تجهيز حسابك في *${appData.center.name}* لمتابعة *${cName}*.\n\n📱 *رابط الجوال:*\n${buildMobilePortalUrl()}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *رمز دخول الحلقة السري:* ${t.pin}\n\nجزاكم الله خيراً وبارك في جهودكم.`;
+    openWhatsAppPreviewModal({
+      kind: 'single_text',
+      phone: t.phone,
+      title: `معاينة رسالة دخول المعلم — ${t.name}`,
+      recipientsSummary: `المعلم: <strong>${escapeHtml(t.name)}</strong> | الجوال: <span dir="ltr">${escapeHtml(t.phone)}</span> | الحلقة: ${escapeHtml(cName)}`,
+      message: msg
+    });
   };
 
-  window.sendAllTeachersLoginWhatsApp = async function () {
+  window.sendAllTeachersLoginWhatsApp = function () {
     const list = appData.teachers.filter((t) => t.phone);
     if (list.length === 0) return showToast('لا يوجد معلمون بأرقام جوالات', 'warning');
-    if (!confirm(`إرسال رمز الدخول عبر واتساب إلى ${list.length} معلماً؟`)) return;
-    for (let i = 0; i < list.length; i++) {
-      await sendTeacherLoginWhatsApp(list[i].id);
-      await new Promise((r) => setTimeout(r, 2000));
-    }
+    const t0 = list[0];
+    const c0 = (Array.isArray(t0.circleIds) ? t0.circleIds : []).map((id) => (getCircleById(id) || {}).name).filter(Boolean).join('، ') || 'حلقتك';
+    const sample = `السلام عليكم ورحمة الله وبركاته\nفضيلة المعلم: *${t0.name}*\nتم تجهيز حسابك في *${appData.center.name}* لمتابعة *${c0}*.\n\n📱 *رابط الجوال:*\n${buildMobilePortalUrl()}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *رمز دخول الحلقة السري:* ${t0.pin}`;
+    openWhatsAppPreviewModal({
+      kind: 'bulk_text',
+      title: `معاينة إرسال رموز الدخول للمعلمين (${list.length} معلم)`,
+      recipientsSummary: `سيتم إرسال رمز الدخول الشخصي إلى <strong>${list.length} معلماً</strong> عبر الواتساب (نموذج المعاينة للمعلم: ${escapeHtml(t0.name)}).`,
+      message: sample,
+      onConfirm: async () => {
+        for (let i = 0; i < list.length; i++) {
+          const t = list[i];
+          const cn = (Array.isArray(t.circleIds) ? t.circleIds : []).map((id) => (getCircleById(id) || {}).name).filter(Boolean).join('، ') || 'حلقتك';
+          const m = `السلام عليكم ورحمة الله وبركاته\nفضيلة المعلم: *${t.name}*\nتم تجهيز حسابك في *${appData.center.name}* لمتابعة *${cn}*.\n\n📱 *رابط الجوال:*\n${buildMobilePortalUrl()}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *رمز دخول الحلقة السري:* ${t.pin}\n\nجزاكم الله خيراً.`;
+          const res = await sendWhatsAppSafe(t.phone, m);
+          if (res && res.error === 'NOT_CONNECTED') break;
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+      }
+    });
   };
 
-  window.sendSupervisorLoginWhatsApp = async function (supId) {
+  window.sendSupervisorLoginWhatsApp = function (supId) {
     const s = appData.supervisors.find((x) => x.id === supId);
     if (!s) return;
+    if (!s.phone) return showToast('لا يوجد رقم جوال مسجل لهذا المشرف!', 'warning');
     const cNames = (!s.circleIds || s.circleIds.length === 0)
-      ? 'جميع حلقات المجمع'
+      ? 'جميع حلقات البرنامج'
       : s.circleIds.map((id) => (getCircleById(id) || {}).name).filter(Boolean).join('، ');
-    const msg = `السلام عليكم ورحمة الله وبركاته\nالمشرف الفاضل: *${s.name}*\nتم تجهيز حساب الإشراف الخاص بك في نظام *كتاتيب* لمتابعة: *${cNames}* في *${appData.center.name}*.\n(الصلاحية: تحضير معلمي الحلقات ومتابعة حركة حضور الطلاب)\n\n📱 *رابط الدخول من الجوال:*\n${buildMobilePortalUrl()}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *رمز الدخول السري:* ${s.pin}\n\nوفقكم الله وأعانكم.`;
-    await sendWhatsAppSafe(s.phone, msg);
+    const msg = `السلام عليكم ورحمة الله وبركاته\nالمشرف الفاضل: *${s.name}*\nتم تجهيز حساب الإشراف الخاص بك في *${appData.center.name}* لمتابعة: *${cNames}*.\n(الصلاحية: تحضير معلمي الحلقات ومتابعة حركة حضور الطلاب)\n\n📱 *رابط الدخول من الجوال:*\n${buildMobilePortalUrl()}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *رمز الدخول السري:* ${s.pin}\n\nوفقكم الله وأعانكم.`;
+    openWhatsAppPreviewModal({
+      kind: 'single_text',
+      phone: s.phone,
+      title: `معاينة رسالة دخول المشرف — ${s.name}`,
+      recipientsSummary: `المشرف: <strong>${escapeHtml(s.name)}</strong> | الجوال: <span dir="ltr">${escapeHtml(s.phone)}</span> | الحلقات: ${escapeHtml(cNames)}`,
+      message: msg
+    });
   };
 
-  window.sendAllSupervisorsLoginWhatsApp = async function () {
+  window.sendAllSupervisorsLoginWhatsApp = function () {
     const list = appData.supervisors.filter((s) => s.phone);
     if (list.length === 0) return showToast('لا يوجد مشرفون بأرقام جوالات', 'warning');
-    if (!confirm(`إرسال رمز الدخول عبر واتساب إلى ${list.length} مشرفاً؟`)) return;
-    for (let i = 0; i < list.length; i++) {
-      await sendSupervisorLoginWhatsApp(list[i].id);
-      await new Promise((r) => setTimeout(r, 2000));
-    }
+    const s0 = list[0];
+    const c0 = (!s0.circleIds || s0.circleIds.length === 0) ? 'جميع حلقات البرنامج' : s0.circleIds.map((id) => (getCircleById(id) || {}).name).filter(Boolean).join('، ');
+    const sample = `السلام عليكم ورحمة الله وبركاته\nالمشرف الفاضل: *${s0.name}*\nحساب الإشراف في *${appData.center.name}* (${c0})\n📱 الرابط: ${buildMobilePortalUrl()}\n🔑 رمز المجمع: ${appData.center.centerCode}\n🔐 رمز الدخول: ${s0.pin}`;
+    openWhatsAppPreviewModal({
+      kind: 'bulk_text',
+      title: `معاينة إرسال رموز الدخول لمشرفي الحلقات (${list.length} مشرف)`,
+      recipientsSummary: `سيتم إرسال رمز الدخول إلى <strong>${list.length} مشرفاً</strong> عبر الواتساب.`,
+      message: sample,
+      onConfirm: async () => {
+        for (let i = 0; i < list.length; i++) {
+          const s = list[i];
+          const cn = (!s.circleIds || s.circleIds.length === 0) ? 'جميع حلقات البرنامج' : s.circleIds.map((id) => (getCircleById(id) || {}).name).filter(Boolean).join('، ');
+          const m = `السلام عليكم ورحمة الله وبركاته\nالمشرف الفاضل: *${s.name}*\nتم تجهيز حساب الإشراف الخاص بك في *${appData.center.name}* لمتابعة: *${cn}*.\n\n📱 *رابط الدخول من الجوال:*\n${buildMobilePortalUrl()}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *رمز الدخول السري:* ${s.pin}`;
+          const res = await sendWhatsAppSafe(s.phone, m);
+          if (res && res.error === 'NOT_CONNECTED') break;
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+      }
+    });
   };
 
-  window.sendAbsenceAlertWhatsApp = async function (studentId, absentCount) {
+  window.sendAbsenceAlertWhatsApp = function (studentId, absentCount) {
     const st = appData.students.find((s) => s.id === studentId);
     if (!st) return;
+    if (!st.guardianPhone) return showToast('لا يوجد رقم جوال لولي الأمر!', 'warning');
     const cir = getCircleById(st.circleId);
     const msg = `السلام عليكم ورحمة الله وبركاته\nولي أمر الطالب: *${st.name}* (${cir ? cir.name : '---'})\nنود إشعاركم بأن عدد أيام غياب ابنكم عن الحلقة بلغ *${absentCount} أيام*.\nنأمل متابعته وحثه على الانتظام والحضور.\nإدارة *${appData.center.name}*`;
-    await sendWhatsAppSafe(st.guardianPhone, msg);
+    openWhatsAppPreviewModal({
+      kind: 'single_text',
+      phone: st.guardianPhone,
+      title: `معاينة تنبيه الغياب قبل الإرسال — ${st.name}`,
+      recipientsSummary: `ولي أمر الطالب: <strong>${escapeHtml(st.name)}</strong> | الجوال: <span dir="ltr">${escapeHtml(st.guardianPhone)}</span>`,
+      message: msg
+    });
   };
 
   window.openBulkWhatsAppModal = function () {
@@ -2553,14 +2924,16 @@
     </style></head><body>
       <div class="report-header">
         <div class="rh-right">
-          <h2>${escapeHtml(appData.center.name || 'مجمع كتاتيب')}</h2>
-          <p>${escapeHtml(org)} — رمز المجمع: ${escapeHtml(appData.center.centerCode)}</p>
+          <h2>${escapeHtml(appData.center.name || 'برنامج كتاتيب')}</h2>
+          <p>${escapeHtml(org)} — رمز البرنامج: ${escapeHtml(appData.center.centerCode)}</p>
         </div>
         <div class="rh-center">
-          <div class="bism">بسم الله الرحمن الرحيم</div>
+          <div style="margin-bottom:6px;">${logo ? `<img src="${logo}" style="width:62px;height:62px;object-fit:contain;border-radius:12px;border:2px solid #d97706;">` : `<div style="width:56px;height:56px;margin:0 auto;border-radius:12px;background:#064e3b;color:#fbbf24;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:24px;border:2px solid #f59e0b;">📖</div>`}</div>
           <div class="rtitle">${escapeHtml(title)}</div>
         </div>
-        <div>${logo ? `<img src="${logo}" style="width:58px;height:58px;object-fit:contain;border-radius:10px;border:1.5px solid #d97706;">` : `<div style="width:52px;height:52px;border-radius:10px;background:#064e3b;color:#fbbf24;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:22px;">📖</div>`}</div>
+        <div style="text-align:left;font-size:12px;font-weight:800;color:#064e3b;">
+          <div>التاريخ: ${todayStr()}</div>
+        </div>
       </div>
       ${bodyHtml}
       <div class="report-footer">
@@ -2992,11 +3365,11 @@
     const file = ev.target.files && ev.target.files[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = function (e) {
+    reader.onload = async function (e) {
       try {
         const parsed = JSON.parse(e.target.result);
         if (!parsed || !parsed.center) throw new Error('ملف غير صالح');
-        if (!confirm('استبدال البيانات الحالية بالنسخة الاحتياطية؟')) return;
+        if (!(await appConfirm('استبدال البيانات الحالية بالنسخة الاحتياطية؟', 'استعادة نسخة احتياطية'))) return;
         appData = mergeDefaults(parsed);
         saveData(true);
         refreshAllUI();
@@ -3043,8 +3416,14 @@
     try {
       const res = await window.KatateebCloud.syncSupervisor(appData);
       if (res.success) {
+        appData.dailyLogs = deduplicateDailyLogs(appData.dailyLogs, appData.students);
         saveData(true);
-        refreshAllUI();
+        // لا تقم بإعادة رسم النوافذ أثناء فتح نافذة إدخال يدوي حتى لا يتجمد أو يُمسح ما يكتبه المشرف!
+        if (document.querySelector('.modal-backdrop.open')) {
+          pendingUiRefresh = true;
+        } else {
+          refreshAllUI();
+        }
         if (showUserToast) showToast('تمت المزامنة السحابية بنجاح ✓', 'success');
       } else if (showUserToast) {
         showToast(res.message, 'warning');
@@ -3099,7 +3478,11 @@
 
   window.triggerRefreshWhatsAppQR = () => window.whatsappAPI && window.whatsappAPI.refreshQR();
   window.triggerShowWhatsAppWindow = () => window.whatsappAPI && window.whatsappAPI.showWindow();
-  window.triggerLogoutWhatsApp = () => { if (confirm('إلغاء ربط الواتساب؟')) window.whatsappAPI && window.whatsappAPI.logout(); };
+  window.triggerLogoutWhatsApp = async () => {
+    if (await appConfirm('هل تريد إلغاء ربط جلسة الواتساب الحالية؟', 'إلغاء ربط الواتساب')) {
+      window.whatsappAPI && window.whatsappAPI.logout();
+    }
+  };
 
   let latestUpdaterState = null;
 
@@ -3116,9 +3499,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '5.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 5';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v5';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '6.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 6';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v6';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -3145,7 +3528,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 5 (v5)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 6 (v6)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');

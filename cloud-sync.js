@@ -134,7 +134,19 @@
 
     if (Array.isArray(result.dailyLogs)) {
       const decoded = result.dailyLogs.map(decodeDailyLogFromCloud);
-      state.dailyLogs = mergeByIdWithTimestamp(state.dailyLogs, decoded, 'id');
+      const merged = mergeByIdWithTimestamp(state.dailyLogs, decoded, 'id');
+      // إزالة أي تكرار لنفس (studentId + date)
+      const dedup = new Map();
+      merged.forEach((l) => {
+        if (!l || !l.studentId || !l.date) return;
+        const k = `${l.studentId}_${l.date}`;
+        const item = Object.assign({}, l, { id: k });
+        const ex = dedup.get(k);
+        if (!ex || (Date.parse(item.updatedAt || 0) || 0) >= (Date.parse(ex.updatedAt || 0) || 0)) {
+          dedup.set(k, item);
+        }
+      });
+      state.dailyLogs = Array.from(dedup.values());
     }
     if (Array.isArray(result.pointLogs)) {
       state.pointLogs = mergeByIdWithTimestamp(state.pointLogs, result.pointLogs, 'id');
