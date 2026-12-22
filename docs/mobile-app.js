@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION_LABEL = 'الإصدار 9 (v9)';
+  const APP_VERSION_LABEL = 'الإصدار 10 (v10)';
   const SESSION_KEY = 'katateeb_mobile_session_v1';
   const SAVED_CREDS_KEY = 'katateeb_mobile_saved_creds_v1';
   const PENDING_KEY = 'katateeb_mobile_pending_v1';
@@ -711,20 +711,32 @@
     scheduleAutoMobileSync();
   };
 
+  function calcMobileDayAttendancePoints(log) {
+    if (!log || !log.status) return 0;
+    if (log.status === 'present') return 10;
+    if (log.status === 'late') return 7;
+    if (log.status === 'absent') return 0;
+    if (log.status === 'excused') {
+      const sc = extractHifzScore(log);
+      return (sc !== null && sc > 0) ? 10 : 2;
+    }
+    return 0;
+  }
+
   function getStudentTotals(stId) {
-    let attended = 0, absences = 0, hifzTotal = 0;
+    let attended = 0, absences = 0, hifzTotal = 0, attPts = 0;
     const seenDates = new Set();
     (session.dailyLogs || []).forEach((l) => {
       if (l.studentId !== stId || !l.date || seenDates.has(l.date)) return;
       seenDates.add(l.date);
       if (l.status === 'present' || l.status === 'late') attended++;
       else if (l.status === 'absent') absences++;
+      attPts += calcMobileDayAttendancePoints(l);
       const sc = extractHifzScore(l);
       if (sc !== null) hifzTotal += sc;
     });
     const activePts = getActivePointLogs();
     const motivation = activePts.reduce((sum, p) => sum + (p.studentId === stId ? (Number(p.points) || 0) : 0), 0);
-    const attPts = attended * 5;
     return { attended, absences, attPts, hifzTotal, motivation, grandTotal: attPts + hifzTotal + motivation };
   }
 
@@ -791,7 +803,7 @@
 
       const savedSummaryBanner = isSaved ? `
         <div style="background:${isAbsent ? '#fef2f2' : '#ecfdf5'};border:1px solid ${isAbsent ? '#fca5a5' : '#86efac'};border-radius:0.65rem;padding:0.42rem 0.65rem;margin-bottom:0.55rem;font-size:0.78rem;color:${isAbsent ? '#991b1b' : '#065f46'};font-weight:700;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;">
-          <span>✓ محفوظ ليوم ${esc(date)}: ${status === 'present' ? 'حاضر (+5)' : status === 'absent' ? 'غائب (لا يُقبل حفظ أو تميز)' : status === 'late' ? 'متأخر' : status === 'excused' ? 'مستأذن' : 'مسجل'}</span>
+          <span>✓ محفوظ ليوم ${esc(date)}: ${status === 'present' ? 'حاضر (+10)' : status === 'absent' ? 'غائب (0 — لا يُقبل حفظ أو تميز)' : status === 'late' ? 'متأخر (+7)' : status === 'excused' ? (score !== null && score > 0 ? 'مستأذن ومسمّع (+10)' : 'مستأذن (+2)') : 'مسجل'}</span>
           <span>${!isAbsent && score !== null ? `الدرجة: ${score}/10` : ''}${!isAbsent && log.hifzSurah ? ` • ${esc(log.hifzSurah)}` : ''}</span>
         </div>
       ` : '';
@@ -962,7 +974,7 @@
     const list = getSelectedCircleStudents();
     list.forEach((st) => upsertMobileDaily(st.id, date, { status: 'present' }));
     renderMobileAttendance();
-    toast(`تم تحضير ${list.length} طالباً (+5 نقاط لكل طالب)`);
+    toast(`تم تحضير ${list.length} طالباً (+10 نقاط لكل طالب)`);
     scheduleAutoMobileSync();
   };
 

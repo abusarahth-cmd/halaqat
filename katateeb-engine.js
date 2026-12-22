@@ -1,7 +1,7 @@
 /**
  * ============================================================================
  * Katateeb Engine v2 — المحرك الشامل لبرنامج كتاتيب لإدارة حلقات التحفيظ (الإصدار 2)
- * - نقاط الحضور = 5 نقاط لكل يوم حضور
+ * - نقاط الحضور: حاضر (10) | متأخر (7) | مستأذن مع تسميع ودرجة > 0 (10) أو بدون تسميع/درجة 0 (2) | غائب (0)
  * - تقييم الحفظ اليومي = درجة من 10
  * - نقاط التحفيز = 5 نقاط لكل نقطة تميز
  * - التميز الشامل = الحضور + الحفظ + نقاط التحفيز
@@ -15,10 +15,17 @@
   const TERMS_KEY = 'katateeb_terms_accepted_v1';
   const SAVED_DESKTOP_PINS_KEY = 'katateeb_desktop_saved_pins_v1';
   const LAST_SEEN_VER_KEY = 'katateeb_last_seen_version_v1';
-  const ATTENDANCE_POINTS_PER_DAY = 5;
+  const ATTENDANCE_POINTS_PRESENT = 10;
+  const ATTENDANCE_POINTS_LATE = 7;
+  const ATTENDANCE_POINTS_EXCUSED_WITH_HIFZ = 10;
+  const ATTENDANCE_POINTS_EXCUSED_NO_HIFZ = 2;
+  const ATTENDANCE_POINTS_ABSENT = 0;
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '10.0.0': [
+      'تحديث نظام احتساب نقاط الحضور بدقة: الحضور (10 نقاط)، التأخر (7 نقاط)، الاستئذان في حال سمّع الطالب وأُعطي درجة أكبر من صفر (10 نقاط) وإذا لم يُسمّع أو درجته صفر (نقطتان 2)، والغياب (0 نقاط).'
+    ],
     '9.0.0': [
       'إصلاح جذري نهائي لمشكلة خروج الواتساب بعد الربط: إنشاء جلسة تخزين نظيفة تماماً ومستقلة (persist:whatsapp_katateeb_session) خالية من أي بقايا قديمة، وإزالة أي اعتراض على الترويسات أو الصلاحيات، ومطابقة آلية الجلسة المستقرة في برنامج لجان مع حماية زر تحديث الرمز من إعادة التحميل أثناء الاتصال.'
     ],
@@ -423,8 +430,20 @@
     return appData.teachers.find((t) => Array.isArray(t.circleIds) ? t.circleIds.includes(circleId) : t.circleId === circleId) || null;
   }
 
+  function calcDayAttendancePoints(log) {
+    if (!log || !log.status) return 0;
+    if (log.status === 'present') return ATTENDANCE_POINTS_PRESENT;
+    if (log.status === 'late') return ATTENDANCE_POINTS_LATE;
+    if (log.status === 'absent') return ATTENDANCE_POINTS_ABSENT;
+    if (log.status === 'excused') {
+      const sc = extractHifzScore(log);
+      return (sc !== null && sc > 0) ? ATTENDANCE_POINTS_EXCUSED_WITH_HIFZ : ATTENDANCE_POINTS_EXCUSED_NO_HIFZ;
+    }
+    return 0;
+  }
+
   function getStudentAttendanceStats(studentId, fromDate, toDate) {
-    let present = 0, absent = 0, late = 0, excused = 0, total = 0;
+    let present = 0, absent = 0, late = 0, excused = 0, total = 0, attendancePoints = 0;
     const absentDates = [];
     const seenDates = new Set();
     for (let i = 0; i < appData.dailyLogs.length; i++) {
@@ -439,6 +458,7 @@
       else if (log.status === 'absent') { absent++; absentDates.push(log.date); }
       else if (log.status === 'late') late++;
       else if (log.status === 'excused') excused++;
+      attendancePoints += calcDayAttendancePoints(log);
     }
     const attendedDays = present + late;
     return {
@@ -449,7 +469,7 @@
       excused,
       total,
       attendedDays,
-      attendancePoints: attendedDays * ATTENDANCE_POINTS_PER_DAY
+      attendancePoints
     };
   }
 
@@ -1881,7 +1901,7 @@
     if (list.length === 0) return showToast('لا يوجد طلاب في النطاق المحدد', 'warning');
     list.forEach((s) => upsertDailyLog(s.id, date, { status: 'present' }));
     renderAttendanceTab();
-    showToast(`تم تحضير ${list.length} طالباً كـ حاضر (+5 نقاط لكل طالب)`, 'success');
+    showToast(`تم تحضير ${list.length} طالباً كـ حاضر (+10 نقاط لكل طالب)`, 'success');
   };
 
   window.markAllTeachersPresent = function () {
@@ -3060,7 +3080,7 @@
           <div class="kpi-box"><span>إجمالي نقاط التميز</span><strong>${ranked.reduce((a, x) => a + x.exc.grandTotal, 0)}</strong></div>
         </div>
         <div class="sec-heading">أولاً: أوائل التميز الشامل</div>
-        <table><thead><tr><th>المركز</th><th>الطالب</th><th>الحلقة</th><th>الحضور (×5)</th><th>الحفظ</th><th>التحفيز (×5)</th><th>المجموع</th></tr></thead><tbody>
+        <table><thead><tr><th>المركز</th><th>الطالب</th><th>الحلقة</th><th>نقاط الحضور</th><th>الحفظ</th><th>التحفيز (×5)</th><th>المجموع</th></tr></thead><tbody>
           ${ranked.slice(0, 20).map((r, i) => `<tr><td>${i + 1}</td><td><strong>${escapeHtml(r.s.name)}</strong></td><td>${escapeHtml(r.cName)}</td><td>${r.exc.attendancePoints}</td><td>${r.exc.hifzPoints}</td><td>${r.exc.motivationPoints}</td><td class="gold-cell">${r.exc.grandTotal}</td></tr>`).join('') || '<tr><td colspan="7" style="text-align:center;">لا توجد بيانات</td></tr>'}
         </tbody></table>
         <div class="sec-heading">ثانياً: الطلاب الأكثر غياباً</div>
@@ -3158,7 +3178,7 @@
           <div class="kpi-box"><span>الحضور اليوم</span><strong>${presToday}</strong></div>
           <div class="kpi-box"><span>الغياب اليوم</span><strong>${absToday}</strong></div>
         </div>
-        <table><thead><tr><th>#</th><th>اسم الطالب</th><th>الحلقة</th><th>حالة يوم ${date}</th><th>إجمالي الحضور</th><th>نقاط الحضور (×5)</th><th>إجمالي الغياب</th></tr></thead><tbody>${rows || '<tr><td colspan="7" style="text-align:center;">لا توجد بيانات</td></tr>'}</tbody></table>
+        <table><thead><tr><th>#</th><th>اسم الطالب</th><th>الحلقة</th><th>حالة يوم ${date}</th><th>إجمالي الحضور</th><th>نقاط الحضور</th><th>إجمالي الغياب</th></tr></thead><tbody>${rows || '<tr><td colspan="7" style="text-align:center;">لا توجد بيانات</td></tr>'}</tbody></table>
       `;
       return openPrintPreview(`تقرير حركة حضور الطلاب (${label})`, body, `تقرير_حضور_الطلاب_${date}`, false);
     }
@@ -3237,7 +3257,7 @@
           <div class="kpi-box"><span>نقاط التحفيز</span><strong>${list.reduce((a, x) => a + x.exc.motivationPoints, 0)}</strong></div>
           <div class="kpi-box"><span>الإجمالي العام</span><strong>${list.reduce((a, x) => a + x.exc.grandTotal, 0)}</strong></div>
         </div>
-        <table><thead><tr><th>المركز</th><th>اسم الطالب</th><th>الحلقة</th><th>الحضور (×5)</th><th>الحفظ (من 10)</th><th>التحفيز (×5)</th><th>المجموع الكلي</th><th>الغياب</th></tr></thead><tbody>
+        <table><thead><tr><th>المركز</th><th>اسم الطالب</th><th>الحلقة</th><th>نقاط الحضور</th><th>الحفظ (من 10)</th><th>التحفيز (×5)</th><th>المجموع الكلي</th><th>الغياب</th></tr></thead><tbody>
           ${list.map((m, i) => `<tr><td>${i + 1}</td><td><strong>${escapeHtml(m.s.name)}</strong></td><td>${escapeHtml(m.cName)}</td><td>${m.exc.attendancePoints}</td><td>${m.exc.hifzPoints}</td><td>${m.exc.motivationPoints}</td><td class="gold-cell">${m.exc.grandTotal}</td><td>${m.exc.absentDays}</td></tr>`).join('') || '<tr><td colspan="8" style="text-align:center;">لا توجد بيانات</td></tr>'}
         </tbody></table>
       `;
@@ -3284,7 +3304,7 @@
     }
 
     if (format === 'excel') {
-      const aoa = [['المركز', 'الطالب', 'الحلقة', 'أيام الحضور', 'نقاط الحضور (×5)', 'نقاط الحفظ (من 10)', 'نقاط التحفيز (×5)', 'التميز الكلي', 'الغياب'],
+      const aoa = [['المركز', 'الطالب', 'الحلقة', 'أيام الحضور', 'نقاط الحضور', 'نقاط الحفظ (من 10)', 'نقاط التحفيز (×5)', 'التميز الكلي', 'الغياب'],
         ...ranked.map((r, i) => [i + 1, r.student.name, r.circle, r.exc.attendedDays, r.exc.attendancePoints, r.exc.hifzPoints, r.exc.motivationPoints, r.exc.grandTotal, r.exc.absentDays])];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'كشف كتاتيب');
@@ -3298,7 +3318,7 @@
         <div class="kpi-box"><span>الفترة</span><strong>${fromDate || 'البداية'} ← ${toDate || todayStr()}</strong></div>
         <div class="kpi-box"><span>عدد الطلاب</span><strong>${ranked.length}</strong></div>
       </div>
-      <table><thead><tr><th>المركز</th><th>الطالب</th><th>الحلقة</th><th>الحضور (×5)</th><th>الحفظ</th><th>التحفيز (×5)</th><th>المجموع الكلي</th><th>الغياب</th></tr></thead><tbody>` +
+      <table><thead><tr><th>المركز</th><th>الطالب</th><th>الحلقة</th><th>نقاط الحضور</th><th>الحفظ</th><th>التحفيز (×5)</th><th>المجموع الكلي</th><th>الغياب</th></tr></thead><tbody>` +
       ranked.map((r, i) => `<tr><td>${i + 1}</td><td><strong>${escapeHtml(r.student.name)}</strong></td><td>${escapeHtml(r.circle)}</td><td>${r.exc.attendancePoints}</td><td>${r.exc.hifzPoints}</td><td>${r.exc.motivationPoints}</td><td class="gold-cell">${r.exc.grandTotal}</td><td>${r.exc.absentDays}</td></tr>`).join('') +
       `</tbody></table>`;
 
@@ -3572,9 +3592,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '9.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 9';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v9';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '10.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 10';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v10';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -3602,7 +3622,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 9 (v9)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 10 (v10)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
