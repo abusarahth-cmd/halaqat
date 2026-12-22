@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 14)</title>
+    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 16)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
@@ -505,7 +505,7 @@
             <div style="text-align: center; margin-bottom: 1rem;">
                 <img src="icon.png" alt="كتاتيب" style="width: 68px; height: 68px; border-radius: 16px; border: 2px solid #fbbf24; margin-bottom: 0.6rem;">
                 <h2 style="font-size: 1.55rem; font-weight: 900; color: #fff;">مرحباً بكم في برنامج كتاتيب</h2>
-                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 14</p>
+                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 16</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
@@ -637,7 +637,7 @@
         <div class="sidebar-footer">
             <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: 800;">
                 <i class="fas fa-code-branch" style="color: #fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 14 (v14)</span>
+                <span id="sidebar-app-version">الإصدار 16 (v16)</span>
             </span>
             <button type="button" onclick="checkForAppUpdates(true)" style="background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(251,191,36,0.35); border-radius: 6px; padding: 3px 8px; font-size: 0.74rem; font-weight: 700; cursor: pointer;">
                 <i class="fas fa-sync-alt"></i> تحديث
@@ -1569,9 +1569,9 @@
                     <div class="card" style="border-right: 4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color: #0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 14 (v14)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 16 (v16)</span>
                         </div>
-                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 14 (v14)</div>
+                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 16 (v16)</div>
                         <div id="updater-settings-progress-wrap" style="display: none; margin-bottom: 0.8rem;">
                             <div style="display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 700; color: #0369a1; margin-bottom: 0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>
@@ -1591,28 +1591,120 @@
             </section>
 
             <!-- ========================================================== -->
-            <!-- 11. الاشتراك والتفعيل                                      -->
+            <!-- 11. الاشتراك والتفعيل (تصميم احترافي متكامل + مصرف الراجحي) -->
             <!-- ========================================================== -->
             <section id="tab-subscription" class="tab-section">
-                <div class="page-title"><h1><i class="fas fa-crown"></i> الاشتراك وتفعيل برنامج كتاتيب</h1></div>
-                <div class="card" style="max-width: 720px;">
-                    <div class="card-title">
-                        <span><i class="fas fa-shield-alt"></i> حالة الترخيص المستقل لبرنامج كتاتيب (katateeb)</span>
-                        <span id="sub-status-badge" class="badge badge-warning">جاري الفحص...</span>
+                <div class="page-title">
+                    <h1><i class="fas fa-crown"></i> الاشتراك وتفعيل النسخة الدائمة</h1>
+                    <button type="button" class="btn btn-success" onclick="window.LicenseGuard.openWhatsAppContact()">
+                        <i class="fab fa-whatsapp"></i> تواصل مع الدعم والتفعيل (0538783381)
+                    </button>
+                </div>
+
+                <!-- شريط حالة الترخيص العلوي -->
+                <div class="card" style="background: var(--sidebar-grad); color: #fff; border: 1.5px solid rgba(251, 191, 36, 0.55); padding: 1.15rem 1.35rem; margin-bottom: 1.15rem;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem;">
+                        <div style="display: flex; align-items: center; gap: 0.9rem;">
+                            <div style="width: 54px; height: 54px; border-radius: 15px; background: rgba(251, 191, 36, 0.18); border: 1.5px solid rgba(251, 191, 36, 0.6); display: flex; align-items: center; justify-content: center; font-size: 1.55rem; color: #fbbf24; flex-shrink: 0;">
+                                <i class="fas fa-shield-alt"></i>
+                            </div>
+                            <div>
+                                <h3 style="font-size: 1.1rem; font-weight: 900; color: #fff; margin-bottom: 3px;">الترخيص الرسمي المستقل لبرنامج كتاتيب (katateeb)</h3>
+                                <p style="font-size: 0.84rem; color: #fde68a; font-weight: 600;">تفعيل دائم مدى الحياة على جهازك مع تحديثات مجانية مستمرة ومزامنة سحابية كاملة</p>
+                            </div>
+                        </div>
+                        <span id="sub-status-badge" class="badge badge-warning" style="font-size: 0.88rem; padding: 0.42rem 1rem;">جاري الفحص...</span>
                     </div>
-                    <div style="background: #f0fdf4; border: 1.5px dashed #34d399; border-radius: 0.9rem; padding: 1.1rem; text-align: center; margin-bottom: 1rem;">
-                        <div style="font-size: 0.85rem; color: #065f46; font-weight: 700; margin-bottom: 0.35rem;">رمز جهازك الفريد لبرنامج كتاتيب (Device ID):</div>
-                        <div id="sub-device-id" style="font-family: monospace; font-size: 1.6rem; font-weight: 900; letter-spacing: 2px; color: #022c22; margin-bottom: 0.7rem;">---</div>
-                        <div style="display: flex; gap: 0.6rem; justify-content: center; flex-wrap: wrap;">
-                            <button type="button" class="btn btn-sm btn-outline" onclick="copyTextQuick(window.LicenseGuard.getDeviceId(), 'تم نسخ رمز الجهاز')">نسخ رمز الجهاز</button>
-                            <button type="button" class="btn btn-sm btn-success" onclick="window.LicenseGuard.openWhatsAppContact()">طلب كود التفعيل عبر واتساب</button>
+                </div>
+
+                <div class="grid-2" style="align-items: stretch;">
+                    <!-- العمود الأيمن: بيانات التحويل البنكي - مصرف الراجحي -->
+                    <div class="card" style="display: flex; flex-direction: column; justify-content: space-between; border-top: 4px solid var(--gold); margin-bottom: 0;">
+                        <div>
+                            <div class="card-title">
+                                <span><i class="fas fa-university" style="color: var(--gold);"></i> بيانات التحويل البنكي — مصرف الراجحي</span>
+                                <span class="badge badge-gold">حساب معتمد</span>
+                            </div>
+
+                            <div style="background: linear-gradient(135deg, #064e3b 0%, #022c22 100%); color: #fff; border-radius: 0.95rem; padding: 1.1rem; margin-bottom: 1rem; border: 1px solid #065f46; box-shadow: 0 8px 20px rgba(2, 44, 34, 0.16);">
+                                <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.16); padding-bottom: 0.65rem; margin-bottom: 0.85rem;">
+                                    <span style="font-weight: 900; font-size: 0.95rem; color: #fcd34d;"><i class="fas fa-landmark"></i> مصرف الراجحي (Al Rajhi Bank)</span>
+                                    <span style="font-size: 0.74rem; background: rgba(251,191,36,0.2); color: #fef3c7; padding: 2px 10px; border-radius: 999px; font-weight: 700;">تحويل محلي / دولي</span>
+                                </div>
+
+                                <div style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); border-radius: 0.75rem; padding: 0.75rem 0.95rem; margin-bottom: 0.7rem; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap;">
+                                    <div>
+                                        <div style="font-size: 0.76rem; color: #a7f3d0; font-weight: 700; margin-bottom: 2px;">رقم الحساب البنكي:</div>
+                                        <div style="font-family: monospace; font-size: 1.12rem; font-weight: 900; letter-spacing: 1px; color: #fff;" dir="ltr">372000010006080092153</div>
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-gold-sm" onclick="copyTextQuick('372000010006080092153', 'تم نسخ رقم حساب مصرف الراجحي ✓')">
+                                        <i class="fas fa-copy"></i> نسخ الحساب
+                                    </button>
+                                </div>
+
+                                <div style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); border-radius: 0.75rem; padding: 0.75rem 0.95rem; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap;">
+                                    <div>
+                                        <div style="font-size: 0.76rem; color: #a7f3d0; font-weight: 700; margin-bottom: 2px;">رقم الآيبان الدولي (IBAN):</div>
+                                        <div style="font-family: monospace; font-size: 1.02rem; font-weight: 900; letter-spacing: 1px; color: #fcd34d;" dir="ltr">SA8580000372608010092153</div>
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-gold-sm" onclick="copyTextQuick('SA8580000372608010092153', 'تم نسخ رقم الآيبان (IBAN) ✓')">
+                                        <i class="fas fa-copy"></i> نسخ الآيبان
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 0.85rem; padding: 0.9rem 1.05rem;">
+                                <h4 style="font-size: 0.88rem; font-weight: 900; color: #92400e; margin-bottom: 0.55rem;"><i class="fas fa-list-ol"></i> خطوات التفعيل السريع:</h4>
+                                <ol style="padding-right: 1.25rem; font-size: 0.84rem; line-height: 1.85; color: #78350f; font-weight: 600;">
+                                    <li>قم بالتحويل البنكي إلى حساب <strong>مصرف الراجحي</strong> الموضح أعلاه.</li>
+                                    <li>انسخ <strong>رمز جهازك الفريد</strong> وأرسل إيصال التحويل والرمز عبر واتساب على الرقم <strong dir="ltr">0538783381</strong>.</li>
+                                    <li>أدخل كود التفعيل الذي سيصلك في الخانة المقابلة لتفعيل النسخة مدى الحياة فوراً.</li>
+                                </ol>
+                            </div>
                         </div>
                     </div>
-                    <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
-                        <input type="text" id="sub-activation-input" class="form-control" style="flex: 1; font-family: monospace; text-align: center; font-weight: 800; text-transform: uppercase;" placeholder="أدخل كود التفعيل الدائم أو كود التمديد (EXT5-...)">
-                        <button type="button" class="btn btn-primary" onclick="submitSubscriptionFromTab()">تفعيل الآن</button>
+
+                    <!-- العمود الأيسر: رمز الجهاز وتفعيل الكود -->
+                    <div class="card" style="display: flex; flex-direction: column; justify-content: space-between; border-top: 4px solid var(--primary); margin-bottom: 0;">
+                        <div>
+                            <div class="card-title">
+                                <span><i class="fas fa-key" style="color: var(--primary);"></i> رمز الجهاز وإدخال كود التفعيل</span>
+                                <span class="badge badge-info">تفعيل فوري</span>
+                            </div>
+
+                            <div style="background: #f0fdf4; border: 1.5px dashed #34d399; border-radius: 0.95rem; padding: 1.15rem; text-align: center; margin-bottom: 1rem;">
+                                <div style="font-size: 0.84rem; color: #065f46; font-weight: 800; margin-bottom: 0.35rem;">رمز جهازك الفريد لبرنامج كتاتيب (Device ID):</div>
+                                <div id="sub-device-id" style="font-family: monospace; font-size: 1.7rem; font-weight: 900; letter-spacing: 2.5px; color: #022c22; margin-bottom: 0.85rem;" dir="ltr">---</div>
+                                <div style="display: flex; gap: 0.55rem; justify-content: center; flex-wrap: wrap;">
+                                    <button type="button" class="btn btn-sm btn-outline" onclick="copyTextQuick(window.LicenseGuard.getDeviceId(), 'تم نسخ رمز الجهاز ✓')"><i class="fas fa-copy"></i> نسخ رمز الجهاز</button>
+                                    <button type="button" class="btn btn-sm btn-outline" onclick="copyTextQuick('السلام عليكم، أرغب في تفعيل برنامج كتاتيب لحلقات التحفيظ (katateeb)، رمز جهازي هو: ' + window.LicenseGuard.getDeviceId(), 'تم نسخ رسالة طلب التفعيل ✓')"><i class="fas fa-comment-dots"></i> نسخ رسالة الطلب</button>
+                                    <button type="button" class="btn btn-sm btn-success" onclick="window.LicenseGuard.openWhatsAppContact()"><i class="fab fa-whatsapp"></i> إرسال عبر واتساب</button>
+                                </div>
+                            </div>
+
+                            <div style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.9rem; padding: 1rem;">
+                                <label for="sub-activation-input" style="display: block; font-size: 0.86rem; font-weight: 800; color: var(--secondary); margin-bottom: 0.55rem;">
+                                    <i class="fas fa-unlock-alt" style="color: var(--primary);"></i> أدخل كود التفعيل الدائم أو كود التمديد (EXT5-...):
+                                </label>
+                                <div style="display: flex; gap: 0.55rem; flex-wrap: wrap;">
+                                    <input type="text" id="sub-activation-input" class="form-control" style="flex: 1; min-width: 210px; font-family: monospace; font-size: 1rem; text-align: center; font-weight: 800; text-transform: uppercase; letter-spacing: 1px;" placeholder="XXXXXXXXXX أو EXT5-XXXXXXXX" onkeydown="if(event.key==='Enter') submitSubscriptionFromTab()">
+                                    <button type="button" class="btn btn-primary" style="padding: 0.55rem 1.35rem;" onclick="submitSubscriptionFromTab()"><i class="fas fa-check-circle"></i> تفعيل الآن</button>
+                                </div>
+                                <p id="sub-feedback" style="margin-top: 0.75rem; font-weight: 800; font-size: 0.86rem; display: none; padding: 0.55rem 0.75rem; border-radius: 0.55rem; background: #fff;"></p>
+                            </div>
+                        </div>
+
+                        <div style="margin-top: 1rem; background: rgba(37, 211, 102, 0.1); border: 1.5px solid rgba(37, 211, 102, 0.45); border-radius: 0.85rem; padding: 0.8rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
+                            <div style="display: flex; align-items: center; gap: 0.65rem;">
+                                <i class="fab fa-whatsapp fa-2x" style="color: #16a34a;"></i>
+                                <div>
+                                    <div style="font-size: 0.78rem; color: #065f46; font-weight: 700;">الدعم الفني والتفعيل المباشر عبر واتساب:</div>
+                                    <strong style="font-size: 1.05rem; color: #022c22; letter-spacing: 1px;" dir="ltr">0538783381</strong>
+                                </div>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-success" onclick="window.LicenseGuard.openWhatsAppContact()">فتح واتساب المطور</button>
+                        </div>
                     </div>
-                    <p id="sub-feedback" style="margin-top: 0.75rem; font-weight: 700; font-size: 0.88rem; display: none;"></p>
                 </div>
             </section>
 

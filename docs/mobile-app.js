@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION_LABEL = 'الإصدار 14 (v14)';
+  const APP_VERSION_LABEL = 'الإصدار 16 (v16)';
   const SESSION_KEY = 'katateeb_mobile_session_v1';
   const SAVED_CREDS_KEY = 'katateeb_mobile_saved_creds_v1';
   const PENDING_KEY = 'katateeb_mobile_pending_v1';
@@ -393,7 +393,9 @@
         lastSyncAt: res.serverTime || new Date().toISOString()
       };
       persistLocal();
-      const progTitle = buildRoleProgramTitle(session.centerMeta && session.centerMeta.name, session.circles);
+      const progTitle = session.role === 'supervisor'
+        ? ((session.centerMeta && session.centerMeta.name) || 'برنامج حلقات التحفيظ')
+        : buildRoleProgramTitle(session.centerMeta && session.centerMeta.name, session.circles);
       const circlesOrgName = (session.centerMeta && session.centerMeta.organization) || '';
       const remCb = document.getElementById('chk-remember-mobile');
       if (!remCb || remCb.checked) {
@@ -427,20 +429,26 @@
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', isSup ? '#1e3a8a' : '#064e3b');
 
-    const fullTitle = buildRoleProgramTitle(session.centerMeta && session.centerMeta.name, session.circles);
-    const circlesOrgName = (session.centerMeta && session.centerMeta.organization) || '';
-    document.title = fullTitle;
-    document.getElementById('m-user-title').textContent = fullTitle;
-    document.getElementById('m-center-title').textContent = circlesOrgName
-      ? `${circlesOrgName} • ${session.userName || ''}`
-      : (session.userName || '');
+    const progName = ((session.centerMeta && session.centerMeta.name) || 'برنامج حلقات التحفيظ').trim();
+    const circlesOrgName = ((session.centerMeta && session.centerMeta.organization) || '').trim();
+    const cleanUserName = String(session.userName || '').replace(/^(المشرف|المعلم)\s*:\s*/u, '').trim();
+
+    // لمشرف الحلقات: لا نعرض أسماء الحلقات في الهيدر، بل نعرض اسم البرنامج واسم الحلقات بشكل أنيق ونُظهر اسم المشرف بوضوح
+    const headerTitle = isSup ? progName : buildRoleProgramTitle(progName, session.circles);
+    document.title = headerTitle;
+    document.getElementById('m-user-title').textContent = headerTitle;
+    document.getElementById('m-center-title').textContent = circlesOrgName || (isSup ? 'إشراف ومتابعة الحلقات' : 'بوابة المعلم');
     if (session.centerMeta && session.centerMeta.logo) document.getElementById('m-logo').src = session.centerMeta.logo;
 
     const rolePill = document.getElementById('m-role-pill');
     if (rolePill) {
-      if (isSup) rolePill.innerHTML = '<i class="fas fa-user-tie"></i> مشرف الحلقات';
-      else if (session.role === 'admin') rolePill.innerHTML = '<i class="fas fa-user-shield"></i> المشرف العام';
-      else rolePill.innerHTML = '<i class="fas fa-chalkboard-teacher"></i> معلم الحلقة';
+      if (isSup) {
+        rolePill.innerHTML = `<i class="fas fa-user-tie"></i> ${esc(cleanUserName ? `المشرف: ${cleanUserName}` : 'مشرف الحلقات')}`;
+      } else if (session.role === 'admin') {
+        rolePill.innerHTML = `<i class="fas fa-user-shield"></i> ${esc(cleanUserName || 'المشرف العام')}`;
+      } else {
+        rolePill.innerHTML = `<i class="fas fa-chalkboard-teacher"></i> ${esc(cleanUserName ? `المعلم: ${cleanUserName}` : 'معلم الحلقة')}`;
+      }
     }
     const verPill = document.getElementById('m-version-pill');
     if (verPill) verPill.innerHTML = `<i class="fas fa-code-branch"></i> ${APP_VERSION_LABEL}`;

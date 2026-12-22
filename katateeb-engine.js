@@ -24,6 +24,12 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '16.0.0': [
+      'إعادة تصميم وتنظيم تبويب «الاشتراك والتفعيل» بشكل احترافي متكامل، واستعادة بطاقة بيانات التحويل البنكي المعتمدة (مصرف الراجحي: رقم الحساب والآيبان الدولي مع أزرار النسخ الفوري وخطوات التفعيل السريع).'
+    ],
+    '15.0.0': [
+      'تنظيم هيدر تطبيق مشرف الحلقات بشكل أنيق واحترافي: إزالة أسماء الحلقات المسندة من الهيدر وإبراز اسم المشرف بوضوح، وإزالة عبارة «برمجة أبو حمد» من تطبيق الجوال للمعلم والمشرف مع إبقائها في برنامج المشرف العام.'
+    ],
     '14.0.0': [
       'تطوير التحديث السحابي الفوري في برنامج المشرف العام ليتحدث بسرعة فائقة وتلقائياً مثل برنامج مشرف الحلقات (جلب كامل بدون تأثر بفروق توقيت الجوالات + فك قفل التحديث عند اختيار القوائم + تحديث فوري عند تبديل التبويبات).',
       'تنظيم الهيدر في تطبيق المعلم ومشرف الحلقات بشكل احترافي وضبط الواجهة بالكامل لتلائم جميع مقاسات شاشات الجوال دون أي خروج أفقي.',
@@ -4486,9 +4492,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '14.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 14';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v14';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '16.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 16';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v16';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -4516,7 +4522,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 14 (v14)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 16 (v16)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
