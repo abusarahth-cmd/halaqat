@@ -1,15 +1,17 @@
 /**
  * ============================================================================
- * Katateeb Mobile PWA App v6 — تطبيق المعلم ومشرف الحلقات على الجوال
- * - عرض «اسم البرنامج — اسم الحلقة / الحلقات» كعنوان رئيسي في الشاشة والترويسة
- * - منع تسجيل درجة الحفظ (0-10) أو نقاط التميز (+5) للطالب الغائب في نفس اليوم
- * - اختيار نقطة التميز من قائمة منسدلة مع إظهار الصيغة المختارة بجانب اسم الطالب + تعديل وحذف (بحد أقصى نقطة واحدة يومياً)
- * - ثبات تام للبيانات اليومية مع زر «حفظ» لكل طالب وحفظ بيانات الدخول بضغطة زر
+ * Katateeb Mobile PWA App v8 — تطبيق المعلم ومشرف الحلقات على الجوال
+ * - هوية لونية مميزة لمشرف الحلقات (أزرق ملكي وذهبي) مختلفة عن المعلم (أخضر زمردي)
+ * - تبويب «تحضير المعلمين» لمشرف الحلقات يعرض اسم المعلم والحلقة المسندة له وأزرار تحضير فعّالة مع مزامنة فورية لأسماء المعلمين
+ * - تبويب مستقل «حضور الطلاب» لمتابعة حضور الطلاب (للاطلاع فقط لمشرف الحلقات)
+ * - مزامنة تلقائية فورية كل 3 ثوانٍ (رفع وجلب) بدون مقاطعة الكتابة
+ * - إظهار رقم الإصدار في واجهة المعلم ومشرف الحلقات
  * ============================================================================
  */
 (function () {
   'use strict';
 
+  const APP_VERSION_LABEL = 'الإصدار 8 (v8)';
   const SESSION_KEY = 'katateeb_mobile_session_v1';
   const SAVED_CREDS_KEY = 'katateeb_mobile_saved_creds_v1';
   const PENDING_KEY = 'katateeb_mobile_pending_v1';
@@ -23,6 +25,8 @@
   let activeTab = 'attendance';
   let isSyncing = false;
   let editingPointStudentId = null;
+  let pendingMobileRender = false;
+  let mobileSyncInterval = null;
 
   function todayStr() {
     const d = new Date();
@@ -90,10 +94,93 @@
     return `${n}/10 - ${label}`;
   }
 
+  function isTeacherAttRow(l) {
+    if (!l) return false;
+    return String(l.id || '').startsWith('TATT_') || String(l.hifzSurah || '').startsWith('TCH_ATT:');
+  }
+
+  function decodeTeacherAttRow(l) {
+    if (!l) return null;
+    let teacherId = '';
+    let circleId = l.circleId || '';
+    const surah = String(l.hifzSurah || '');
+    if (surah.startsWith('TCH_ATT:')) {
+      const parts = surah.slice(8).split(':');
+      teacherId = parts[0] || '';
+      if (parts[1]) circleId = parts[1];
+    }
+    if (!teacherId && String(l.id || '').startsWith('TATT_')) {
+      const body = String(l.id).slice(5);
+      const lastU = body.lastIndexOf('_');
+      teacherId = lastU > 0 ? body.slice(0, lastU) : body;
+    }
+    if (!teacherId || !l.date) return null;
+    return {
+      id: `${teacherId}_${l.date}`,
+      teacherId,
+      circleId,
+      date: l.date,
+      status: l.status || 'present',
+      notes: l.notes || '',
+      recordedBy: l.recordedBy || '',
+      updatedAt: l.updatedAt || new Date().toISOString()
+    };
+  }
+
+  function mergeTeacherLogsByTimestamp(localArr, remoteArr) {
+    const map = new Map();
+    (localArr || []).forEach((x) => {
+      if (x && x.teacherId && x.date) {
+        const k = `${x.teacherId}_${x.date}`;
+        map.set(k, Object.assign({}, x, { id: k }));
+      }
+    });
+    (remoteArr || []).forEach((r) => {
+      if (!r || !r.teacherId || !r.date) return;
+      const k = `${r.teacherId}_${r.date}`;
+      const ex = map.get(k);
+      if (!ex) {
+        map.set(k, Object.assign({}, r, { id: k }));
+      } else {
+        const lt = Date.parse(ex.updatedAt || 0) || 0;
+        const rt = Date.parse(r.updatedAt || 0) || 0;
+        if (rt >= lt) map.set(k, Object.assign({}, ex, r, { id: k }));
+      }
+    });
+    return Array.from(map.values());
+  }
+
+  function extractTeachersForSession(centerMeta, circles) {
+    const allMeta = (centerMeta && Array.isArray(centerMeta.teachersMeta)) ? centerMeta.teachersMeta : [];
+    const allowedSet = new Set((circles || []).map((c) => c.id));
+    if (allowedSet.size === 0) return allMeta;
+    return allMeta.filter((t) => {
+      const cIds = Array.isArray(t.circleIds) ? t.circleIds : (t.circleId ? [t.circleId] : []);
+      return cIds.some((cid) => allowedSet.has(cid));
+    });
+  }
+
+  function splitRemoteDailyAndTeacherLogs(rawDailyLogs, centerMeta) {
+    const studentLogs = [];
+    const fromDailyTeacherLogs = [];
+    (rawDailyLogs || []).forEach((l) => {
+      if (!l) return;
+      if (isTeacherAttRow(l)) {
+        const dt = decodeTeacherAttRow(l);
+        if (dt) fromDailyTeacherLogs.push(dt);
+      } else {
+        studentLogs.push(l);
+      }
+    });
+    const fromMetaTeacherLogs = (centerMeta && Array.isArray(centerMeta.teacherLogs)) ? centerMeta.teacherLogs : [];
+    const mergedTeachers = mergeTeacherLogsByTimestamp(fromMetaTeacherLogs, fromDailyTeacherLogs);
+    return { studentLogs: deduplicateMobileDailyLogs(studentLogs), teacherLogs: mergedTeachers };
+  }
+
   function deduplicateMobileDailyLogs(logs) {
     const byKey = new Map();
     (logs || []).forEach((l) => {
-      if (!l || !l.studentId || !l.date) return;
+      if (!l || !l.studentId || !l.date || isTeacherAttRow(l)) return;
       const k = `${l.studentId}_${l.date}`;
       const norm = Object.assign({}, l, { id: k });
       const prev = byKey.get(k);
@@ -274,13 +361,16 @@
     try {
       const res = await callRpc(cfg.url, cfg.key, 'ktb_mobile_login', { p_center_code: centerCode, p_pin: pin });
       if (!res || res.ok === false) throw new Error((res && res.error) || 'رمز المجمع أو الرقم السري غير صحيح');
+      const split = splitRemoteDailyAndTeacherLogs(res.dailyLogs || [], res.centerMeta || {});
+      const circlesList = res.circles || [];
       session = {
         centerCode,
         pin,
         role: res.role,
         userName: res.userName,
         centerMeta: res.centerMeta || {},
-        circles: res.circles || [],
+        circles: circlesList,
+        teachers: extractTeachersForSession(res.centerMeta || {}, circlesList),
         students: res.students || [],
         criteria: (res.centerMeta && res.centerMeta.pointCriteria) || [
           { id: 'c_discipline', name: 'الانضباط والحضور المبكر', points: 5 },
@@ -289,7 +379,8 @@
           { id: 'c_calm', name: 'الهدوء وقت الحلقة', points: 5 },
           { id: 'c_initiative', name: 'المبادرة والتميز', points: 5 }
         ],
-        dailyLogs: deduplicateMobileDailyLogs(res.dailyLogs || []),
+        dailyLogs: split.studentLogs,
+        teacherLogs: split.teacherLogs,
         pointLogs: res.pointLogs || [],
         lastSyncAt: res.serverTime || new Date().toISOString()
       };
@@ -321,9 +412,12 @@
     }
   };
 
-  function enterAppView() {
-    document.getElementById('login-view').classList.add('hidden');
-    document.getElementById('app-view').classList.remove('hidden');
+  function applyMobileHeaderBranding() {
+    if (!session) return;
+    const isSup = session.role === 'supervisor';
+    document.body.classList.toggle('role-supervisor', isSup);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', isSup ? '#1e3a8a' : '#064e3b');
 
     const fullTitle = buildRoleProgramTitle(session.centerMeta && session.centerMeta.name, session.circles);
     const circlesOrgName = (session.centerMeta && session.centerMeta.organization) || '';
@@ -334,18 +428,64 @@
       : (session.userName || '');
     if (session.centerMeta && session.centerMeta.logo) document.getElementById('m-logo').src = session.centerMeta.logo;
 
+    const rolePill = document.getElementById('m-role-pill');
+    if (rolePill) {
+      if (isSup) rolePill.innerHTML = '<i class="fas fa-user-tie"></i> مشرف الحلقات';
+      else if (session.role === 'admin') rolePill.innerHTML = '<i class="fas fa-user-shield"></i> المشرف العام';
+      else rolePill.innerHTML = '<i class="fas fa-chalkboard-teacher"></i> معلم الحلقة';
+    }
+    const verPill = document.getElementById('m-version-pill');
+    if (verPill) verPill.innerHTML = `<i class="fas fa-code-branch"></i> ${APP_VERSION_LABEL}`;
+  }
+
+  function populateMobileCircleSelect() {
+    const sel = document.getElementById('m-circle-select');
+    if (!sel || !session) return;
+    const prev = sel.value;
+    const circles = session.circles || [];
+    let html = '';
+    if ((session.role === 'supervisor' || session.role === 'admin') && circles.length > 1) {
+      html += '<option value="all">جميع الحلقات المسندة</option>';
+    }
+    html += circles.map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+    if (!html) html = '<option value="">لا توجد حلقة مسندة</option>';
+    sel.innerHTML = html;
+    if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
+  }
+
+  function enterAppView() {
+    document.getElementById('login-view').classList.add('hidden');
+    document.getElementById('app-view').classList.remove('hidden');
+
+    if (!Array.isArray(session.teachers)) session.teachers = extractTeachersForSession(session.centerMeta, session.circles);
+    if (!Array.isArray(session.teacherLogs)) session.teacherLogs = [];
+
+    applyMobileHeaderBranding();
+
     const dateEl = document.getElementById('m-date-input');
     if (!dateEl.value) dateEl.value = todayStr();
 
-    const sel = document.getElementById('m-circle-select');
-    sel.innerHTML = (session.circles || []).map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('') ||
-      '<option value="">لا توجد حلقة مسندة</option>';
+    populateMobileCircleSelect();
 
+    const isSup = session.role === 'supervisor';
+    const isAdmin = session.role === 'admin';
+    const tchNav = document.getElementById('bnav-teachers_att');
     const ptsNav = document.getElementById('bnav-points');
-    if (ptsNav) ptsNav.style.display = session.role === 'supervisor' ? 'none' : 'flex';
+    const attLbl = document.getElementById('bnav-att-label');
+    const sumLbl = document.getElementById('bnav-summary-label');
+    const attActionBar = document.getElementById('m-att-action-bar');
 
+    if (tchNav) tchNav.classList.toggle('hidden', !(isSup || isAdmin));
+    if (ptsNav) ptsNav.classList.toggle('hidden', isSup);
+    if (attLbl) attLbl.textContent = isSup ? 'حضور الطلاب' : 'الحضور والحفظ';
+    if (sumLbl) sumLbl.textContent = isSup ? 'ملخص الحلقات' : 'الترتيب والطلاب';
+    if (attActionBar) attActionBar.style.display = isSup ? 'none' : 'flex';
+
+    // مشرف الحلقات يبدأ مباشرة في تبويب «تحضير المعلمين»
+    activeTab = isSup ? 'teachers_att' : 'attendance';
+    switchMobileTab(activeTab);
     updateSyncPill();
-    renderMobileActiveView();
+    startMobileAutoSyncLoop();
   }
 
   window.shiftMobileDate = function (daysDelta) {
@@ -361,8 +501,10 @@
   window.logoutMobile = function () {
     const cnt = pending.dailyLogs.length + pending.pointLogs.length;
     if (!confirm((cnt > 0 ? `يوجد ${cnt} تعديل لم يُرفع بعد! ` : '') + 'هل تريد تسجيل الخروج؟')) return;
+    if (mobileSyncInterval) { clearInterval(mobileSyncInterval); mobileSyncInterval = null; }
     localStorage.removeItem(SESSION_KEY);
     session = null;
+    document.body.classList.remove('role-supervisor');
     document.getElementById('app-view').classList.add('hidden');
     document.getElementById('login-view').classList.remove('hidden');
     applySavedCredsToLoginForm();
@@ -371,17 +513,203 @@
   window.switchMobileTab = function (tab) {
     activeTab = tab;
     editingPointStudentId = null;
-    ['attendance', 'points', 'summary'].forEach((t) => {
-      document.getElementById(`panel-${t}`).classList.toggle('active', t === tab);
-      document.getElementById(`bnav-${t}`).classList.toggle('active', t === tab);
+    ['teachers_att', 'attendance', 'points', 'summary'].forEach((t) => {
+      const pEl = document.getElementById(`panel-${t}`);
+      const nEl = document.getElementById(`bnav-${t}`);
+      if (pEl) pEl.classList.toggle('active', t === tab);
+      if (nEl) nEl.classList.toggle('active', t === tab);
     });
     renderMobileActiveView();
   };
 
   function getSelectedCircleStudents() {
     const cId = document.getElementById('m-circle-select').value;
-    return (session.students || []).filter((s) => !cId || s.circleId === cId);
+    return (session.students || []).filter((s) => !cId || cId === 'all' || s.circleId === cId);
   }
+
+  function getSelectedCircleTeachers() {
+    const cId = document.getElementById('m-circle-select').value;
+    const allT = session.teachers || [];
+    if (!cId || cId === 'all') return allT;
+    return allT.filter((t) => {
+      const cIds = Array.isArray(t.circleIds) ? t.circleIds : (t.circleId ? [t.circleId] : []);
+      return cIds.includes(cId);
+    });
+  }
+
+  function getCircleNameById(cid) {
+    const c = (session.circles || []).find((x) => x.id === cid);
+    return c ? c.name : '';
+  }
+
+  function getTeacherStatsMobile(teacherId) {
+    let attended = 0, absent = 0;
+    const seen = new Set();
+    (session.teacherLogs || []).forEach((l) => {
+      if (!l || l.teacherId !== teacherId || !l.date || seen.has(l.date)) return;
+      seen.add(l.date);
+      if (l.status === 'present' || l.status === 'late') attended++;
+      else if (l.status === 'absent') absent++;
+    });
+    return { attended, absent };
+  }
+
+  window.renderMobileActiveView = function () {
+    if (!session) return;
+    if (activeTab === 'teachers_att') renderMobileTeachersAttendance();
+    else if (activeTab === 'attendance') renderMobileAttendance();
+    else if (activeTab === 'points') renderMobilePoints();
+    else renderMobileSummary();
+  };
+
+  // =========================================================================
+  // 0. شاشة تحضير المعلمين (لمشرف الحلقات والمشرف العام)
+  // =========================================================================
+  function renderMobileTeachersAttendance() {
+    const date = document.getElementById('m-date-input').value || todayStr();
+    const list = getSelectedCircleTeachers();
+    const wrap = document.getElementById('m-teachers-att-list');
+    if (!wrap) return;
+
+    const banner = `
+      <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:0.85rem;padding:0.65rem 0.85rem;margin-bottom:0.75rem;font-size:0.8rem;color:#1e3a8a;font-weight:700;">
+        <i class="fas fa-user-tie" style="color:#1d4ed8;"></i>
+        تحضير معلمي الحلقات ليوم <strong>${esc(date)}</strong> — يُحفظ ويُرفع تلقائياً للمشرف العام كل 3 ثوانٍ.
+      </div>
+    `;
+
+    if (list.length === 0) {
+      wrap.innerHTML = banner + '<div class="student-card" style="text-align:center;color:var(--muted);padding:1.4rem;">لا يوجد معلمون مسندون في هذه الحلقات بعد.<br><small>تأكد من مزامنة برنامج المشرف العام لرفع أسماء المعلمين.</small></div>';
+      return;
+    }
+
+    wrap.innerHTML = banner + list.map((t) => {
+      const cIds = Array.isArray(t.circleIds) ? t.circleIds : (t.circleId ? [t.circleId] : []);
+      const cNames = cIds.map(getCircleNameById).filter(Boolean).join('، ') || 'حلقة غير محددة';
+      const log = (session.teacherLogs || []).find((l) => l.teacherId === t.id && l.date === date) || null;
+      const status = (log && log.status) || '';
+      const stats = getTeacherStatsMobile(t.id);
+      const statusArabic = status === 'present' ? 'حاضر ✓' : status === 'absent' ? 'غائب' : status === 'late' ? 'متأخر' : status === 'excused' ? 'مستأذن' : '';
+
+      return `
+        <div class="student-card" id="mtcard-${esc(t.id)}">
+          <div class="sc-head" style="align-items:flex-start;">
+            <div>
+              <div class="sc-name" style="color:#1e3a8a;"><i class="fas fa-chalkboard-teacher" style="color:#1d4ed8;margin-left:4px;"></i> ${esc(t.name)}</div>
+              <div class="teacher-circle-pill"><i class="fas fa-mosque"></i> الحلقة: ${esc(cNames)}</div>
+            </div>
+            <div style="text-align:left;font-size:0.74rem;font-weight:800;">
+              <span style="display:inline-block;background:#dcfce7;color:#166534;padding:2px 7px;border-radius:999px;">حضور: ${stats.attended}</span>
+              <span style="display:inline-block;background:${stats.absent > 0 ? '#fee2e2' : '#e0f2fe'};color:${stats.absent > 0 ? '#991b1b' : '#075985'};padding:2px 7px;border-radius:999px;margin-top:3px;">غياب: ${stats.absent}</span>
+            </div>
+          </div>
+
+          ${statusArabic ? `
+            <div style="background:${status === 'absent' ? '#fef2f2' : '#eff6ff'};border:1px solid ${status === 'absent' ? '#fca5a5' : '#93c5fd'};border-radius:0.6rem;padding:0.35rem 0.65rem;margin-bottom:0.55rem;font-size:0.78rem;font-weight:800;color:${status === 'absent' ? '#991b1b' : '#1e40af'};">
+              الحالة المسجلة ليوم ${esc(date)}: ${statusArabic}
+            </div>
+          ` : ''}
+
+          <div class="att-grid">
+            <button type="button" class="att-btn present ${status === 'present' ? 'active' : ''}" onclick="mSetTeacherStatus('${esc(t.id)}','${date}','present')">حاضر</button>
+            <button type="button" class="att-btn absent ${status === 'absent' ? 'active' : ''}" onclick="mSetTeacherStatus('${esc(t.id)}','${date}','absent')">غائب</button>
+            <button type="button" class="att-btn late ${status === 'late' ? 'active' : ''}" onclick="mSetTeacherStatus('${esc(t.id)}','${date}','late')">متأخر</button>
+            <button type="button" class="att-btn excused ${status === 'excused' ? 'active' : ''}" onclick="mSetTeacherStatus('${esc(t.id)}','${date}','excused')">مستأذن</button>
+          </div>
+
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input type="text" id="mtnote-${esc(t.id)}" class="m-input" style="flex:1;" placeholder="ملاحظة حول المعلم (اختياري)..." value="${esc((log && log.notes) || '')}">
+            <button type="button" onclick="mSaveTeacherNote('${esc(t.id)}','${date}')" style="padding:0.5rem 0.8rem;border-radius:0.6rem;border:none;background:#1d4ed8;color:#fff;font-weight:800;font-size:0.8rem;cursor:pointer;white-space:nowrap;">
+              <i class="fas fa-save"></i> حفظ
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function upsertMobileTeacherLog(teacherId, date, patch) {
+    const t = (session.teachers || []).find((x) => x.id === teacherId);
+    if (!t) return;
+    const cIds = Array.isArray(t.circleIds) ? t.circleIds : (t.circleId ? [t.circleId] : []);
+    const primaryCircleId = cIds[0] || ((session.circles && session.circles[0] && session.circles[0].id) || '');
+    const logId = `${teacherId}_${date}`;
+    const nowIso = new Date().toISOString();
+
+    if (!Array.isArray(session.teacherLogs)) session.teacherLogs = [];
+    let log = session.teacherLogs.find((l) => l.teacherId === teacherId && l.date === date);
+    if (!log) {
+      log = {
+        id: logId,
+        teacherId,
+        circleId: primaryCircleId,
+        date,
+        status: 'present',
+        notes: '',
+        recordedBy: session.userName || 'مشرف الحلقات',
+        updatedAt: nowIso
+      };
+      session.teacherLogs.push(log);
+    }
+    Object.assign(log, patch, { id: logId, recordedBy: session.userName || 'مشرف الحلقات', updatedAt: nowIso });
+
+    // ترميز سجل تحضير المعلم داخل قناة TATT_ السحابية لضمان المزامنة الفورية مع المشرف العام
+    const anchorStudent = (session.students || []).find((s) => cIds.includes(s.circleId)) || (session.students || [])[0] || null;
+    if (anchorStudent) {
+      const encodedId = `TATT_${teacherId}_${date}`;
+      const encodedRow = {
+        id: encodedId,
+        studentId: anchorStudent.id,
+        circleId: anchorStudent.circleId || primaryCircleId,
+        date,
+        status: log.status,
+        hifzSurah: `TCH_ATT:${teacherId}:${primaryCircleId}`,
+        hifzGrade: '',
+        reviewText: '',
+        reviewGrade: '',
+        notes: log.notes || '',
+        recordedBy: log.recordedBy,
+        updatedAt: nowIso
+      };
+      const pIdx = pending.dailyLogs.findIndex((x) => x.id === encodedId);
+      if (pIdx >= 0) pending.dailyLogs[pIdx] = encodedRow;
+      else pending.dailyLogs.push(encodedRow);
+    }
+    persistLocal();
+  }
+
+  window.mSetTeacherStatus = function (teacherId, date, status) {
+    const noteEl = document.getElementById(`mtnote-${teacherId}`);
+    const patch = { status };
+    if (noteEl) patch.notes = noteEl.value.trim();
+    upsertMobileTeacherLog(teacherId, date, patch);
+    renderMobileTeachersAttendance();
+    const labelMap = { present: 'حاضر', absent: 'غائب', late: 'متأخر', excused: 'مستأذن' };
+    toast(`تم تسجيل المعلم (${labelMap[status] || status}) ✓`);
+    scheduleAutoMobileSync();
+  };
+
+  window.mSaveTeacherNote = function (teacherId, date) {
+    const noteEl = document.getElementById(`mtnote-${teacherId}`);
+    const existing = (session.teacherLogs || []).find((l) => l.teacherId === teacherId && l.date === date);
+    upsertMobileTeacherLog(teacherId, date, {
+      status: (existing && existing.status) || 'present',
+      notes: noteEl ? noteEl.value.trim() : ''
+    });
+    renderMobileTeachersAttendance();
+    toast('✓ تم حفظ تحضير المعلم وملاحظته');
+    syncMobileNow(false);
+  };
+
+  window.mobileMarkAllTeachersPresent = function () {
+    const date = document.getElementById('m-date-input').value || todayStr();
+    const list = getSelectedCircleTeachers();
+    if (list.length === 0) return toast('لا يوجد معلمون لتحضيرهم');
+    list.forEach((t) => upsertMobileTeacherLog(t.id, date, { status: 'present' }));
+    renderMobileTeachersAttendance();
+    toast(`✓ تم تحضير ${list.length} معلماً كـ حاضر`);
+    scheduleAutoMobileSync();
+  };
 
   function getStudentTotals(stId) {
     let attended = 0, absences = 0, hifzTotal = 0;
@@ -400,13 +728,6 @@
     return { attended, absences, attPts, hifzTotal, motivation, grandTotal: attPts + hifzTotal + motivation };
   }
 
-  window.renderMobileActiveView = function () {
-    if (!session) return;
-    if (activeTab === 'attendance') renderMobileAttendance();
-    else if (activeTab === 'points') renderMobilePoints();
-    else renderMobileSummary();
-  };
-
   // =========================================================================
   // 1. شاشة الحضور وتقييم الحفظ والملاحظات (يُمنع الحفظ للطالب الغائب)
   // =========================================================================
@@ -416,12 +737,19 @@
     const wrap = document.getElementById('m-attendance-list');
     const isReadOnly = session.role === 'supervisor';
 
+    const supNotice = isReadOnly ? `
+      <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:0.85rem;padding:0.65rem 0.85rem;margin-bottom:0.75rem;font-size:0.8rem;color:#1e3a8a;font-weight:700;">
+        <i class="fas fa-eye" style="color:#1d4ed8;"></i>
+        متابعة حركة حضور الطلاب ليوم <strong>${esc(date)}</strong> (للاطلاع فقط — لتحضير المعلمين اختر تبويب «تحضير المعلمين»).
+      </div>
+    ` : '';
+
     if (list.length === 0) {
-      wrap.innerHTML = '<div class="student-card" style="text-align:center;color:var(--muted);">لا يوجد طلاب في هذه الحلقة حالياً.</div>';
+      wrap.innerHTML = supNotice + '<div class="student-card" style="text-align:center;color:var(--muted);">لا يوجد طلاب في هذه الحلقة حالياً.</div>';
       return;
     }
 
-    wrap.innerHTML = list.map((st) => {
+    wrap.innerHTML = supNotice + list.map((st) => {
       const log = (session.dailyLogs || []).find((l) => l.studentId === st.id && l.date === date) || null;
       const status = (log && log.status) || '';
       const isAbsent = status === 'absent';
@@ -430,6 +758,31 @@
       const dis = isReadOnly ? 'disabled' : '';
       const hifzDis = (isReadOnly || isAbsent) ? 'disabled' : '';
       const isSaved = Boolean(log && (log.status || score !== null || log.hifzSurah || log.notes));
+      const cName = getCircleNameById(st.circleId);
+
+      if (isReadOnly) {
+        const stBadge = status === 'present' ? '<span style="background:#dcfce7;color:#166534;padding:3px 10px;border-radius:999px;font-size:0.78rem;font-weight:800;">حاضر ✓</span>'
+          : status === 'absent' ? '<span style="background:#fee2e2;color:#991b1b;padding:3px 10px;border-radius:999px;font-size:0.78rem;font-weight:800;">غائب</span>'
+          : status === 'late' ? '<span style="background:#fef3c7;color:#92400e;padding:3px 10px;border-radius:999px;font-size:0.78rem;font-weight:800;">متأخر</span>'
+          : status === 'excused' ? '<span style="background:#e0f2fe;color:#075985;padding:3px 10px;border-radius:999px;font-size:0.78rem;font-weight:800;">مستأذن</span>'
+          : '<span style="background:#f1f5f9;color:#64748b;padding:3px 10px;border-radius:999px;font-size:0.78rem;font-weight:800;">لم يُحضّر بعد</span>';
+        return `
+          <div class="student-card">
+            <div class="sc-head" style="margin-bottom:0.35rem;">
+              <div>
+                <div class="sc-name">${esc(st.name)}</div>
+                ${cName ? `<div style="font-size:0.76rem;color:#1d4ed8;font-weight:700;">الحلقة: ${esc(cName)}</div>` : ''}
+              </div>
+              ${stBadge}
+            </div>
+            <div style="font-size:0.79rem;color:var(--muted);display:flex;gap:12px;flex-wrap:wrap;">
+              <span>إجمالي الحضور: <strong style="color:#059669;">${totals.attended} يوم</strong></span>
+              <span>إجمالي الغياب: <strong style="color:${totals.absences > 0 ? '#dc2626' : '#059669'};">${totals.absences}</strong></span>
+              <span>التميز الكلي: <strong style="color:#b45309;">${totals.grandTotal}</strong></span>
+            </div>
+          </div>
+        `;
+      }
 
       let scoreOpts = '<option value="">درجة الحفظ (0 إلى 10)</option>';
       for (let sc = 10; sc >= 0; sc--) {
@@ -835,16 +1188,46 @@
   let autoSyncTimer = null;
   function scheduleAutoMobileSync() {
     clearTimeout(autoSyncTimer);
-    autoSyncTimer = setTimeout(() => { if (navigator.onLine) syncMobileNow(false); }, 2500);
+    autoSyncTimer = setTimeout(() => { if (navigator.onLine) syncMobileNow(false); }, 800);
+  }
+
+  function startMobileAutoSyncLoop() {
+    if (mobileSyncInterval) clearInterval(mobileSyncInterval);
+    mobileSyncInterval = setInterval(() => {
+      if (session && navigator.onLine && !isSyncing) {
+        syncMobileNow(false);
+      }
+    }, 3000);
+  }
+
+  function isMobileUserTyping() {
+    const ae = document.activeElement;
+    if (!ae) return false;
+    const tag = (ae.tagName || '').toUpperCase();
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  }
+
+  function getMobileSessionFingerprint() {
+    if (!session) return '';
+    return JSON.stringify({
+      n: (session.centerMeta && session.centerMeta.name) || '',
+      o: (session.centerMeta && session.centerMeta.organization) || '',
+      c: (session.circles || []).map((x) => `${x.id}:${x.name}`),
+      t: (session.teachers || []).map((x) => `${x.id}:${x.name}:${(x.circleIds || []).join(',')}`),
+      s: (session.students || []).map((x) => `${x.id}:${x.name}:${x.circleId}`),
+      dl: (session.dailyLogs || []).map((x) => `${x.id}:${x.status}:${x.hifzScore}:${x.hifzSurah}:${x.updatedAt}`),
+      tl: (session.teacherLogs || []).map((x) => `${x.id}:${x.status}:${x.notes}:${x.updatedAt}`),
+      pl: (session.pointLogs || []).length
+    });
   }
 
   function mergeDailyLogsByTimestamp(localArr, remoteArr) {
     const map = new Map();
     (localArr || []).forEach((x) => {
-      if (x && x.studentId && x.date) map.set(`${x.studentId}_${x.date}`, Object.assign({}, x, { id: `${x.studentId}_${x.date}` }));
+      if (x && x.studentId && x.date && !isTeacherAttRow(x)) map.set(`${x.studentId}_${x.date}`, Object.assign({}, x, { id: `${x.studentId}_${x.date}` }));
     });
     (remoteArr || []).forEach((r) => {
-      if (!r || !r.studentId || !r.date) return;
+      if (!r || !r.studentId || !r.date || isTeacherAttRow(r)) return;
       const k = `${r.studentId}_${r.date}`;
       const ex = map.get(k);
       if (!ex) {
@@ -869,35 +1252,58 @@
     const cfg = getSavedCloudCfg();
     if (!cfg.url || !cfg.key) return;
     isSyncing = true;
-    updateSyncPill();
+    const hadPending = (pending.dailyLogs.length + pending.pointLogs.length) > 0;
+    if (showMsg || hadPending) updateSyncPill();
+    const beforeFp = getMobileSessionFingerprint();
+    const dailyToSend = pending.dailyLogs.slice();
+    const pointsToSend = pending.pointLogs.slice();
     try {
       const res = await callRpc(cfg.url, cfg.key, 'ktb_mobile_sync', {
         p_center_code: session.centerCode,
         p_pin: session.pin,
-        p_daily_logs: pending.dailyLogs,
-        p_point_logs: pending.pointLogs,
+        p_daily_logs: dailyToSend,
+        p_point_logs: pointsToSend,
         p_since: session.lastSyncAt || null
       });
       if (!res || res.ok === false) throw new Error((res && res.error) || 'فشل المزامنة');
-      pending = { dailyLogs: [], pointLogs: [] };
+
+      // إزالة فقط العناصر التي تم إرسالها بنجاح (مع الاحتفاظ بأي تعديل أُضيف أثناء انتظار الشبكة)
+      const sentDailyIds = new Set(dailyToSend.map((x) => `${x.id}|${x.updatedAt || ''}`));
+      const sentPointIds = new Set(pointsToSend.map((x) => x.id));
+      pending.dailyLogs = pending.dailyLogs.filter((x) => !sentDailyIds.has(`${x.id}|${x.updatedAt || ''}`));
+      pending.pointLogs = pending.pointLogs.filter((x) => !sentPointIds.has(x.id));
+
+      if (res.userName) session.userName = res.userName;
       if (res.centerMeta) session.centerMeta = res.centerMeta;
       if (Array.isArray(res.circles)) session.circles = res.circles;
       if (Array.isArray(res.students)) session.students = res.students;
+      session.teachers = extractTeachersForSession(session.centerMeta || {}, session.circles || []);
+
       if (Array.isArray(res.dailyLogs)) {
-        session.dailyLogs = mergeDailyLogsByTimestamp(session.dailyLogs, res.dailyLogs);
+        const split = splitRemoteDailyAndTeacherLogs(res.dailyLogs, session.centerMeta || {});
+        session.dailyLogs = mergeDailyLogsByTimestamp(session.dailyLogs, split.studentLogs);
+        session.teacherLogs = mergeTeacherLogsByTimestamp(session.teacherLogs || [], split.teacherLogs);
+      } else if (session.centerMeta && Array.isArray(session.centerMeta.teacherLogs)) {
+        session.teacherLogs = mergeTeacherLogsByTimestamp(session.teacherLogs || [], session.centerMeta.teacherLogs);
       }
       if (Array.isArray(res.pointLogs)) {
-        const pMap = new Map(session.pointLogs.map((x) => [x.id, x]));
+        const pMap = new Map((session.pointLogs || []).map((x) => [x.id, x]));
         res.pointLogs.forEach((x) => pMap.set(x.id, x));
         session.pointLogs = Array.from(pMap.values());
       }
       session.lastSyncAt = res.serverTime || new Date().toISOString();
       persistLocal();
-      const fullTitle = buildRoleProgramTitle(session.centerMeta && session.centerMeta.name, session.circles);
-      document.title = fullTitle;
-      const tEl = document.getElementById('m-user-title');
-      if (tEl) tEl.textContent = fullTitle;
-      renderMobileActiveView();
+
+      const afterFp = getMobileSessionFingerprint();
+      if (beforeFp !== afterFp || showMsg) {
+        applyMobileHeaderBranding();
+        populateMobileCircleSelect();
+        if (isMobileUserTyping() && !showMsg) {
+          pendingMobileRender = true;
+        } else {
+          renderMobileActiveView();
+        }
+      }
       if (showMsg) toast('تمت المزامنة والرفع للسحابة بنجاح ✓');
     } catch (err) {
       if (showMsg) toast('تعذر الرفع: ' + err.message);
@@ -909,9 +1315,19 @@
 
   window.addEventListener('online', () => { updateSyncPill(); syncMobileNow(false); });
   window.addEventListener('offline', () => updateSyncPill());
+  document.addEventListener('focusout', () => {
+    setTimeout(() => {
+      if (pendingMobileRender && !isMobileUserTyping()) {
+        pendingMobileRender = false;
+        renderMobileActiveView();
+      }
+    }, 150);
+  });
 
   document.addEventListener('DOMContentLoaded', () => {
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+    const loginVer = document.getElementById('login-version-badge');
+    if (loginVer) loginVer.innerHTML = `<i class="fas fa-code-branch"></i> ${APP_VERSION_LABEL}`;
     loadLocalSession();
     parseQueryParams();
     if (session && session.centerCode && session.pin) {

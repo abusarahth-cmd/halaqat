@@ -4,6 +4,17 @@ const fs = require('fs');
 const qrcode = require('qrcode');
 const { autoUpdater } = require('electron-updater');
 
+// منع تعطيل مؤقتات الخلفية في Chromium حتى لا يفصل اتصال WebSocket الخاص بواتساب ويب أبداً عند إخفاء النافذة
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+
+// توحيد User-Agent النظيف على مستوى التطبيق كله (بما في ذلك Service Workers و Web Workers لواتساب ويب حتى لا يُكشف Electron فيسجل خروج!)
+const REAL_CHROME_VER = process.versions.chrome || '126.0.6478.234';
+const CHROME_MAJOR = String(REAL_CHROME_VER).split('.')[0] || '126';
+const CLEAN_CHROME_UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${REAL_CHROME_VER} Safari/537.36`;
+app.userAgentFallback = CLEAN_CHROME_UA;
+
 // منع تشغيل أكثر من نسخة من البرنامج في نفس الوقت لحماية قاعدة البيانات وجلسة الواتساب والتحديثات
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
@@ -234,19 +245,15 @@ function setupAutoUpdater() {
     hasReceivedDownloadProgress = true;
     if (downloadWatchdogTimer) { clearTimeout(downloadWatchdogTimer); downloadWatchdogTimer = null; }
     const verInfo = formatDisplayVersion(info && info.version);
-    logUpdater(`Update downloaded: ${verInfo.raw}. Auto-installing silently...`);
+    logUpdater(`Update downloaded: ${verInfo.raw}. Waiting for user click to restart & install.`);
+    // لا يعيد التشغيل تلقائياً — ينتظر ضغط المستخدم على زر «تحديث وإعادة التشغيل»
     emitUpdateState({
       status: 'downloaded',
       availableVersion: verInfo,
       percent: 100,
-      message: `اكتمل تحميل ${verInfo.arabic} (${verInfo.short}) — جاري التثبيت وإعادة التشغيل تلقائياً الآن...`,
+      message: `تم تحميل ${verInfo.arabic} (${verInfo.short}) بنجاح وهو جاهز — اضغط «تحديث وإعادة التشغيل» لتثبيته الآن.`,
       silent: false
     });
-    setTimeout(() => {
-      if (!isInstallingUpdate) {
-        performSilentAutoInstall();
-      }
-    }, 2000);
   });
 
   autoUpdater.on('error', (err) => {
@@ -348,6 +355,7 @@ let waStatus = {
 };
 let lastRawQR = null;
 let waCheckInterval = null;
+let waFlushInterval = null;
 let isSendingWhatsAppMessage = false;
 let waDisconnectStrikes = 0;
 
@@ -363,26 +371,58 @@ function initWhatsAppManager() {
   if (waWindow && !waWindow.isDestroyed()) return;
 
   const waSession = session.fromPartition('persist:whatsapp_katateeb');
-  // استخدام User-Agent حديث ونظيف 100% (بدون أي حقن نصوص عربية) لضمان بقاء جلسة الواتساب متصلة باستمرار وعدم فك الارتباط
-  const chromeUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36';
-  waSession.setUserAgent(chromeUA);
+  // استخدام نسخة Chromium الحقيقية المدمجة في Electron بدقة لتتطابق 100% مع ترويسات Sec-CH-UA و Service Workers فلا تقطع خوادم واتساب الجلسة أبداً!
+  waSession.setUserAgent(CLEAN_CHROME_UA);
+
+  // السماح لواتساب ويب بالتخزين الدائم (IndexedDB / persistent-storage) والإشعارات لحفظ مفاتيح التشفير والجلسة دون فقدان
+  try {
+    waSession.setPermissionRequestHandler((wc, permission, callback) => {
+      if (permission === 'notifications' || permission === 'persistent-storage' || permission === 'media' || permission === 'clipboard-read') {
+        callback(true);
+      } else {
+        callback(false);
+      }
+    });
+    waSession.setPermissionCheckHandler((wc, permission) => {
+      if (permission === 'notifications' || permission === 'persistent-storage' || permission === 'clipboard-read') return true;
+      return false;
+    });
+  } catch (e) {}
+
+  // توحيد جميع ترويسات Client Hints لواتساب ويب وإزالة أي أثر لاسم Electron أو اسم التطبيق
+  try {
+    waSession.webRequest.onBeforeSendHeaders({ urls: ['*://*.whatsapp.com/*', '*://*.whatsapp.net/*'] }, (details, callback) => {
+      details.requestHeaders['User-Agent'] = CLEAN_CHROME_UA;
+      details.requestHeaders['Sec-CH-UA'] = `"Not/A)Brand";v="8", "Chromium";v="${CHROME_MAJOR}", "Google Chrome";v="${CHROME_MAJOR}"`;
+      details.requestHeaders['Sec-CH-UA-Full-Version'] = `"${REAL_CHROME_VER}"`;
+      details.requestHeaders['Sec-CH-UA-Full-Version-List'] = `"Not/A)Brand";v="8.0.0.0", "Chromium";v="${REAL_CHROME_VER}", "Google Chrome";v="${REAL_CHROME_VER}"`;
+      details.requestHeaders['Sec-CH-UA-Mobile'] = '?0';
+      details.requestHeaders['Sec-CH-UA-Platform'] = '"Windows"';
+      callback({ requestHeaders: details.requestHeaders });
+    });
+  } catch (e) {}
 
   waWindow = new BrowserWindow({
     width: 1024,
     height: 760,
     show: false,
-    title: 'واتساب - كتاتيب لحلقات التحفيظ',
+    paintWhenInitiallyHidden: true,
+    title: 'واتساب - كتاتيب',
     autoHideMenuBar: true,
     webPreferences: {
       partition: 'persist:whatsapp_katateeb',
       backgroundThrottling: false,
-      contextIsolation: false,
+      contextIsolation: true,
       nodeIntegration: false
     }
   });
 
-  if (waWindow.webContents && typeof waWindow.webContents.setBackgroundThrottling === 'function') {
-    waWindow.webContents.setBackgroundThrottling(false);
+  if (waWindow.webContents) {
+    if (typeof waWindow.webContents.setBackgroundThrottling === 'function') {
+      waWindow.webContents.setBackgroundThrottling(false);
+    }
+    try { waWindow.webContents.setAudioMuted(true); } catch (e) {}
+    try { waWindow.webContents.setUserAgent(CLEAN_CHROME_UA); } catch (e) {}
   }
 
   waWindow.on('close', (e) => {
@@ -392,10 +432,17 @@ function initWhatsAppManager() {
     }
   });
 
-  waWindow.loadURL('https://web.whatsapp.com', { userAgent: chromeUA });
+  waWindow.loadURL('https://web.whatsapp.com', { userAgent: CLEAN_CHROME_UA });
 
   if (waCheckInterval) clearInterval(waCheckInterval);
-  waCheckInterval = setInterval(checkWhatsAppState, 2500);
+  waCheckInterval = setInterval(checkWhatsAppState, 3000);
+
+  if (waFlushInterval) clearInterval(waFlushInterval);
+  waFlushInterval = setInterval(() => {
+    if (waStatus.connected) {
+      try { session.fromPartition('persist:whatsapp_katateeb').flushStorageData(); } catch (e) {}
+    }
+  }, 45000);
 }
 
 async function checkWhatsAppState() {
@@ -447,8 +494,11 @@ async function checkWhatsAppState() {
         waStatus.qr = null;
         waStatus.qrImage = null;
         lastRawQR = null;
-        // حفظ بيانات الجلسة فوراً على القرص لثبات الاتصال حتى بعد إعادة التشغيل
+        // حفظ بيانات الجلسة ومفاتيح التشفير فوراً وبعد 6 ثوانٍ على القرص لثبات الاتصال
         try { session.fromPartition('persist:whatsapp_katateeb').flushStorageData(); } catch (e) {}
+        setTimeout(() => {
+          try { session.fromPartition('persist:whatsapp_katateeb').flushStorageData(); } catch (e) {}
+        }, 6000);
         notifyMainWindow('wa-status', {
           connected: true,
           status: 'ready',
@@ -464,10 +514,10 @@ async function checkWhatsAppState() {
         return;
       }
 
-      // ننتظر 4 فحوصات متتالية (10 ثوانٍ) بوجود QR فعلي قبل إعلان انفصال الجلسة
+      // ننتظر 6 فحوصات متتالية (18 ثانية) بوجود QR فعلي قبل إعلان انفصال الجلسة
       if (waStatus.connected) {
         waDisconnectStrikes++;
-        if (waDisconnectStrikes < 4) return;
+        if (waDisconnectStrikes < 6) return;
         waStatus.connected = false;
         notifyMainWindow('wa-status', {
           connected: false,
@@ -596,6 +646,10 @@ function cleanupAndForceQuit() {
     clearInterval(waCheckInterval);
     waCheckInterval = null;
   }
+  if (waFlushInterval) {
+    clearInterval(waFlushInterval);
+    waFlushInterval = null;
+  }
   try {
     app.releaseSingleInstanceLock();
   } catch (e) {}
@@ -648,7 +702,7 @@ if (ipcMain) {
     if (waWindow && !waWindow.isDestroyed()) {
       lastRawQR = null;
       waStatus.qrImage = null;
-      waWindow.loadURL('https://web.whatsapp.com');
+      waWindow.loadURL('https://web.whatsapp.com', { userAgent: CLEAN_CHROME_UA });
       return { success: true };
     }
     initWhatsAppManager();
@@ -664,7 +718,7 @@ if (ipcMain) {
       waStatus.qrImage = null;
       lastRawQR = null;
       if (waWindow && !waWindow.isDestroyed()) {
-        waWindow.loadURL('https://web.whatsapp.com');
+        waWindow.loadURL('https://web.whatsapp.com', { userAgent: CLEAN_CHROME_UA });
       }
       notifyMainWindow('wa-status', {
         connected: false,

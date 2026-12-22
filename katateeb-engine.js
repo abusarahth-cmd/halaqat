@@ -19,6 +19,13 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '8.0.0': [
+      'إصلاح جذري نهائي لعدم تسجيل خروج الواتساب بعد الربط (توحيد User-Agent لتطبيق Electron و Service Workers وترويسات Client Hints وحفظ مفاتيح الجلسة دورياً ومنع تجميد مؤقتات الخلفية).',
+      'عرض «اسم البرنامج» و«اسم الحلقات» و«اسم المشرف العام» المسجلين في الإعدادات مباشرة في أعلى القائمة الجانبية مكان عبارة كتاتيب.',
+      'تفعيل المزامنة السحابية الفورية كل 3 ثوانٍ (رفع وجلب) للمعلم ومشرف الحلقات والمشرف العام بدون مقاطعة الكتابة أو النوافذ المفتوحة.',
+      'ضبط التحديث التلقائي بحيث لا يُعيد تشغيل البرنامج أبداً إلا عند الضغط على زر «تحديث وإعادة التشغيل».',
+      'إصلاح وتطوير تطبيق مشرف الحلقات بالكامل: لون أزرق ملكي مميز عن المعلم، تبويب «تحضير المعلمين» مع اسم المعلم والحلقة المسندة له وأزرار تحضير فعّالة ومزامنة فورية لأسماء المعلمين، وتبويب مستقل «حضور الطلاب»، مع إظهار رقم الإصدار في تطبيق المعلم والمشرف.'
+    ],
     '7.0.0': [
       'إصلاح جذري لثبات ربط الواتساب (تحديث User-Agent حديث ونظيف ومنع فك الارتباط بعد دقائق).',
       'تسريع إرسال رسائل وشهادات الواتساب عبر فتح المحادثات داخل الصفحة مباشرة (In-SPA) ودعم أزرار الإرسال الحديثة والتحقق الفعلي من الإرسال.',
@@ -186,6 +193,7 @@
     const byKey = new Map();
     (logs || []).forEach((log) => {
       if (!log || !log.studentId || !log.date) return;
+      if (String(log.id || '').startsWith('TATT_') || String(log.hifzSurah || '').startsWith('TCH_ATT:')) return;
       if (validStudents && !validStudents.has(log.studentId)) return;
       const key = `${log.studentId}_${log.date}`;
       const normalized = Object.assign({}, log, { id: key });
@@ -251,7 +259,7 @@
       if (navigator.onLine && window.KatateebCloud && window.KatateebCloud.getConfig(appData.center).configured) {
         triggerCloudSync(false);
       }
-    }, 3500);
+    }, 700);
   }
 
   // =========================================================================
@@ -810,11 +818,32 @@
     document.body.classList.toggle('theme-girls', g === 'girls');
     document.body.classList.toggle('theme-boys', g === 'boys');
 
-    document.getElementById('top-center-name').textContent = appData.center.name || 'مجمع حلقات تحفيظ القرآن الكريم';
-    document.getElementById('top-center-org').textContent = `${appData.center.organization || 'تحفيظ القرآن الكريم'} — ${g === 'girls' ? 'دور التحفيظ النسائية' : 'حلقات البنين'}`;
+    const progName = appData.center.name || 'مجمع حلقات تحفيظ القرآن الكريم';
+    const circlesOrgName = appData.center.organization || 'إدارة حلقات التحفيظ';
+    const supName = appData.center.generalSupervisor || 'المشرف العام';
+    const logoSrc = appData.center.logo || 'icon.png';
+
+    document.title = `${progName} — ${circlesOrgName}`;
+    document.getElementById('top-center-name').textContent = progName;
+    document.getElementById('top-center-org').textContent = `${circlesOrgName} — ${g === 'girls' ? 'دور التحفيظ النسائية' : 'حلقات البنين'}`;
     document.getElementById('top-center-code-badge').textContent = `رمز المجمع: ${appData.center.centerCode}`;
 
-    const logoSrc = appData.center.logo || 'icon.png';
+    // تحديث أعلى القائمة الجانبية (اسم البرنامج + اسم الحلقات + الشعار + اسم المشرف العام)
+    const sbLogo = document.getElementById('sidebar-brand-logo');
+    const sbProg = document.getElementById('sidebar-program-name');
+    const sbCircles = document.getElementById('sidebar-circles-name');
+    if (sbLogo) sbLogo.src = logoSrc;
+    if (sbProg) sbProg.textContent = progName;
+    if (sbCircles) sbCircles.textContent = circlesOrgName;
+
+    if (currentSession.role === 'admin') {
+      currentSession.userName = supName;
+      const roleBadge = document.getElementById('sidebar-role-badge');
+      if (roleBadge) {
+        roleBadge.innerHTML = `<i class="fas fa-user-shield"></i> <span>${escapeHtml(supName)}</span>`;
+      }
+    }
+
     document.getElementById('top-center-logo').src = logoSrc;
     const setLogo = document.getElementById('set-logo-preview');
     if (setLogo) setLogo.src = logoSrc;
@@ -3417,6 +3446,25 @@
     }
   }
 
+  function getDataFingerprint() {
+    const dl = appData.dailyLogs || [];
+    const pl = appData.pointLogs || [];
+    const tl = appData.teacherLogs || [];
+    let maxD = '', maxP = '', maxT = '';
+    for (let i = 0; i < dl.length; i++) { const u = dl[i].updatedAt || ''; if (u > maxD) maxD = u; }
+    for (let i = 0; i < pl.length; i++) { const u = pl[i].createdAt || ''; if (u > maxP) maxP = u; }
+    for (let i = 0; i < tl.length; i++) { const u = tl[i].updatedAt || ''; if (u > maxT) maxT = u; }
+    return `${dl.length}|${maxD}|${pl.length}|${maxP}|${tl.length}|${maxT}`;
+  }
+
+  function isUserActivelyEditing() {
+    if (document.querySelector('.modal-backdrop.open')) return true;
+    const ae = document.activeElement;
+    if (!ae) return false;
+    const tag = (ae.tagName || '').toUpperCase();
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  }
+
   window.triggerCloudSync = async function (showUserToast) {
     if (syncInProgress || !window.KatateebCloud) return;
     if (!window.KatateebCloud.getConfig(appData.center).configured) {
@@ -3424,17 +3472,27 @@
       return;
     }
     syncInProgress = true;
-    updateCloudStatusIndicators('جاري المزامنة...', 'badge-info');
+    if (showUserToast) updateCloudStatusIndicators('جاري المزامنة...', 'badge-info');
+    const beforeFp = getDataFingerprint();
     try {
       const res = await window.KatateebCloud.syncSupervisor(appData);
       if (res.success) {
         appData.dailyLogs = deduplicateDailyLogs(appData.dailyLogs, appData.students);
-        saveData(true);
-        // لا تقم بإعادة رسم النوافذ أثناء فتح نافذة إدخال يدوي حتى لا يتجمد أو يُمسح ما يكتبه المشرف!
-        if (document.querySelector('.modal-backdrop.open')) {
-          pendingUiRefresh = true;
+        const afterFp = getDataFingerprint();
+        const hasChanges = beforeFp !== afterFp;
+        if (hasChanges || showUserToast) {
+          saveData(true);
         } else {
-          refreshAllUI();
+          // حفظ آخر وقت مزامنة محلياً دون إثقال
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appData)); } catch (e) {}
+        }
+        // لا نعيد رسم الواجهة إلا عند تغيّر البيانات فعلياً أو طلب المستخدم، ولا نقاطع الكتابة أو النوافذ المفتوحة!
+        if (hasChanges || showUserToast) {
+          if (isUserActivelyEditing() && !showUserToast) {
+            pendingUiRefresh = true;
+          } else {
+            refreshAllUI();
+          }
         }
         if (showUserToast) showToast('تمت المزامنة السحابية بنجاح ✓', 'success');
       } else if (showUserToast) {
@@ -3511,9 +3569,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '7.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 7';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v7';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '8.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 8';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v8';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -3537,10 +3595,11 @@
   }
 
   let autoUpdateModalShownForThisSession = false;
+  let downloadedToastShown = false;
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 7 (v7)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 8 (v8)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
@@ -3551,9 +3610,12 @@
     const bDl = document.getElementById('btn-download-update');
     const bIn = document.getElementById('btn-install-update');
     const liveBanner = document.getElementById('live-updater-banner');
+    const liveIcon = document.getElementById('live-updater-icon');
     const liveText = document.getElementById('live-updater-text');
+    const liveProgBox = document.getElementById('live-updater-progress-box');
     const liveBar = document.getElementById('live-updater-bar');
     const livePct = document.getElementById('live-updater-pct');
+    const liveInstallBtn = document.getElementById('btn-banner-install-now');
 
     if (sVer) sVer.textContent = verText;
     if (setVer) setVer.textContent = verText;
@@ -3562,30 +3624,40 @@
     if (bIn) bIn.style.display = st.status === 'downloaded' ? 'inline-flex' : 'none';
     if (wrap) wrap.style.display = st.status === 'downloading' ? 'block' : 'none';
 
-    // إذا وصلت حالة available لأي سبب نطلق التحميل تلقائياً فوراً
+    // إذا وصلت حالة available لأي سبب نطلق التحميل تلقائياً في الخلفية (دون إعادة تشغيل تلقائية)
     if (st.status === 'available' && window.updaterAPI && window.updaterAPI.downloadUpdate) {
       window.updaterAPI.downloadUpdate().catch(() => {});
     }
 
     if (st.status === 'downloading' || st.status === 'downloaded') {
-      const pVal = Math.max(1, st.percent || 0);
+      const isDone = st.status === 'downloaded';
+      const pVal = isDone ? 100 : Math.max(1, st.percent || 0);
       if (liveBanner) liveBanner.style.display = 'flex';
-      if (liveText) liveText.textContent = st.message || 'جاري تحميل التحديث وتثبيته تلقائياً...';
+      if (liveIcon) liveIcon.className = isDone ? 'fas fa-check-circle' : 'fas fa-cloud-download-alt fa-spin';
+      if (liveText) liveText.textContent = st.message || (isDone ? 'التحديث جاهز — اضغط «تحديث وإعادة التشغيل»' : 'جاري تحميل التحديث تلقائياً...');
+      if (liveProgBox) liveProgBox.style.display = isDone ? 'none' : 'flex';
       if (liveBar) liveBar.style.width = `${pVal}%`;
       if (livePct) livePct.textContent = `${pVal}%`;
+      if (liveInstallBtn) liveInstallBtn.style.display = isDone ? 'inline-flex' : 'none';
 
+      const mIcon = document.getElementById('auto-upd-icon');
       const mMsg = document.getElementById('auto-upd-msg');
       const mBar = document.getElementById('auto-upd-bar');
       const mMeta = document.getElementById('auto-upd-meta');
       const mInst = document.getElementById('btn-modal-install-now');
+      if (mIcon) mIcon.className = isDone ? 'fas fa-check-circle' : 'fas fa-sync-alt fa-spin';
       if (mMsg) mMsg.textContent = st.message || 'جاري تحميل التحديث...';
       if (mBar) mBar.style.width = `${pVal}%`;
       if (mMeta) {
-        const mbDone = st.transferred ? (st.transferred / (1024 * 1024)).toFixed(1) : '0';
-        const mbTot = st.total ? (st.total / (1024 * 1024)).toFixed(1) : '';
-        mMeta.textContent = mbTot ? `${pVal}%  (${mbDone} MB / ${mbTot} MB)` : `${pVal}%`;
+        if (isDone) {
+          mMeta.textContent = '100% — جاهز للتثبيت عند الضغط على «تحديث وإعادة التشغيل»';
+        } else {
+          const mbDone = st.transferred ? (st.transferred / (1024 * 1024)).toFixed(1) : '0';
+          const mbTot = st.total ? (st.total / (1024 * 1024)).toFixed(1) : '';
+          mMeta.textContent = mbTot ? `${pVal}%  (${mbDone} MB / ${mbTot} MB)` : `${pVal}%`;
+        }
       }
-      if (mInst) mInst.style.display = st.status === 'downloaded' ? 'inline-flex' : 'none';
+      if (mInst) mInst.style.display = isDone ? 'inline-flex' : 'none';
 
       if (!autoUpdateModalShownForThisSession) {
         autoUpdateModalShownForThisSession = true;
@@ -3600,8 +3672,9 @@
       if (pct) pct.textContent = `${st.percent || 0}%`;
       if (lbl) lbl.textContent = st.message || 'جاري التحميل تلقائياً...';
     }
-    if (st.status === 'downloaded') {
-      showToast(st.message || 'تم تحميل التحديث وجاري التثبيت تلقائياً الآن...', 'success');
+    if (st.status === 'downloaded' && !downloadedToastShown) {
+      downloadedToastShown = true;
+      showToast(st.message || 'التحديث جاهز — اضغط «تحديث وإعادة التشغيل» لتثبيته.', 'success');
     }
     if (st.status === 'error' && !st.silent) {
       closeModal('modal-auto-update');
@@ -3648,9 +3721,20 @@
     initUpdaterListeners();
     window.updateSubscriptionUI();
 
+    // تحديث مؤجل للواجهة فور انتهاء المستخدم من الكتابة في أي حقل
+    document.addEventListener('focusout', () => {
+      setTimeout(() => {
+        if (pendingUiRefresh && !isUserActivelyEditing()) {
+          pendingUiRefresh = false;
+          refreshAllUI();
+        }
+      }, 150);
+    });
+
+    // مزامنة سحابية تلقائية فورية كل 3 ثوانٍ (رفع وجلب بدون مقاطعة الكتابة)
     if (syncAutoTimer) clearInterval(syncAutoTimer);
     syncAutoTimer = setInterval(() => {
       if (navigator.onLine && appData.center.autoSync) triggerCloudSync(false);
-    }, 60000);
+    }, 3000);
   });
 })();

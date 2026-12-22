@@ -24,6 +24,37 @@
       --text: #1f2937;
       --muted: #64748b;
     }
+    /* هوية لونية مميزة لبرنامج مشرف الحلقات (أزرق ملكي وذهبي مختلف تماماً عن لون برنامج المعلم) */
+    body.role-supervisor {
+      --primary: #1d4ed8;
+      --primary-dark: #1e3a8a;
+      --bg: #eff4fb;
+      --border: #cbd9ee;
+    }
+    body.role-supervisor .app-header {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 60%, #1d4ed8 100%);
+    }
+    body.role-supervisor .btn-emerald {
+      background: linear-gradient(135deg, #1d4ed8, #1e3a8a);
+    }
+    body.role-supervisor #m-toast {
+      background: #1e3a8a;
+    }
+    .role-tag-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 800;
+      background: rgba(251,191,36,0.22); border: 1px solid rgba(251,191,36,0.55); color: #fef3c7;
+    }
+    .ver-tag-pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 2px 8px; border-radius: 999px; font-size: 0.69rem; font-weight: 800;
+      background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.32); color: #e2e8f0;
+    }
+    .teacher-circle-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe;
+      padding: 3px 9px; border-radius: 999px; font-size: 0.76rem; font-weight: 800; margin-top: 3px;
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Tajawal', Tahoma, Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
     body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 78px; }
 
@@ -202,6 +233,9 @@
       <div class="cloud-toggle" onclick="document.getElementById('cloud-advanced-box').classList.toggle('hidden')">
         إعدادات اتصال السحابة المتقدمة
       </div>
+      <div style="margin-top:0.85rem;">
+        <span id="login-version-badge" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 8 (v8)</span>
+      </div>
     </div>
   </section>
 
@@ -214,6 +248,10 @@
           <div>
             <h2 id="m-user-title">المعلم</h2>
             <small id="m-center-title">مجمع كتاتيب</small>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:3px;">
+              <span id="m-role-pill" class="role-tag-pill"><i class="fas fa-user"></i> المعلم</span>
+              <span id="m-version-pill" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 8 (v8)</span>
+            </div>
           </div>
         </div>
         <div style="display:flex;gap:6px;align-items:center;">
@@ -236,11 +274,20 @@
     </header>
 
     <main class="container">
-      <!-- 1. الحضور وتقييم الحفظ -->
-      <div id="panel-attendance" class="view-panel active">
+      <!-- 0. تحضير المعلمين (خاص بمشرف الحلقات والمشرف العام) -->
+      <div id="panel-teachers_att" class="view-panel">
         <div class="action-bar">
-          <button type="button" class="btn-sm btn-emerald" onclick="mobileMarkAllPresent()"><i class="fas fa-check-double"></i> تحضير الكل حاضر</button>
-          <button type="button" class="btn-sm btn-amber" onclick="saveAllMobileAttendanceCards()"><i class="fas fa-save"></i> حفظ الكل ورفع للسحابة</button>
+          <button type="button" class="btn-sm btn-emerald" onclick="mobileMarkAllTeachersPresent()"><i class="fas fa-check-double"></i> تحضير جميع المعلمين حاضر</button>
+          <button type="button" class="btn-sm btn-amber" onclick="syncMobileNow(true)"><i class="fas fa-cloud-upload-alt"></i> حفظ ورفع للسحابة</button>
+        </div>
+        <div id="m-teachers-att-list"></div>
+      </div>
+
+      <!-- 1. الحضور وتقييم الحفظ (أو متابعة حضور الطلاب لمشرف الحلقات) -->
+      <div id="panel-attendance" class="view-panel active">
+        <div class="action-bar" id="m-att-action-bar">
+          <button type="button" class="btn-sm btn-emerald" id="btn-m-mark-all-std" onclick="mobileMarkAllPresent()"><i class="fas fa-check-double"></i> تحضير الكل حاضر</button>
+          <button type="button" class="btn-sm btn-amber" id="btn-m-save-all-std" onclick="saveAllMobileAttendanceCards()"><i class="fas fa-save"></i> حفظ الكل ورفع للسحابة</button>
         </div>
         <div id="m-attendance-list"></div>
       </div>
@@ -262,14 +309,17 @@
     </main>
 
     <nav class="bottom-nav">
+      <button type="button" class="bnav-item hidden" id="bnav-teachers_att" onclick="switchMobileTab('teachers_att')">
+        <i class="fas fa-chalkboard-teacher"></i><span>تحضير المعلمين</span>
+      </button>
       <button type="button" class="bnav-item active" id="bnav-attendance" onclick="switchMobileTab('attendance')">
-        <i class="fas fa-book-reader"></i><span>الحضور والحفظ</span>
+        <i class="fas fa-book-reader"></i><span id="bnav-att-label">الحضور والحفظ</span>
       </button>
       <button type="button" class="bnav-item" id="bnav-points" onclick="switchMobileTab('points')">
         <i class="fas fa-star"></i><span>النقاط</span>
       </button>
       <button type="button" class="bnav-item" id="bnav-summary" onclick="switchMobileTab('summary')">
-        <i class="fas fa-trophy"></i><span>الترتيب والطلاب</span>
+        <i class="fas fa-trophy"></i><span id="bnav-summary-label">الترتيب والطلاب</span>
       </button>
     </nav>
   </section>

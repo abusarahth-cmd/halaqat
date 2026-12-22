@@ -94,6 +94,40 @@
     return out;
   }
 
+  // تمييز وفك ترميز سجلات تحضير المعلمين القادمة من تطبيق مشرف الحلقات على الجوال (عبر قناة TATT_)
+  function isTeacherAttendanceLog(log) {
+    if (!log) return false;
+    return String(log.id || '').startsWith('TATT_') || String(log.hifzSurah || '').startsWith('TCH_ATT:');
+  }
+
+  function decodeTeacherAttendanceLog(log) {
+    if (!log) return null;
+    let teacherId = '';
+    let circleId = log.circleId || '';
+    const surah = String(log.hifzSurah || '');
+    if (surah.startsWith('TCH_ATT:')) {
+      const parts = surah.slice(8).split(':');
+      teacherId = parts[0] || '';
+      if (parts[1]) circleId = parts[1];
+    }
+    if (!teacherId && String(log.id || '').startsWith('TATT_')) {
+      const body = String(log.id).slice(5);
+      const lastUnderscore = body.lastIndexOf('_');
+      teacherId = lastUnderscore > 0 ? body.slice(0, lastUnderscore) : body;
+    }
+    if (!teacherId || !log.date) return null;
+    return {
+      id: `${teacherId}_${log.date}`,
+      teacherId,
+      circleId,
+      date: log.date,
+      status: log.status || 'present',
+      notes: log.notes || '',
+      recordedBy: log.recordedBy || 'مشرف الحلقات',
+      updatedAt: log.updatedAt || new Date().toISOString()
+    };
+  }
+
   async function syncSupervisor(state) {
     const cfg = getConfig(state && state.center);
     if (!cfg.configured) {
@@ -104,7 +138,15 @@
     }
 
     const center = state.center;
-    const encodedDaily = (state.dailyLogs || []).map(encodeDailyLogForCloud);
+    const encodedDaily = (state.dailyLogs || []).filter((l) => !isTeacherAttendanceLog(l)).map(encodeDailyLogForCloud);
+    // إرسال بيانات المعلمين (الاسم والحلقات بدون الرقم السري) وسجل تحضيرهم لمشرفي الحلقات على الجوال
+    const teachersMeta = (state.teachers || []).map((t) => ({
+      id: t.id,
+      name: t.name || '',
+      phone: t.phone || '',
+      circleIds: Array.isArray(t.circleIds) ? t.circleIds : (t.circleId ? [t.circleId] : [])
+    }));
+
     const payload = {
       p_center_code: center.centerCode,
       p_sync_secret: center.syncSecret,
@@ -116,7 +158,8 @@
         pin: center.pin || '2129',
         logo: (center.logo && center.logo.length < 180000) ? center.logo : '',
         pointCriteria: state.pointCriteria || [],
-        teacherLogs: (state.teacherLogs || []).slice(-600)
+        teachersMeta,
+        teacherLogs: (state.teacherLogs || []).slice(-800)
       },
       p_supervisors: state.supervisors || [],
       p_circles: state.circles || [],
@@ -132,13 +175,30 @@
       return { success: false, code: 'RPC_ERROR', message: (result && result.error) || 'فشل المزامنة السحابية' };
     }
 
+    let pulledTeacherLogs = 0;
     if (Array.isArray(result.dailyLogs)) {
-      const decoded = result.dailyLogs.map(decodeDailyLogFromCloud);
-      const merged = mergeByIdWithTimestamp(state.dailyLogs, decoded, 'id');
+      const remoteStudentLogs = [];
+      const remoteTeacherLogs = [];
+      result.dailyLogs.forEach((rawLog) => {
+        if (isTeacherAttendanceLog(rawLog)) {
+          const decodedT = decodeTeacherAttendanceLog(rawLog);
+          if (decodedT) remoteTeacherLogs.push(decodedT);
+        } else {
+          remoteStudentLogs.push(decodeDailyLogFromCloud(rawLog));
+        }
+      });
+
+      if (remoteTeacherLogs.length > 0) {
+        pulledTeacherLogs = remoteTeacherLogs.length;
+        state.teacherLogs = mergeByIdWithTimestamp(state.teacherLogs || [], remoteTeacherLogs, 'id');
+      }
+
+      const cleanLocalDaily = (state.dailyLogs || []).filter((l) => !isTeacherAttendanceLog(l));
+      const merged = mergeByIdWithTimestamp(cleanLocalDaily, remoteStudentLogs, 'id');
       // إزالة أي تكرار لنفس (studentId + date)
       const dedup = new Map();
       merged.forEach((l) => {
-        if (!l || !l.studentId || !l.date) return;
+        if (!l || !l.studentId || !l.date || isTeacherAttendanceLog(l)) return;
         const k = `${l.studentId}_${l.date}`;
         const item = Object.assign({}, l, { id: k });
         const ex = dedup.get(k);
@@ -162,6 +222,7 @@
       success: true,
       serverTime: nowIso,
       pulledDaily: (result.dailyLogs || []).length,
+      pulledTeacherLogs,
       pulledPoints: (result.pointLogs || []).length,
       message: 'تمت المزامنة السحابية بنجاح'
     };
@@ -174,6 +235,8 @@
     mergeByIdWithTimestamp,
     encodeDailyLogForCloud,
     decodeDailyLogFromCloud,
+    isTeacherAttendanceLog,
+    decodeTeacherAttendanceLog,
     syncSupervisor
   };
 })(typeof window !== 'undefined' ? window : globalThis);
