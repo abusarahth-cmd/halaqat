@@ -1,4 +1,4 @@
-const CACHE_NAME = 'katateeb-pwa-v3';
+const CACHE_NAME = 'katateeb-pwa-v4';
 const ASSETS = [
   './',
   './index.html',

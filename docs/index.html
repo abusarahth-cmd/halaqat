@@ -165,6 +165,11 @@
       <h1>كتاتيب — بوابة الجوال</h1>
       <p>دخول المعلمين والمشرفين لمتابعة الحلقات</p>
 
+      <div id="saved-creds-banner" class="hidden" style="background:rgba(251,191,36,0.2);border:1px solid rgba(251,191,36,0.5);border-radius:0.8rem;padding:0.65rem 0.85rem;margin-bottom:0.85rem;font-size:0.82rem;color:#fef3c7;display:flex;align-items:center;justify-content:space-between;gap:6px;">
+        <span id="saved-creds-label" style="font-weight:800;">✓ بياناتك محفوظة — اضغط تسجيل الدخول مباشرة</span>
+        <button type="button" onclick="clearSavedMobileCreds()" style="background:rgba(220,38,38,0.85);color:#fff;border:none;border-radius:6px;padding:3px 8px;font-size:0.74rem;font-weight:800;cursor:pointer;">حساب آخر</button>
+      </div>
+
       <div class="field">
         <label>رمز المجمع (يُؤخذ من المشرف):</label>
         <input type="text" id="inp-center-code" dir="ltr" placeholder="KTB-XXXX" style="text-transform: uppercase;">
@@ -173,6 +178,11 @@
         <label>الرقم السري الخاص بك:</label>
         <input type="password" id="inp-pin" inputmode="numeric" placeholder="••••" onkeydown="if(event.key==='Enter') handleMobileLogin()">
       </div>
+
+      <label style="display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:0.95rem;font-size:0.85rem;font-weight:700;color:#fde68a;cursor:pointer;">
+        <input type="checkbox" id="chk-remember-mobile" checked style="width:18px;height:18px;accent-color:#f59e0b;cursor:pointer;">
+        <span>حفظ رمز المجمع والرقم السري للدخول بضغطة زر</span>
+      </label>
 
       <div id="cloud-advanced-box" class="hidden" style="margin-top: 0.5rem;">
         <div class="field">

@@ -11,6 +11,7 @@
   'use strict';
 
   const SESSION_KEY = 'katateeb_mobile_session_v1';
+  const SAVED_CREDS_KEY = 'katateeb_mobile_saved_creds_v1';
   const PENDING_KEY = 'katateeb_mobile_pending_v1';
   const CLOUD_CFG_KEY = 'katateeb_mobile_cloud_cfg_v1';
 
@@ -100,12 +101,48 @@
     return json;
   }
 
+  function loadSavedCreds() {
+    try {
+      const raw = localStorage.getItem(SAVED_CREDS_KEY);
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch (e) { return null; }
+  }
+
+  function applySavedCredsToLoginForm() {
+    const saved = loadSavedCreds();
+    const banner = document.getElementById('saved-creds-banner');
+    const lbl = document.getElementById('saved-creds-label');
+    const cInp = document.getElementById('inp-center-code');
+    const pInp = document.getElementById('inp-pin');
+    if (saved && saved.centerCode && saved.pin) {
+      if (cInp && !cInp.value) cInp.value = saved.centerCode;
+      if (pInp && !pInp.value) pInp.value = saved.pin;
+      if (lbl) lbl.textContent = saved.userName ? `✓ محفوظ: ${saved.userName} — اضغط دخول مباشرة` : '✓ بياناتك محفوظة — اضغط تسجيل الدخول مباشرة';
+      if (banner) banner.classList.remove('hidden');
+    } else if (banner) {
+      banner.classList.add('hidden');
+    }
+  }
+
+  window.clearSavedMobileCreds = function () {
+    localStorage.removeItem(SAVED_CREDS_KEY);
+    const cInp = document.getElementById('inp-center-code');
+    const pInp = document.getElementById('inp-pin');
+    if (cInp) cInp.value = '';
+    if (pInp) pInp.value = '';
+    const banner = document.getElementById('saved-creds-banner');
+    if (banner) banner.classList.add('hidden');
+    toast('تم مسح البيانات المحفوظة، يمكنك إدخال حساب آخر');
+  };
+
   function parseQueryParams() {
     const q = new URLSearchParams(window.location.search);
     const c = q.get('c'), u = q.get('u'), k = q.get('k'), p = q.get('p');
     if (u && k) saveCloudCfg(u, k);
     if (c) document.getElementById('inp-center-code').value = c.toUpperCase();
     if (p) document.getElementById('inp-pin').value = p;
+    applySavedCredsToLoginForm();
     const cfg = getSavedCloudCfg();
     document.getElementById('inp-cloud-url').value = cfg.url;
     document.getElementById('inp-cloud-key').value = cfg.key;
@@ -152,6 +189,17 @@
         lastSyncAt: res.serverTime || new Date().toISOString()
       };
       persistLocal();
+      const remCb = document.getElementById('chk-remember-mobile');
+      if (!remCb || remCb.checked) {
+        localStorage.setItem(SAVED_CREDS_KEY, JSON.stringify({
+          centerCode,
+          pin,
+          userName: res.userName || '',
+          role: res.role || ''
+        }));
+      } else {
+        localStorage.removeItem(SAVED_CREDS_KEY);
+      }
       enterAppView();
       toast(`أهلاً بك ${session.userName}`);
     } catch (err) {
@@ -192,6 +240,7 @@
     session = null;
     document.getElementById('app-view').classList.add('hidden');
     document.getElementById('login-view').classList.remove('hidden');
+    applySavedCredsToLoginForm();
   };
 
   window.switchMobileTab = function (tab) {

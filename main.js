@@ -43,6 +43,7 @@ try {
 }
 
 const backupFilePath = path.join(dataDir, 'backup_data.json');
+const updateNotesFilePath = path.join(dataDir, 'last_update_notes.json');
 
 let mainWindow;
 let isQuittingApp = false;
@@ -123,7 +124,8 @@ function translateUpdaterError(err) {
 }
 
 function setupAutoUpdater() {
-  autoUpdater.autoDownload = false;
+  // تحميل وتثبيت تلقائي مباشر فور توفر أي تحديث جديد بدون انتظار نقر المستخدم
+  autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.autoRunAppAfterInstall = true;
   autoUpdater.allowDowngrade = false;
@@ -143,21 +145,25 @@ function setupAutoUpdater() {
 
   autoUpdater.on('update-available', (info) => {
     isCheckingForUpdate = false;
+    isDownloadingUpdate = true;
     const verInfo = formatDisplayVersion(info && info.version);
     let notes = '';
     if (info && info.releaseNotes) {
       if (typeof info.releaseNotes === 'string') {
-        notes = info.releaseNotes;
+        notes = info.releaseNotes.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
       } else if (Array.isArray(info.releaseNotes)) {
-        notes = info.releaseNotes.map((n) => (n && n.note ? n.note : '')).filter(Boolean).join('\n');
+        notes = info.releaseNotes.map((n) => (n && n.note ? String(n.note).replace(/<[^>]+>/g, ' ') : '')).filter(Boolean).join('\n');
       }
     }
+    try {
+      fs.writeFileSync(updateNotesFilePath, JSON.stringify({ version: verInfo.raw, notes }, null, 2), 'utf8');
+    } catch (e) {}
     emitUpdateState({
-      status: 'available',
+      status: 'downloading',
       availableVersion: verInfo,
       releaseNotes: notes,
       percent: 0,
-      message: `يتوفر تحديث جديد (${verInfo.arabic} - ${verInfo.short}) جاهز للتحميل.`,
+      message: `تم العثور على ${verInfo.arabic} (${verInfo.short}) — جاري التحميل والتحديث تلقائياً...`,
       silent: false
     });
     isManualUpdateCheck = false;
@@ -185,7 +191,7 @@ function setupAutoUpdater() {
       transferred: (progressObj && progressObj.transferred) || 0,
       total: (progressObj && progressObj.total) || 0,
       bytesPerSecond: (progressObj && progressObj.bytesPerSecond) || 0,
-      message: `جاري تحميل التحديث... ${pct}%`,
+      message: `جاري تحميل التحديث تلقائياً... ${pct}%`,
       silent: false
     });
   });
@@ -198,9 +204,15 @@ function setupAutoUpdater() {
       status: 'downloaded',
       availableVersion: verInfo,
       percent: 100,
-      message: `تم تحميل ${verInfo.arabic} (${verInfo.short}) بنجاح وهو جاهز للتثبيت الآن.`,
+      message: `اكتمل تحميل ${verInfo.arabic} (${verInfo.short}) — جاري التثبيت وإعادة التشغيل تلقائياً الآن...`,
       silent: false
     });
+    // التثبيت التلقائي الفوري بعد ثانيتين لضمان حفظ بيانات المستخدم
+    setTimeout(() => {
+      if (!isInstallingUpdate) {
+        performSilentAutoInstall();
+      }
+    }, 2200);
   });
 
   autoUpdater.on('error', (err) => {
@@ -214,6 +226,35 @@ function setupAutoUpdater() {
       message: translateUpdaterError(err),
       silent: !wasManual && !wasDownloading
     });
+  });
+}
+
+function performSilentAutoInstall() {
+  if (!app.isPackaged || isInstallingUpdate) return;
+  isInstallingUpdate = true;
+  isQuittingApp = true;
+  if (updateCheckInterval) { clearInterval(updateCheckInterval); updateCheckInterval = null; }
+  if (waCheckInterval) { clearInterval(waCheckInterval); waCheckInterval = null; }
+  setImmediate(() => {
+    try { app.releaseSingleInstanceLock(); } catch (e) {}
+    try {
+      BrowserWindow.getAllWindows().forEach((w) => {
+        try {
+          if (!w.isDestroyed()) {
+            w.removeAllListeners('close');
+            w.removeAllListeners('closed');
+            w.destroy();
+          }
+        } catch (e) {}
+      });
+    } catch (e) {}
+    waWindow = null;
+    mainWindow = null;
+    try { autoUpdater.quitAndInstall(true, true); } catch (e) {}
+    setTimeout(() => {
+      try { app.exit(0); } catch (e) {}
+      try { process.exit(0); } catch (e) {}
+    }, 350);
   });
 }
 
@@ -1352,7 +1393,13 @@ if (ipcMain) {
 
   // معالجات نظام التحديث التلقائي أونلاين
   ipcMain.handle('updater-get-state', async () => {
-    return updateState;
+    let savedNotes = null;
+    try {
+      if (fs.existsSync(updateNotesFilePath)) {
+        savedNotes = JSON.parse(fs.readFileSync(updateNotesFilePath, 'utf8'));
+      }
+    } catch (e) {}
+    return Object.assign({}, updateState, { savedReleaseNotes: savedNotes });
   });
 
   ipcMain.handle('updater-check', async (event, opts) => {
@@ -1396,57 +1443,8 @@ if (ipcMain) {
     if (!app.isPackaged) {
       return { success: false, error: 'التحديث التلقائي يعمل في النسخة المثبّتة فقط' };
     }
-    try {
-      isInstallingUpdate = true;
-      isQuittingApp = true;
-      if (updateCheckInterval) {
-        clearInterval(updateCheckInterval);
-        updateCheckInterval = null;
-      }
-      if (waCheckInterval) {
-        clearInterval(waCheckInterval);
-        waCheckInterval = null;
-      }
-
-      setImmediate(() => {
-        // 1. تحرير قفل النسخة الوحيدة حتى لا يتعارض مع إعادة التشغيل بعد التحديث
-        try {
-          app.releaseSingleInstanceLock();
-        } catch (e) {}
-
-        // 2. إغلاق وتدمير جميع النوافذ (الرئيسية والواتساب) فوراً لمنع بقاء العملية مفتوحة وتعثر التحديث
-        try {
-          BrowserWindow.getAllWindows().forEach((w) => {
-            try {
-              if (!w.isDestroyed()) {
-                w.removeAllListeners('close');
-                w.removeAllListeners('closed');
-                w.destroy();
-              }
-            } catch (e) {}
-          });
-        } catch (e) {}
-        waWindow = null;
-        mainWindow = null;
-
-        // 3. تشغيل التحديث بصمت تام (isSilent = true) دون ظهور شاشات التنصيب مع إعادة التشغيل التلقائي (isForceRunAfter = true)
-        try {
-          autoUpdater.quitAndInstall(true, true);
-        } catch (e) {
-          console.error('quitAndInstall error:', e);
-        }
-
-        // 4. ضمان إنهاء العملية الأم وجميع العمليات الفرعية فوراً بعد إطلاق المثبّت الصامت
-        setTimeout(() => {
-          try { app.exit(0); } catch (e) {}
-          try { process.exit(0); } catch (e) {}
-        }, 350);
-      });
-      return { success: true };
-    } catch (err) {
-      isInstallingUpdate = false;
-      return { success: false, error: err.message };
-    }
+    performSilentAutoInstall();
+    return { success: true };
   });
 }
 

@@ -13,8 +13,28 @@
 
   const STORAGE_KEY = 'katateeb_app_data_v1';
   const TERMS_KEY = 'katateeb_terms_accepted_v1';
+  const SAVED_DESKTOP_PINS_KEY = 'katateeb_desktop_saved_pins_v1';
+  const LAST_SEEN_VER_KEY = 'katateeb_last_seen_version_v1';
   const ATTENDANCE_POINTS_PER_DAY = 5;
   const DEFAULT_MOTIVATION_POINTS = 5;
+
+  const BUILTIN_CHANGELOGS = {
+    '3.0.0': [
+      'إضافة زر «معاينة وطباعة تقرير احترافي» في جميع التبويبات (لوحة التحكم، الحلقات، المعلمين، المشرفين، الطلاب، الحضور، الحفظ، نقاط التحفيز، التميز، والتقارير).',
+      'نافذة معاينة طباعة احترافية لكل تقرير مع خيارات الطباعة الفورية، حفظ PDF، حفظ Word، وتبديل اتجاه الورقة (عمودي / أفقي).',
+      'حفظ رمز المجمع والرقم السري تلقائياً للمعلمين ومشرفي الحلقات في الجوال والكمبيوتر للدخول بضغطة زر واحدة بدون إعادة إدخال.',
+      'ترقية التحديث التلقائي ليحمّل ويثبّت التحديثات الجديدة مباشرة مع عرض رسالة لمرة واحدة توضّح ما تم تحديثه.'
+    ]
+  };
+
+  let currentPrintPreview = {
+    title: 'تقرير كتاتيب',
+    fileBase: 'تقرير_كتاتيب',
+    bodyHtml: '',
+    landscape: false,
+    isRawHtml: false,
+    rawHtml: ''
+  };
 
   let currentSession = {
     role: 'admin',          // 'admin' | 'supervisor' | 'teacher'
@@ -383,6 +403,30 @@
   // =========================================================================
   // 3. شاشة الاتفاقية والدخول والصلاحيات
   // =========================================================================
+  function getSavedDesktopPins() {
+    try { return JSON.parse(localStorage.getItem(SAVED_DESKTOP_PINS_KEY) || '{}') || {}; } catch (e) { return {}; }
+  }
+
+  function applySavedDesktopPinForRole(role) {
+    const pins = getSavedDesktopPins();
+    const inp = document.getElementById('unlock-pin-input');
+    const clearBtn = document.getElementById('btn-clear-saved-pin');
+    const saved = pins[role] || '';
+    if (inp) inp.value = saved;
+    if (clearBtn) clearBtn.style.display = saved ? 'inline-block' : 'none';
+  }
+
+  window.clearSavedDesktopPin = function () {
+    const pins = getSavedDesktopPins();
+    delete pins[selectedLoginRole];
+    localStorage.setItem(SAVED_DESKTOP_PINS_KEY, JSON.stringify(pins));
+    const inp = document.getElementById('unlock-pin-input');
+    if (inp) { inp.value = ''; inp.focus(); }
+    const clearBtn = document.getElementById('btn-clear-saved-pin');
+    if (clearBtn) clearBtn.style.display = 'none';
+    showToast('تم مسح الرقم السري المحفوظ لهذه الصفة', 'info');
+  };
+
   function initTermsAndLock() {
     const accepted = localStorage.getItem(TERMS_KEY) === 'true';
     const termsEl = document.getElementById('terms-screen');
@@ -392,6 +436,7 @@
       lockEl.classList.remove('hidden');
       const sub = document.getElementById('lock-center-subtitle');
       if (sub && appData.center.name) sub.textContent = appData.center.name;
+      applySavedDesktopPinForRole(selectedLoginRole);
     }
   }
 
@@ -417,8 +462,9 @@
     }
     const err = document.getElementById('lock-error');
     if (err) err.style.display = 'none';
+    applySavedDesktopPinForRole(role);
     const inp = document.getElementById('unlock-pin-input');
-    if (inp) { inp.value = ''; inp.focus(); }
+    if (inp) inp.focus();
   };
 
   window.unlockApp = function () {
@@ -469,12 +515,22 @@
     }
 
     if (err) err.style.display = 'none';
+    const remCb = document.getElementById('remember-desktop-pin-cb');
+    const pins = getSavedDesktopPins();
+    if (!remCb || remCb.checked) {
+      pins[selectedLoginRole] = entered;
+    } else {
+      delete pins[selectedLoginRole];
+    }
+    localStorage.setItem(SAVED_DESKTOP_PINS_KEY, JSON.stringify(pins));
+
     if (inp) inp.value = '';
     const lockEl = document.getElementById('lock-screen');
     if (lockEl) lockEl.classList.add('hidden');
 
     applyRoleVisibility();
     refreshAllUI();
+    setTimeout(() => checkAndShowWhatsNewModal(), 450);
 
     if (currentSession.role === 'supervisor') {
       switchTab('attendance');
@@ -497,8 +553,9 @@
   window.lockApp = function () {
     const lockEl = document.getElementById('lock-screen');
     if (lockEl) lockEl.classList.remove('hidden');
+    applySavedDesktopPinForRole(selectedLoginRole);
     const inp = document.getElementById('unlock-pin-input');
-    if (inp) { inp.value = ''; inp.focus(); }
+    if (inp) inp.focus();
   };
 
   window.exitApp = function () {
@@ -2398,20 +2455,321 @@
     }
   };
 
-  function buildPrintableHtml(title, bodyHtml) {
+  function buildPrintableHtml(title, bodyHtml, landscape) {
     const logo = appData.center.logo || '';
+    const org = appData.center.organization || 'تحفيظ القرآن الكريم';
+    const sup = appData.center.generalSupervisor || 'المشرف العام';
     return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="UTF-8"><style>
-      body{font-family:'Tajawal',Tahoma,Arial,sans-serif;direction:rtl;color:#1f2937;padding:24px;}
-      .hdr{display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid #047857;padding-bottom:12px;margin-bottom:18px;}
-      .hdr h2{margin:0;color:#064e3b;font-size:20px;} .hdr p{margin:4px 0 0;color:#64748b;font-size:13px;}
-      table{width:100%;border-collapse:collapse;margin-top:10px;font-size:13px;}
-      th{background:#064e3b;color:#fff;padding:8px;border:1px solid #064e3b;text-align:right;}
-      td{padding:7px 8px;border:1px solid #cbd5e1;} tr:nth-child(even){background:#f8fafc;}
+      @page { size: A4 ${landscape ? 'landscape' : 'portrait'}; margin: 12mm; }
+      * { box-sizing: border-box; font-family: 'Tajawal', Tahoma, Arial, sans-serif; }
+      body { direction: rtl; color: #1f2937; margin: 0; padding: 18px 22px; background: #fff; }
+      .report-header {
+        display: flex; justify-content: space-between; align-items: center; gap: 14px;
+        border-bottom: 3px solid #064e3b; padding-bottom: 12px; margin-bottom: 14px;
+      }
+      .rh-right h2 { margin: 0; color: #064e3b; font-size: 19px; font-weight: 900; }
+      .rh-right p { margin: 3px 0 0; color: #475569; font-size: 12.5px; font-weight: 700; }
+      .rh-center { text-align: center; }
+      .rh-center .bism { color: #047857; font-weight: 800; font-size: 14px; margin-bottom: 3px; }
+      .rh-center .rtitle {
+        display: inline-block; background: linear-gradient(135deg, #064e3b, #047857); color: #fef3c7;
+        padding: 4px 18px; border-radius: 999px; font-size: 14px; font-weight: 800; border: 1.5px solid #d97706;
+      }
+      .kpi-strip { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+      .kpi-box {
+        flex: 1; min-width: 110px; background: #f3f7f4; border: 1px solid #cce3d4;
+        border-right: 4px solid #047857; border-radius: 8px; padding: 8px 12px;
+      }
+      .kpi-box span { display: block; font-size: 11px; color: #64748b; font-weight: 700; }
+      .kpi-box strong { font-size: 17px; color: #064e3b; font-weight: 900; }
+      .sec-heading { font-size: 14px; font-weight: 900; color: #064e3b; margin: 14px 0 6px; padding-right: 8px; border-right: 4px solid #d97706; }
+      table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 12.5px; }
+      th { background: #064e3b; color: #fff; padding: 7px 8px; border: 1px solid #064e3b; text-align: right; font-weight: 800; }
+      td { padding: 6px 8px; border: 1px solid #cbd5e1; }
+      tr:nth-child(even) { background: #f8fcf9; }
+      .gold-cell { font-weight: 900; color: #92400e; background: #fffbeb; }
+      .report-footer {
+        margin-top: 22px; padding-top: 10px; border-top: 1.5px dashed #cbd5e1;
+        display: flex; justify-content: space-between; font-size: 12px; font-weight: 800; color: #064e3b;
+      }
+      @media print { body { padding: 0; } }
     </style></head><body>
-      <div class="hdr"><div><h2>${escapeHtml(appData.center.name)}</h2><p>${escapeHtml(appData.center.organization || '')} — ${escapeHtml(title)}</p></div>${logo ? `<img src="${logo}" style="width:60px;height:60px;object-fit:contain;">` : ''}</div>
+      <div class="report-header">
+        <div class="rh-right">
+          <h2>${escapeHtml(appData.center.name || 'مجمع كتاتيب')}</h2>
+          <p>${escapeHtml(org)} — رمز المجمع: ${escapeHtml(appData.center.centerCode)}</p>
+        </div>
+        <div class="rh-center">
+          <div class="bism">بسم الله الرحمن الرحيم</div>
+          <div class="rtitle">${escapeHtml(title)}</div>
+        </div>
+        <div>${logo ? `<img src="${logo}" style="width:58px;height:58px;object-fit:contain;border-radius:10px;border:1.5px solid #d97706;">` : `<div style="width:52px;height:52px;border-radius:10px;background:#064e3b;color:#fbbf24;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:22px;">📖</div>`}</div>
+      </div>
       ${bodyHtml}
+      <div class="report-footer">
+        <div>تاريخ الطباعة: ${todayStr()}</div>
+        <div style="color:#b45309;">نظام كتاتيب لإدارة حلقات التحفيظ</div>
+        <div>المشرف العام: ${escapeHtml(sup)}</div>
+      </div>
     </body></html>`;
   }
+
+  function renderPrintPreviewFrame() {
+    const iframe = document.getElementById('print-preview-iframe');
+    const lbl = document.getElementById('print-orientation-lbl');
+    const toggleBtn = document.getElementById('btn-toggle-orientation');
+    if (lbl) lbl.textContent = currentPrintPreview.landscape ? 'اتجاه: أفقي' : 'اتجاه: عمودي';
+    if (toggleBtn) toggleBtn.style.display = currentPrintPreview.isRawHtml ? 'none' : 'inline-flex';
+    const fullHtml = currentPrintPreview.isRawHtml
+      ? currentPrintPreview.rawHtml
+      : buildPrintableHtml(currentPrintPreview.title, currentPrintPreview.bodyHtml, currentPrintPreview.landscape);
+    if (iframe) iframe.srcdoc = fullHtml;
+    return fullHtml;
+  }
+
+  window.openPrintPreview = function (title, bodyHtml, fileBase, landscape, rawHtml) {
+    currentPrintPreview = {
+      title: title || 'تقرير كتاتيب',
+      fileBase: fileBase || `تقرير_كتاتيب_${todayStr()}`,
+      bodyHtml: bodyHtml || '',
+      landscape: Boolean(landscape),
+      isRawHtml: Boolean(rawHtml),
+      rawHtml: rawHtml || ''
+    };
+    document.getElementById('print-preview-title').innerHTML = `<i class="fas fa-print"></i> معاينة الطباعة — ${escapeHtml(currentPrintPreview.title)}`;
+    renderPrintPreviewFrame();
+    openModal('modal-print-preview');
+  };
+
+  window.togglePrintPreviewOrientation = function () {
+    if (currentPrintPreview.isRawHtml) return;
+    currentPrintPreview.landscape = !currentPrintPreview.landscape;
+    renderPrintPreviewFrame();
+  };
+
+  window.printPreviewIframeNow = function () {
+    const iframe = document.getElementById('print-preview-iframe');
+    if (iframe && iframe.contentWindow) {
+      iframe.contentWindow.focus();
+      iframe.contentWindow.print();
+    }
+  };
+
+  window.savePrintPreviewAsPDF = async function () {
+    const html = renderPrintPreviewFrame();
+    await saveHtmlAsDoc(html, 'pdf', currentPrintPreview.fileBase, currentPrintPreview.landscape);
+  };
+
+  window.savePrintPreviewAsWord = async function () {
+    const html = renderPrintPreviewFrame();
+    await saveHtmlAsDoc(html, 'word', currentPrintPreview.fileBase, currentPrintPreview.landscape);
+  };
+
+  // مولد تقارير احترافية لكل تبويب في البرنامج مع معاينة فورية للطباعة
+  window.openTabPrintPreview = function (tabType) {
+    const today = todayStr();
+
+    if (tabType === 'dashboard') {
+      const cFilter = (document.getElementById('dash-circle-filter') || {}).value || 'all';
+      const students = getAccessibleStudents(cFilter);
+      const circles = cFilter === 'all' ? getAccessibleCircles() : getAccessibleCircles().filter((c) => c.id === cFilter);
+      const ranked = students.map((s) => ({ s, cName: (getCircleById(s.circleId) || {}).name || 'غير مسند', exc: getStudentExcellence(s.id) }))
+        .sort((a, b) => b.exc.grandTotal - a.exc.grandTotal);
+      const perfect = ranked.filter((x) => x.exc.absentDays === 0);
+      const absentTop = ranked.filter((x) => x.exc.absentDays > 0).sort((a, b) => b.exc.absentDays - a.exc.absentDays);
+
+      const body = `
+        <div class="kpi-strip">
+          <div class="kpi-box"><span>عدد الحلقات</span><strong>${circles.length}</strong></div>
+          <div class="kpi-box"><span>إجمالي الطلاب</span><strong>${students.length}</strong></div>
+          <div class="kpi-box"><span>المواظبون (0 غياب)</span><strong>${perfect.length}</strong></div>
+          <div class="kpi-box"><span>إجمالي نقاط التميز</span><strong>${ranked.reduce((a, x) => a + x.exc.grandTotal, 0)}</strong></div>
+        </div>
+        <div class="sec-heading">أولاً: أوائل التميز الشامل</div>
+        <table><thead><tr><th>المركز</th><th>الطالب</th><th>الحلقة</th><th>الحضور (×5)</th><th>الحفظ</th><th>التحفيز (×5)</th><th>المجموع</th></tr></thead><tbody>
+          ${ranked.slice(0, 20).map((r, i) => `<tr><td>${i + 1}</td><td><strong>${escapeHtml(r.s.name)}</strong></td><td>${escapeHtml(r.cName)}</td><td>${r.exc.attendancePoints}</td><td>${r.exc.hifzPoints}</td><td>${r.exc.motivationPoints}</td><td class="gold-cell">${r.exc.grandTotal}</td></tr>`).join('') || '<tr><td colspan="7" style="text-align:center;">لا توجد بيانات</td></tr>'}
+        </tbody></table>
+        <div class="sec-heading">ثانياً: الطلاب الأكثر غياباً</div>
+        <table><thead><tr><th>#</th><th>الطالب</th><th>الحلقة</th><th>أيام الغياب</th><th>جوال ولي الأمر</th></tr></thead><tbody>
+          ${absentTop.slice(0, 15).map((r, i) => `<tr><td>${i + 1}</td><td>${escapeHtml(r.s.name)}</td><td>${escapeHtml(r.cName)}</td><td><strong>${r.exc.absentDays}</strong></td><td dir="ltr">${escapeHtml(r.s.guardianPhone || '---')}</td></tr>`).join('') || '<tr><td colspan="5" style="text-align:center;">لا يوجد غياب مسجل</td></tr>'}
+        </tbody></table>
+      `;
+      return openPrintPreview('التقرير الإحصائي العام للمجمع', body, `التقرير_العام_كتاتيب_${today}`, false);
+    }
+
+    if (tabType === 'circles') {
+      const circles = getAccessibleCircles();
+      const body = `
+        <div class="kpi-strip">
+          <div class="kpi-box"><span>إجمالي الحلقات</span><strong>${circles.length}</strong></div>
+          <div class="kpi-box"><span>إجمالي الطلاب المسندين</span><strong>${appData.students.filter((s) => s.circleId).length}</strong></div>
+        </div>
+        <table><thead><tr><th>#</th><th>اسم الحلقة</th><th>الفترة</th><th>الموقع</th><th>المعلم المسند</th><th>عدد الطلاب</th><th>السعة</th></tr></thead><tbody>
+          ${circles.map((c, i) => {
+            const t = getTeacherForCircle(c.id);
+            const cnt = appData.students.filter((s) => s.circleId === c.id).length;
+            return `<tr><td>${i + 1}</td><td><strong>${escapeHtml(c.name)}</strong></td><td>${escapeHtml(c.period || 'العصر')}</td><td>${escapeHtml(c.location || '---')}</td><td>${escapeHtml(t ? t.name : '---')}</td><td>${cnt}</td><td>${c.targetCapacity || 20}</td></tr>`;
+          }).join('') || '<tr><td colspan="7" style="text-align:center;">لا توجد حلقات</td></tr>'}
+        </tbody></table>
+      `;
+      return openPrintPreview('كشف حلقات التحفيظ وبياناتها', body, `كشف_الحلقات_${today}`, false);
+    }
+
+    if (tabType === 'teachers') {
+      const teachers = getAccessibleTeachers();
+      const body = `
+        <div class="kpi-strip"><div class="kpi-box"><span>إجمالي المعلمين</span><strong>${teachers.length}</strong></div></div>
+        <table><thead><tr><th>#</th><th>اسم المعلم</th><th>رقم الجوال</th><th>الحلقة المسندة</th><th>عدد طلاب الحلقة</th></tr></thead><tbody>
+          ${teachers.map((t, i) => {
+            const cIds = Array.isArray(t.circleIds) ? t.circleIds : (t.circleId ? [t.circleId] : []);
+            const cNames = cIds.map((id) => (getCircleById(id) || {}).name).filter(Boolean).join('، ') || '---';
+            const cnt = appData.students.filter((s) => cIds.includes(s.circleId)).length;
+            return `<tr><td>${i + 1}</td><td><strong>${escapeHtml(t.name)}</strong></td><td dir="ltr">${escapeHtml(t.phone || '---')}</td><td>${escapeHtml(cNames)}</td><td>${cnt}</td></tr>`;
+          }).join('') || '<tr><td colspan="5" style="text-align:center;">لا يوجد معلمون</td></tr>'}
+        </tbody></table>
+      `;
+      return openPrintPreview('كشف معلمي الحلقات', body, `كشف_المعلمين_${today}`, false);
+    }
+
+    if (tabType === 'supervisors') {
+      const sups = appData.supervisors;
+      const body = `
+        <div class="kpi-strip"><div class="kpi-box"><span>عدد مشرفي الحلقات</span><strong>${sups.length}</strong></div></div>
+        <table><thead><tr><th>#</th><th>اسم المشرف</th><th>رقم الجوال</th><th>الحلقات المسندة للمتابعة</th></tr></thead><tbody>
+          ${sups.map((s, i) => {
+            const assigned = (!s.circleIds || s.circleIds.length === 0) ? 'جميع الحلقات' : s.circleIds.map((id) => (getCircleById(id) || {}).name).filter(Boolean).join('، ');
+            return `<tr><td>${i + 1}</td><td><strong>${escapeHtml(s.name)}</strong></td><td dir="ltr">${escapeHtml(s.phone || '---')}</td><td>${escapeHtml(assigned)}</td></tr>`;
+          }).join('') || '<tr><td colspan="4" style="text-align:center;">لا يوجد مشرفون</td></tr>'}
+        </tbody></table>
+      `;
+      return openPrintPreview('كشف مشرفي الحلقات', body, `كشف_المشرفين_${today}`, false);
+    }
+
+    if (tabType === 'students') {
+      const cFilter = (document.getElementById('std-circle-filter') || {}).value || 'all';
+      const label = cFilter === 'all' ? 'جميع الحلقات' : cFilter === 'unassigned' ? 'الطلاب غير المسندين' : ((getCircleById(cFilter) || {}).name || '');
+      const list = getAccessibleStudents(cFilter);
+      const body = `
+        <div class="kpi-strip"><div class="kpi-box"><span>النطاق</span><strong>${escapeHtml(label)}</strong></div><div class="kpi-box"><span>عدد الطلاب</span><strong>${list.length}</strong></div></div>
+        <table><thead><tr><th>#</th><th>اسم الطالب</th><th>الهوية الوطنية</th><th>جوال ولي الأمر</th><th>الحلقة المسندة</th><th>التميز الكلي</th><th>الغياب</th></tr></thead><tbody>
+          ${list.map((s, i) => {
+            const exc = getStudentExcellence(s.id);
+            const cName = (getCircleById(s.circleId) || {}).name || 'غير مسند';
+            return `<tr><td>${i + 1}</td><td><strong>${escapeHtml(s.name)}</strong></td><td dir="ltr">${escapeHtml(s.nationalId || '---')}</td><td dir="ltr">${escapeHtml(s.guardianPhone || '---')}</td><td>${escapeHtml(cName)}</td><td class="gold-cell">${exc.grandTotal}</td><td>${exc.absentDays}</td></tr>`;
+          }).join('') || '<tr><td colspan="7" style="text-align:center;">لا يوجد طلاب</td></tr>'}
+        </tbody></table>
+      `;
+      return openPrintPreview(`كشف بيانات الطلاب (${label})`, body, `كشف_الطلاب_${today}`, true);
+    }
+
+    if (tabType === 'attendance_students') {
+      const cFilter = (document.getElementById('att-circle-select') || {}).value || 'all';
+      const date = (document.getElementById('att-date-input') || {}).value || today;
+      const label = cFilter === 'all' ? 'جميع الحلقات' : ((getCircleById(cFilter) || {}).name || '');
+      const list = getAccessibleStudents(cFilter);
+      let presToday = 0, absToday = 0;
+      const rows = list.map((s, i) => {
+        const log = appData.dailyLogs.find((x) => x.id === `${s.id}_${date}`) || {};
+        if (log.status === 'present' || log.status === 'late') presToday++;
+        else if (log.status === 'absent') absToday++;
+        const stText = log.status === 'present' ? 'حاضر' : log.status === 'absent' ? 'غائب' : log.status === 'late' ? 'متأخر' : log.status === 'excused' ? 'مستأذن' : 'غير مسجل';
+        const stats = getStudentAttendanceStats(s.id);
+        const cName = (getCircleById(s.circleId) || {}).name || '---';
+        return `<tr><td>${i + 1}</td><td><strong>${escapeHtml(s.name)}</strong></td><td>${escapeHtml(cName)}</td><td>${stText}</td><td>${stats.attendedDays}</td><td class="gold-cell">${stats.attendancePoints}</td><td>${stats.absent}</td></tr>`;
+      }).join('');
+      const body = `
+        <div class="kpi-strip">
+          <div class="kpi-box"><span>التاريخ</span><strong>${date}</strong></div>
+          <div class="kpi-box"><span>إجمالي الطلاب</span><strong>${list.length}</strong></div>
+          <div class="kpi-box"><span>الحضور اليوم</span><strong>${presToday}</strong></div>
+          <div class="kpi-box"><span>الغياب اليوم</span><strong>${absToday}</strong></div>
+        </div>
+        <table><thead><tr><th>#</th><th>اسم الطالب</th><th>الحلقة</th><th>حالة يوم ${date}</th><th>إجمالي الحضور</th><th>نقاط الحضور (×5)</th><th>إجمالي الغياب</th></tr></thead><tbody>${rows || '<tr><td colspan="7" style="text-align:center;">لا توجد بيانات</td></tr>'}</tbody></table>
+      `;
+      return openPrintPreview(`تقرير حركة حضور الطلاب (${label})`, body, `تقرير_حضور_الطلاب_${date}`, false);
+    }
+
+    if (tabType === 'attendance_teachers') {
+      const date = (document.getElementById('att-date-input') || {}).value || today;
+      const teachers = getAccessibleTeachers();
+      const rows = teachers.map((t, i) => {
+        const log = appData.teacherLogs.find((x) => x.id === `${t.id}_${date}`) || {};
+        const stText = log.status === 'present' ? 'حاضر' : log.status === 'absent' ? 'غائب' : log.status === 'late' ? 'متأخر' : log.status === 'excused' ? 'مستأذن' : 'غير مسجل';
+        const stats = getTeacherAttendanceStats(t.id);
+        const cIds = Array.isArray(t.circleIds) ? t.circleIds : (t.circleId ? [t.circleId] : []);
+        const cNames = cIds.map((id) => (getCircleById(id) || {}).name).filter(Boolean).join('، ') || '---';
+        return `<tr><td>${i + 1}</td><td><strong>${escapeHtml(t.name)}</strong></td><td>${escapeHtml(cNames)}</td><td>${stText}</td><td>${stats.attendedDays}</td><td>${stats.absent}</td><td>${escapeHtml(log.notes || '---')}</td></tr>`;
+      }).join('');
+      const body = `
+        <div class="kpi-strip"><div class="kpi-box"><span>التاريخ</span><strong>${date}</strong></div><div class="kpi-box"><span>عدد المعلمين</span><strong>${teachers.length}</strong></div></div>
+        <table><thead><tr><th>#</th><th>اسم المعلم</th><th>الحلقة</th><th>حالة اليوم</th><th>أيام الحضور</th><th>أيام الغياب</th><th>ملاحظة</th></tr></thead><tbody>${rows || '<tr><td colspan="7" style="text-align:center;">لا توجد بيانات</td></tr>'}</tbody></table>
+      `;
+      return openPrintPreview('تقرير حضور وانضباط المعلمين', body, `تقرير_حضور_المعلمين_${date}`, false);
+    }
+
+    if (tabType === 'hifz') {
+      const cFilter = (document.getElementById('hifz-circle-select') || {}).value || 'all';
+      const date = (document.getElementById('hifz-date-input') || {}).value || today;
+      const label = cFilter === 'all' ? 'جميع الحلقات' : ((getCircleById(cFilter) || {}).name || '');
+      const list = getAccessibleStudents(cFilter).map((s) => ({
+        s,
+        cName: (getCircleById(s.circleId) || {}).name || '---',
+        log: appData.dailyLogs.find((x) => x.id === `${s.id}_${date}`) || {},
+        hifz: getStudentHifzStats(s.id)
+      })).sort((a, b) => b.hifz.totalScore - a.hifz.totalScore);
+      const body = `
+        <div class="kpi-strip">
+          <div class="kpi-box"><span>النطاق</span><strong>${escapeHtml(label)}</strong></div>
+          <div class="kpi-box"><span>تاريخ الرصد</span><strong>${date}</strong></div>
+          <div class="kpi-box"><span>إجمالي درجات الحفظ</span><strong>${list.reduce((a, x) => a + x.hifz.totalScore, 0)}</strong></div>
+        </div>
+        <table><thead><tr><th>المركز</th><th>الطالب</th><th>الحلقة</th><th>حفظ اليوم (${date})</th><th>درجة اليوم</th><th>المراجعة</th><th>المجموع التراكمي</th><th>المتوسط</th></tr></thead><tbody>
+          ${list.map((m, i) => `<tr><td>${i + 1}</td><td><strong>${escapeHtml(m.s.name)}</strong></td><td>${escapeHtml(m.cName)}</td><td>${escapeHtml(m.log.hifzSurah || '---')}</td><td>${extractHifzScore(m.log) !== null ? extractHifzScore(m.log) + '/10' : '---'}</td><td>${escapeHtml(m.log.reviewText || '---')}</td><td class="gold-cell">${m.hifz.totalScore}</td><td>${m.hifz.avgScore}/10</td></tr>`).join('') || '<tr><td colspan="8" style="text-align:center;">لا توجد بيانات</td></tr>'}
+        </tbody></table>
+      `;
+      return openPrintPreview(`تقرير تقييم الحفظ (${label})`, body, `تقرير_الحفظ_${date}`, true);
+    }
+
+    if (tabType === 'points') {
+      const cFilter = (document.getElementById('pts-circle-select') || {}).value || 'all';
+      const label = cFilter === 'all' ? 'جميع الحلقات' : ((getCircleById(cFilter) || {}).name || '');
+      const list = getAccessibleStudents(cFilter).map((s) => ({
+        s, cName: (getCircleById(s.circleId) || {}).name || '---', pts: getStudentMotivationPoints(s.id)
+      })).sort((a, b) => b.pts - a.pts);
+      const body = `
+        <div class="kpi-strip">
+          <div class="kpi-box"><span>النطاق</span><strong>${escapeHtml(label)}</strong></div>
+          <div class="kpi-box"><span>عدد الطلاب</span><strong>${list.length}</strong></div>
+          <div class="kpi-box"><span>إجمالي نقاط التحفيز</span><strong>${list.reduce((a, x) => a + x.pts, 0)}</strong></div>
+        </div>
+        <table><thead><tr><th>المركز</th><th>اسم الطالب</th><th>الحلقة</th><th>نقاط التحفيز (×5)</th></tr></thead><tbody>
+          ${list.map((m, i) => `<tr><td>${i + 1}</td><td><strong>${escapeHtml(m.s.name)}</strong></td><td>${escapeHtml(m.cName)}</td><td class="gold-cell">${m.pts} نقطة</td></tr>`).join('') || '<tr><td colspan="4" style="text-align:center;">لا توجد بيانات</td></tr>'}
+        </tbody></table>
+      `;
+      return openPrintPreview(`تقرير نقاط التحفيز والتميز (${label})`, body, `تقرير_نقاط_التحفيز_${today}`, false);
+    }
+
+    if (tabType === 'excellence') {
+      const cFilter = (document.getElementById('exc-circle-select') || {}).value || 'all';
+      const label = cFilter === 'all' ? 'جميع الحلقات' : ((getCircleById(cFilter) || {}).name || '');
+      const list = getAccessibleStudents(cFilter).map((s) => ({
+        s, cName: (getCircleById(s.circleId) || {}).name || '---', exc: getStudentExcellence(s.id)
+      })).sort((a, b) => b.exc.grandTotal - a.exc.grandTotal);
+      const body = `
+        <div class="kpi-strip">
+          <div class="kpi-box"><span>النطاق</span><strong>${escapeHtml(label)}</strong></div>
+          <div class="kpi-box"><span>نقاط الحضور</span><strong>${list.reduce((a, x) => a + x.exc.attendancePoints, 0)}</strong></div>
+          <div class="kpi-box"><span>نقاط الحفظ</span><strong>${list.reduce((a, x) => a + x.exc.hifzPoints, 0)}</strong></div>
+          <div class="kpi-box"><span>نقاط التحفيز</span><strong>${list.reduce((a, x) => a + x.exc.motivationPoints, 0)}</strong></div>
+          <div class="kpi-box"><span>الإجمالي العام</span><strong>${list.reduce((a, x) => a + x.exc.grandTotal, 0)}</strong></div>
+        </div>
+        <table><thead><tr><th>المركز</th><th>اسم الطالب</th><th>الحلقة</th><th>الحضور (×5)</th><th>الحفظ (من 10)</th><th>التحفيز (×5)</th><th>المجموع الكلي</th><th>الغياب</th></tr></thead><tbody>
+          ${list.map((m, i) => `<tr><td>${i + 1}</td><td><strong>${escapeHtml(m.s.name)}</strong></td><td>${escapeHtml(m.cName)}</td><td>${m.exc.attendancePoints}</td><td>${m.exc.hifzPoints}</td><td>${m.exc.motivationPoints}</td><td class="gold-cell">${m.exc.grandTotal}</td><td>${m.exc.absentDays}</td></tr>`).join('') || '<tr><td colspan="8" style="text-align:center;">لا توجد بيانات</td></tr>'}
+        </tbody></table>
+      `;
+      return openPrintPreview(`تقرير التميز الشامل (${label})`, body, `تقرير_التميز_الشامل_${today}`, true);
+    }
+  };
 
   async function saveHtmlAsDoc(htmlContent, format, baseName, landscape) {
     if (format === 'pdf' && window.electronAPI && window.electronAPI.savePDF) {
@@ -2445,9 +2803,10 @@
     if (type === 'certificates') {
       const top = ranked.slice(0, 5);
       const htmls = top.map((r, i) => buildCertificateContent('excellence', r.student, i + 1, circleId, r.circle, r.exc).html);
-      // حفظ شهادة المتصدر أو كشف الشهادات
-      const combined = htmls[0];
-      return await saveHtmlAsDoc(combined, 'pdf', `شهادة_تفوق_${top[0].student.name}_${todayStr()}`, true);
+      if (format === 'preview') {
+        return openPrintPreview(`شهادة التفوق — ${top[0].student.name}`, '', `شهادة_تفوق_${top[0].student.name}_${todayStr()}`, true, htmls[0]);
+      }
+      return await saveHtmlAsDoc(htmls[0], 'pdf', `شهادة_تفوق_${top[0].student.name}_${todayStr()}`, true);
     }
 
     if (format === 'excel') {
@@ -2459,11 +2818,22 @@
       return showToast('تم التصدير إلى إكسل بنجاح ✓', 'success');
     }
 
-    const tbl = `<table><thead><tr><th>المركز</th><th>الطالب</th><th>الحلقة</th><th>الحضور (×5)</th><th>الحفظ</th><th>التحفيز (×5)</th><th>المجموع الكلي</th><th>الغياب</th></tr></thead><tbody>` +
-      ranked.map((r, i) => `<tr><td>${i + 1}</td><td><strong>${escapeHtml(r.student.name)}</strong></td><td>${escapeHtml(r.circle)}</td><td>${r.exc.attendancePoints}</td><td>${r.exc.hifzPoints}</td><td>${r.exc.motivationPoints}</td><td><strong>${r.exc.grandTotal}</strong></td><td>${r.exc.absentDays}</td></tr>`).join('') +
+    const tbl = `
+      <div class="kpi-strip">
+        <div class="kpi-box"><span>النطاق</span><strong>${escapeHtml(circleLabel)}</strong></div>
+        <div class="kpi-box"><span>الفترة</span><strong>${fromDate || 'البداية'} ← ${toDate || todayStr()}</strong></div>
+        <div class="kpi-box"><span>عدد الطلاب</span><strong>${ranked.length}</strong></div>
+      </div>
+      <table><thead><tr><th>المركز</th><th>الطالب</th><th>الحلقة</th><th>الحضور (×5)</th><th>الحفظ</th><th>التحفيز (×5)</th><th>المجموع الكلي</th><th>الغياب</th></tr></thead><tbody>` +
+      ranked.map((r, i) => `<tr><td>${i + 1}</td><td><strong>${escapeHtml(r.student.name)}</strong></td><td>${escapeHtml(r.circle)}</td><td>${r.exc.attendancePoints}</td><td>${r.exc.hifzPoints}</td><td>${r.exc.motivationPoints}</td><td class="gold-cell">${r.exc.grandTotal}</td><td>${r.exc.absentDays}</td></tr>`).join('') +
       `</tbody></table>`;
-    const html = buildPrintableHtml(`تقرير التميز الشامل (${circleLabel})`, tbl);
-    await saveHtmlAsDoc(html, format, `كشف_التميز_${todayStr()}`);
+
+    const repTitle = type === 'attendance' ? `كشف الحضور والحفظ (${circleLabel})` : `كشف التميز الشامل (${circleLabel})`;
+    if (format === 'preview') {
+      return openPrintPreview(repTitle, tbl, `تقرير_كتاتيب_${todayStr()}`, true);
+    }
+    const html = buildPrintableHtml(repTitle, tbl, true);
+    await saveHtmlAsDoc(html, format, `كشف_التميز_${todayStr()}`, true);
   };
 
   window.exportExcellenceExcel = () => exportReport('points', 'excel', (document.getElementById('exc-circle-select') || {}).value || 'all');
@@ -2674,15 +3044,49 @@
   window.triggerShowWhatsAppWindow = () => window.whatsappAPI && window.whatsappAPI.showWindow();
   window.triggerLogoutWhatsApp = () => { if (confirm('إلغاء ربط الواتساب؟')) window.whatsappAPI && window.whatsappAPI.logout(); };
 
+  let latestUpdaterState = null;
+
   function initUpdaterListeners() {
     if (!window.updaterAPI) return;
-    window.updaterAPI.onStatus((st) => renderUpdaterState(st));
-    window.updaterAPI.getState().then((st) => renderUpdaterState(st)).catch(() => {});
+    window.updaterAPI.onStatus((st) => {
+      latestUpdaterState = st;
+      renderUpdaterState(st);
+    });
+    window.updaterAPI.getState().then((st) => {
+      latestUpdaterState = st;
+      renderUpdaterState(st);
+    }).catch(() => {});
+  }
+
+  function checkAndShowWhatsNewModal() {
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '3.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 3';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v3';
+    const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
+    if (lastSeen === curRaw) return;
+
+    localStorage.setItem(LAST_SEEN_VER_KEY, curRaw);
+    const savedNotes = latestUpdaterState && latestUpdaterState.savedReleaseNotes;
+    let htmlItems = '';
+    if (savedNotes && savedNotes.version === curRaw && savedNotes.notes) {
+      const lines = String(savedNotes.notes).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      htmlItems = '<ul style="padding-right:1.2rem;margin:0;">' + lines.map((l) => `<li style="margin-bottom:6px;">${escapeHtml(l)}</li>`).join('') + '</ul>';
+    } else if (BUILTIN_CHANGELOGS[curRaw]) {
+      htmlItems = '<ul style="padding-right:1.2rem;margin:0;">' + BUILTIN_CHANGELOGS[curRaw].map((l) => `<li style="margin-bottom:6px;">${escapeHtml(l)}</li>`).join('') + '</ul>';
+    } else {
+      htmlItems = '<p>تم تثبيت أحدث تحسينات الأداء والمزامنة السحابية لبرنامج كتاتيب بنجاح.</p>';
+    }
+
+    const badge = document.getElementById('whats-new-ver-badge');
+    const body = document.getElementById('whats-new-body');
+    if (badge) badge.textContent = `${curArabic} (${curShort})`;
+    if (body) body.innerHTML = htmlItems;
+    openModal('modal-whats-new');
   }
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 2 (v2)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 3 (v3)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
@@ -2701,10 +3105,11 @@
     if (st.status === 'downloading') {
       if (bar) bar.style.width = `${st.percent || 0}%`;
       if (pct) pct.textContent = `${st.percent || 0}%`;
-      if (lbl) lbl.textContent = st.message || 'جاري التحميل...';
+      if (lbl) lbl.textContent = st.message || 'جاري التحميل تلقائياً...';
     }
-    if (st.status === 'available' && !st.silent) showToast(st.message, 'info');
-    else if (st.status === 'downloaded') showToast(st.message, 'success');
+    if (st.status === 'downloaded') {
+      showToast(st.message || 'تم تحميل التحديث وجاري التثبيت تلقائياً...', 'success');
+    }
   }
 
   window.checkForAppUpdates = async function (manual) {

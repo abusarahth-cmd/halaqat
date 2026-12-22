@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 2)</title>
+    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 3)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
@@ -469,7 +469,7 @@
             <div style="text-align: center; margin-bottom: 1rem;">
                 <img src="icon.png" alt="كتاتيب" style="width: 68px; height: 68px; border-radius: 16px; border: 2px solid #fbbf24; margin-bottom: 0.6rem;">
                 <h2 style="font-size: 1.55rem; font-weight: 900; color: #fff;">مرحباً بكم في برنامج كتاتيب</h2>
-                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 2</p>
+                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 3</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
@@ -514,6 +514,14 @@
 
             <p id="login-role-hint" style="color: #a7f3d0; font-size: 0.82rem; margin-bottom: 0.35rem;">أدخل الرقم السري للمشرف العام (الافتراضي لأول مرة: 2129)</p>
             <input type="password" id="unlock-pin-input" maxlength="12" placeholder="••••" onkeydown="if(event.key==='Enter') unlockApp()">
+
+            <div style="display:flex;align-items:center;justify-content:space-between;margin:0.15rem 0 0.75rem;font-size:0.84rem;color:#fde68a;">
+                <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;">
+                    <input type="checkbox" id="remember-desktop-pin-cb" checked style="width:16px;height:16px;accent-color:#f59e0b;cursor:pointer;">
+                    <span>حفظ الرقم السري للدخول السريع</span>
+                </label>
+                <button type="button" id="btn-clear-saved-pin" onclick="clearSavedDesktopPin()" style="background:transparent;border:none;color:#fecaca;font-size:0.78rem;font-weight:700;cursor:pointer;text-decoration:underline;display:none;">مسح المحفوظ</button>
+            </div>
 
             <button class="btn-gold" onclick="unlockApp()">
                 <i class="fas fa-sign-in-alt"></i> دخول إلى النظام
@@ -590,7 +598,7 @@
         <div class="sidebar-footer">
             <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: 800;">
                 <i class="fas fa-code-branch" style="color: #fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 2 (v2)</span>
+                <span id="sidebar-app-version">الإصدار 3 (v3)</span>
             </span>
             <button type="button" onclick="checkForAppUpdates(true)" style="background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(251,191,36,0.35); border-radius: 6px; padding: 3px 8px; font-size: 0.74rem; font-weight: 700; cursor: pointer;">
                 <i class="fas fa-sync-alt"></i> تحديث
@@ -636,6 +644,7 @@
                         </select>
                         <button type="button" class="btn btn-primary" onclick="switchTab('attendance')"><i class="fas fa-calendar-check"></i> حركة الحضور</button>
                         <button type="button" class="btn btn-gold-sm" onclick="switchTab('excellence')"><i class="fas fa-trophy"></i> لوحة التميز</button>
+                        <button type="button" class="btn btn-outline" onclick="openTabPrintPreview('dashboard')"><i class="fas fa-print"></i> معاينة وطباعة التقرير</button>
                     </div>
                 </div>
 
@@ -783,6 +792,7 @@
                         <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                             <button type="button" class="btn btn-primary" onclick="openCircleModal()"><i class="fas fa-plus"></i> إضافة حلقة جديدة</button>
                             <button type="button" class="btn btn-outline" onclick="quickCreate15Circles()"><i class="fas fa-magic"></i> إنشاء 15 حلقة سريعة</button>
+                            <button type="button" class="btn btn-gold-sm" onclick="openTabPrintPreview('circles')"><i class="fas fa-print"></i> معاينة وطباعة كشف الحلقات</button>
                         </div>
                     </div>
                     <div class="table-responsive">
@@ -816,6 +826,7 @@
                                 <input type="file" accept=".xlsx,.xls,.csv" style="display: none;" onchange="importTeachersExcel(event)">
                             </label>
                             <button type="button" class="btn btn-gold-sm" onclick="sendAllTeachersLoginWhatsApp()"><i class="fab fa-whatsapp"></i> إرسال رمز الدخول للجميع</button>
+                            <button type="button" class="btn btn-outline" onclick="openTabPrintPreview('teachers')"><i class="fas fa-print"></i> معاينة وطباعة كشف المعلمين</button>
                         </div>
                     </div>
                     <div class="table-responsive">
@@ -850,6 +861,7 @@
                             <input type="file" accept=".xlsx,.xls,.csv" style="display: none;" onchange="importSupervisorsExcel(event)">
                         </label>
                         <button type="button" class="btn btn-gold-sm" onclick="sendAllSupervisorsLoginWhatsApp()"><i class="fab fa-whatsapp"></i> إرسال رمز الدخول لجميع المشرفين</button>
+                        <button type="button" class="btn btn-outline" onclick="openTabPrintPreview('supervisors')"><i class="fas fa-print"></i> معاينة وطباعة كشف المشرفين</button>
                     </div>
                 </div>
 
@@ -895,6 +907,7 @@
                         </label>
                         <button type="button" class="btn btn-gold-sm" onclick="autoDistributeUnassigned()"><i class="fas fa-random"></i> توزيع تلقائي لغير المسندين</button>
                         <button type="button" class="btn btn-outline" onclick="openBulkWhatsAppModal()"><i class="fab fa-whatsapp" style="color: #16a34a;"></i> مراسلة جماعية</button>
+                        <button type="button" class="btn btn-outline" onclick="openTabPrintPreview('students')"><i class="fas fa-print"></i> معاينة وطباعة كشف الطلاب</button>
                     </div>
                 </div>
 
@@ -978,6 +991,7 @@
                         <button type="button" class="btn btn-sm btn-success" id="btn-att-mark-all-students" onclick="markAllStudentsPresent()"><i class="fas fa-check-double"></i> تحضير الكل حاضر</button>
                         <button type="button" class="btn btn-sm btn-outline" onclick="selectDisciplinedStudents()"><i class="fas fa-check-square"></i> تحديد المنضبطين (0 غياب)</button>
                         <button type="button" class="btn btn-sm btn-gold-sm" id="btn-att-send-student-certs" onclick="sendSelectedCertificatesWhatsApp('attendance_students')"><i class="fab fa-whatsapp"></i> إرسال شهادة شكر PDF للمحددين واتساب</button>
+                        <button type="button" class="btn btn-sm btn-outline" onclick="openTabPrintPreview('attendance_students')"><i class="fas fa-print"></i> معاينة وطباعة تقرير الحضور</button>
                         <div style="margin-right: auto; display: flex; gap: 0.4rem; flex-wrap: wrap;" id="att-quick-stats"></div>
                     </div>
 
@@ -1007,6 +1021,7 @@
                         <button type="button" class="btn btn-sm btn-success" onclick="markAllTeachersPresent()"><i class="fas fa-check-double"></i> تحضير جميع المعلمين حاضر</button>
                         <button type="button" class="btn btn-sm btn-outline" onclick="selectDisciplinedTeachers()"><i class="fas fa-check-square"></i> تحديد المعلمين المنضبطين</button>
                         <button type="button" class="btn btn-sm btn-gold-sm" onclick="sendSelectedCertificatesWhatsApp('attendance_teachers')"><i class="fab fa-whatsapp"></i> إرسال شهادة شكر PDF للمعلمين المحددين</button>
+                        <button type="button" class="btn btn-sm btn-outline" onclick="openTabPrintPreview('attendance_teachers')"><i class="fas fa-print"></i> معاينة وطباعة حضور المعلمين</button>
                         <div style="margin-right: auto; display: flex; gap: 0.4rem; flex-wrap: wrap;" id="att-teachers-quick-stats"></div>
                     </div>
 
@@ -1050,6 +1065,7 @@
                         <button type="button" class="btn btn-sm btn-outline" onclick="selectTopRows('.hifz-cb', 5, 'hifz')"><i class="fas fa-medal"></i> تحديد الخمسة الأوائل</button>
                         <button type="button" class="btn btn-sm btn-outline" onclick="selectTopPerCircle('hifz', 5)"><i class="fas fa-layer-group"></i> تحديد الـ 5 الأوائل من كل حلقة</button>
                         <button type="button" class="btn btn-sm btn-gold-sm" onclick="sendSelectedCertificatesWhatsApp('hifz')"><i class="fab fa-whatsapp"></i> إرسال شهادات الحفظ PDF للمحددين واتساب</button>
+                        <button type="button" class="btn btn-sm btn-outline" onclick="openTabPrintPreview('hifz')"><i class="fas fa-print"></i> معاينة وطباعة تقرير الحفظ</button>
                     </div>
 
                     <div class="table-responsive">
@@ -1092,6 +1108,7 @@
                         <button type="button" class="btn btn-sm btn-outline" onclick="selectTopRows('.pts-cb', 5, 'points')"><i class="fas fa-star"></i> تحديد الـ 5 الأوائل</button>
                         <button type="button" class="btn btn-sm btn-outline" onclick="selectTopPerCircle('points', 5)"><i class="fas fa-layer-group"></i> تحديد الـ 5 الأوائل من كل حلقة</button>
                         <button type="button" class="btn btn-sm btn-success" onclick="sendSelectedCertificatesWhatsApp('points')"><i class="fab fa-whatsapp"></i> إرسال شهادات شكر PDF للمحددين واتساب</button>
+                        <button type="button" class="btn btn-sm btn-outline" onclick="openTabPrintPreview('points')"><i class="fas fa-print"></i> معاينة وطباعة تقرير التحفيز</button>
                         <span id="pts-circle-total-badge" class="badge badge-info" style="margin-right: auto;">إجمالي النقاط: 0</span>
                     </div>
 
@@ -1133,7 +1150,7 @@
                     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                         <select id="exc-circle-select" class="form-control" style="min-width: 220px; font-weight: 700;" onchange="renderExcellenceTab()"></select>
                         <button type="button" class="btn btn-outline" onclick="exportExcellenceExcel()"><i class="fas fa-file-excel" style="color: #16a34a;"></i> تصدير إكسل</button>
-                        <button type="button" class="btn btn-primary" onclick="exportExcellencePDF()"><i class="fas fa-file-pdf"></i> طباعة كشف التميز</button>
+                        <button type="button" class="btn btn-primary" onclick="openTabPrintPreview('excellence')"><i class="fas fa-print"></i> معاينة وطباعة تقرير التميز</button>
                     </div>
                 </div>
 
@@ -1203,7 +1220,7 @@
                             <h3 style="margin-bottom: 0.35rem;">كشف الحضور والحفظ</h3>
                             <p style="font-size: 0.83rem; color: var(--text-muted); margin-bottom: 0.8rem;">تقرير شامل للحضور والغياب ومجموع درجات الحفظ.</p>
                             <div style="display: flex; gap: 0.4rem; justify-content: center;">
-                                <button type="button" class="btn btn-sm btn-primary" onclick="exportReport('attendance', 'pdf')">PDF</button>
+                                <button type="button" class="btn btn-sm btn-primary" onclick="exportReport('attendance', 'preview')"><i class="fas fa-print"></i> معاينة وطباعة</button>
                                 <button type="button" class="btn btn-sm btn-outline" onclick="exportReport('attendance', 'word')">Word</button>
                                 <button type="button" class="btn btn-sm btn-success" onclick="exportReport('attendance', 'excel')">إكسل</button>
                             </div>
@@ -1213,7 +1230,7 @@
                             <h3 style="margin-bottom: 0.35rem;">كشف التميز الشامل</h3>
                             <p style="font-size: 0.83rem; color: var(--text-muted); margin-bottom: 0.8rem;">ترتيب الطلاب بمجموع (الحضور + الحفظ + التحفيز).</p>
                             <div style="display: flex; gap: 0.4rem; justify-content: center;">
-                                <button type="button" class="btn btn-sm btn-gold-sm" onclick="exportReport('points', 'pdf')">PDF</button>
+                                <button type="button" class="btn btn-sm btn-gold-sm" onclick="exportReport('points', 'preview')"><i class="fas fa-print"></i> معاينة وطباعة</button>
                                 <button type="button" class="btn btn-sm btn-outline" onclick="exportReport('points', 'word')">Word</button>
                                 <button type="button" class="btn btn-sm btn-success" onclick="exportReport('points', 'excel')">إكسل</button>
                             </div>
@@ -1221,8 +1238,8 @@
                         <div class="card" style="margin-bottom: 0; text-align: center; border-top: 3px solid #0284c7;">
                             <i class="fas fa-certificate fa-2x" style="color: #0284c7; margin-bottom: 0.5rem;"></i>
                             <h3 style="margin-bottom: 0.35rem;">شهادات أوائل التميز</h3>
-                            <p style="font-size: 0.83rem; color: var(--text-muted); margin-bottom: 0.8rem;">طباعة شهادات تفوق مزخرفة لأوائل المجمع أو الحلقة.</p>
-                            <button type="button" class="btn btn-sm btn-primary" onclick="exportReport('certificates', 'pdf')"><i class="fas fa-award"></i> حفظ الشهادات PDF</button>
+                            <p style="font-size: 0.83rem; color: var(--text-muted); margin-bottom: 0.8rem;">معاينة وطباعة شهادات تفوق مزخرفة لأوائل المجمع أو الحلقة.</p>
+                            <button type="button" class="btn btn-sm btn-primary" onclick="exportReport('certificates', 'preview')"><i class="fas fa-award"></i> معاينة وطباعة الشهادات</button>
                         </div>
                     </div>
                 </div>
@@ -1351,9 +1368,9 @@
                     <div class="card" style="border-right: 4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color: #0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 2 (v2)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 3 (v3)</span>
                         </div>
-                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 2 (v2)</div>
+                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 3 (v3)</div>
                         <div id="updater-settings-progress-wrap" style="display: none; margin-bottom: 0.8rem;">
                             <div style="display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 700; color: #0369a1; margin-bottom: 0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>
@@ -1600,6 +1617,51 @@
             <div class="modal-header"><h3 id="access-qr-title">بيانات الدخول من الجوال</h3><button type="button" class="modal-close" onclick="closeModal('modal-access-qr')">✕</button></div>
             <div class="modal-body" style="text-align: center;" id="access-qr-body"></div>
             <div class="modal-footer"><button type="button" class="btn btn-outline" onclick="closeModal('modal-access-qr')">إغلاق</button></div>
+        </div>
+    </div>
+
+    <!-- نافذة معاينة الطباعة الاحترافية -->
+    <div id="modal-print-preview" class="modal-backdrop" style="z-index: 9500;">
+        <div class="modal-box" style="max-width: 1080px; width: 96vw; height: 92vh; max-height: 92vh;">
+            <div class="modal-header" style="padding: 0.8rem 1.2rem;">
+                <h3 id="print-preview-title"><i class="fas fa-print"></i> معاينة الطباعة</h3>
+                <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-sm btn-outline" id="btn-toggle-orientation" onclick="togglePrintPreviewOrientation()" style="background:rgba(255,255,255,0.16);color:#fff;border-color:rgba(255,255,255,0.4);">
+                        <i class="fas fa-sync"></i> <span id="print-orientation-lbl">اتجاه: عمودي</span>
+                    </button>
+                    <button type="button" class="btn btn-sm btn-gold-sm" onclick="printPreviewIframeNow()"><i class="fas fa-print"></i> طباعة الآن</button>
+                    <button type="button" class="btn btn-sm btn-success" onclick="savePrintPreviewAsPDF()"><i class="fas fa-file-pdf"></i> حفظ PDF</button>
+                    <button type="button" class="btn btn-sm btn-outline" onclick="savePrintPreviewAsWord()" style="background:#fff;color:#064e3b;"><i class="fas fa-file-word"></i> حفظ Word</button>
+                    <button type="button" class="modal-close" onclick="closeModal('modal-print-preview')">✕</button>
+                </div>
+            </div>
+            <div class="modal-body" style="padding: 0.9rem; background: #cbd5e1; display: flex; justify-content: center; align-items: flex-start; overflow: auto;">
+                <iframe id="print-preview-iframe" style="width: 100%; max-width: 960px; height: 100%; min-height: 76vh; border: none; background: #fff; border-radius: 10px; box-shadow: 0 12px 35px rgba(15,23,42,0.28);"></iframe>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة ما الجديد بعد التحديث التلقائي (تظهر مرة واحدة فقط عند كل إصدار جديد) -->
+    <div id="modal-whats-new" class="modal-backdrop" style="z-index: 10500;">
+        <div class="modal-box" style="max-width: 560px;">
+            <div class="modal-header" style="background: linear-gradient(135deg, #064e3b, #047857);">
+                <h3 id="whats-new-title"><i class="fas fa-sparkles" style="color:#fbbf24;"></i> تم تحديث برنامج كتاتيب بنجاح!</h3>
+                <button type="button" class="modal-close" onclick="closeModal('modal-whats-new')">✕</button>
+            </div>
+            <div class="modal-body">
+                <div style="background:#f0fdf4;border:1.5px solid #86efac;border-radius:0.85rem;padding:0.9rem 1rem;margin-bottom:0.9rem;display:flex;align-items:center;gap:0.75rem;">
+                    <i class="fas fa-check-circle fa-2x" style="color:#059669;"></i>
+                    <div>
+                        <strong id="whats-new-ver-badge" style="color:#065f46;font-size:1.02rem;display:block;">الإصدار 3 (v3.0.0)</strong>
+                        <span style="font-size:0.82rem;color:#047857;font-weight:600;">تم التحديث بنجاح مع الحفاظ الكامل على بياناتك وترخيصك وجلسة الواتساب.</span>
+                    </div>
+                </div>
+                <h4 style="color:var(--secondary);margin-bottom:0.55rem;font-size:0.95rem;"><i class="fas fa-list-check" style="color:var(--gold);"></i> أبرز ما تم تحديثه وإضافته:</h4>
+                <div id="whats-new-body" style="background:#f8fafc;border:1px solid var(--border);border-radius:0.75rem;padding:0.95rem 1.15rem;font-size:0.9rem;line-height:1.85;color:#1f2937;"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" onclick="closeModal('modal-whats-new')"><i class="fas fa-check"></i> رائع، متابعة العمل</button>
+            </div>
         </div>
     </div>
 
