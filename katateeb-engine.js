@@ -19,6 +19,11 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '7.0.0': [
+      'إصلاح جذري لثبات ربط الواتساب (تحديث User-Agent حديث ونظيف ومنع فك الارتباط بعد دقائق).',
+      'تسريع إرسال رسائل وشهادات الواتساب عبر فتح المحادثات داخل الصفحة مباشرة (In-SPA) ودعم أزرار الإرسال الحديثة والتحقق الفعلي من الإرسال.',
+      'تحديث واجهة تطبيق المعلم ومشرف الحلقات لتعرض «اسم البرنامج — اسم الحلقة / الحلقات المشرف عليها» وأسفلها «اسم الحلقات المسجل في الإعدادات» تلقائياً.'
+    ],
     '6.0.0': [
       'إصلاح جذري لمشكلة تجمد خانات الإدخال في نوافذ الإضافة اليدوية (استبدال النوافذ التقليدية بنوافذ آمنة ومنع تحديث الخلفية أثناء الكتابة).',
       'تفعيل وضع الاطلاع فقط للمشرف العام في تبويبات الحضور والحفظ ونقاط التحفيز، مع زر «تفعيل التعديل» في كل تبويب.',
@@ -2681,10 +2686,13 @@
     return '---';
   }
 
-  function buildMobilePortalUrl() {
+  function buildMobilePortalUrl(circleLabel) {
     const base = (appData.center.mobileUrl || 'https://abusarahth-cmd.github.io/halaqat/').replace(/\/+$/, '');
     const params = new URLSearchParams();
     params.set('c', appData.center.centerCode);
+    if (appData.center.name) params.set('pn', appData.center.name);
+    if (circleLabel) params.set('cn', circleLabel);
+    if (appData.center.organization) params.set('on', appData.center.organization);
     const defUrl = (window.KatateebCloud && window.KatateebCloud.DEFAULT_CLOUD_URL) || '';
     if (appData.center.cloudUrl && appData.center.cloudAnonKey && appData.center.cloudUrl !== defUrl) {
       params.set('u', appData.center.cloudUrl);
@@ -2698,7 +2706,11 @@
       ? appData.supervisors.find((s) => s.id === id)
       : appData.teachers.find((t) => t.id === id);
     if (!person) return;
-    const url = buildMobilePortalUrl();
+    const cIds = Array.isArray(person.circleIds) ? person.circleIds : (person.circleId ? [person.circleId] : []);
+    const cLabel = cIds.length > 0
+      ? cIds.map((cid) => (getCircleById(cid) || {}).name).filter(Boolean).join('، ')
+      : (type === 'supervisor' ? 'جميع الحلقات' : '');
+    const url = buildMobilePortalUrl(cLabel);
     let qrHtml = '';
     try {
       if (window.electronAPI && window.electronAPI.generateQR) {
@@ -2740,7 +2752,7 @@
     if (!t.phone) return showToast('لا يوجد رقم جوال مسجل لهذا المعلم!', 'warning');
     const cIds = Array.isArray(t.circleIds) ? t.circleIds : [];
     const cName = cIds.map((id) => (getCircleById(id) || {}).name).filter(Boolean).join('، ') || 'حلقتك';
-    const msg = `السلام عليكم ورحمة الله وبركاته\nفضيلة المعلم: *${t.name}*\nتم تجهيز حسابك في *${appData.center.name}* لمتابعة *${cName}*.\n\n📱 *رابط الجوال:*\n${buildMobilePortalUrl()}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *رمز دخول الحلقة السري:* ${t.pin}\n\nجزاكم الله خيراً وبارك في جهودكم.`;
+    const msg = `السلام عليكم ورحمة الله وبركاته\nفضيلة المعلم: *${t.name}*\nتم تجهيز حسابك في *${appData.center.name}* لمتابعة *${cName}*.\n\n📱 *رابط الجوال:*\n${buildMobilePortalUrl(cName)}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *رمز دخول الحلقة السري:* ${t.pin}\n\nجزاكم الله خيراً وبارك في جهودكم.`;
     openWhatsAppPreviewModal({
       kind: 'single_text',
       phone: t.phone,
@@ -2755,7 +2767,7 @@
     if (list.length === 0) return showToast('لا يوجد معلمون بأرقام جوالات', 'warning');
     const t0 = list[0];
     const c0 = (Array.isArray(t0.circleIds) ? t0.circleIds : []).map((id) => (getCircleById(id) || {}).name).filter(Boolean).join('، ') || 'حلقتك';
-    const sample = `السلام عليكم ورحمة الله وبركاته\nفضيلة المعلم: *${t0.name}*\nتم تجهيز حسابك في *${appData.center.name}* لمتابعة *${c0}*.\n\n📱 *رابط الجوال:*\n${buildMobilePortalUrl()}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *رمز دخول الحلقة السري:* ${t0.pin}`;
+    const sample = `السلام عليكم ورحمة الله وبركاته\nفضيلة المعلم: *${t0.name}*\nتم تجهيز حسابك في *${appData.center.name}* لمتابعة *${c0}*.\n\n📱 *رابط الجوال:*\n${buildMobilePortalUrl(c0)}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *رمز دخول الحلقة السري:* ${t0.pin}`;
     openWhatsAppPreviewModal({
       kind: 'bulk_text',
       title: `معاينة إرسال رموز الدخول للمعلمين (${list.length} معلم)`,
@@ -2765,7 +2777,7 @@
         for (let i = 0; i < list.length; i++) {
           const t = list[i];
           const cn = (Array.isArray(t.circleIds) ? t.circleIds : []).map((id) => (getCircleById(id) || {}).name).filter(Boolean).join('، ') || 'حلقتك';
-          const m = `السلام عليكم ورحمة الله وبركاته\nفضيلة المعلم: *${t.name}*\nتم تجهيز حسابك في *${appData.center.name}* لمتابعة *${cn}*.\n\n📱 *رابط الجوال:*\n${buildMobilePortalUrl()}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *رمز دخول الحلقة السري:* ${t.pin}\n\nجزاكم الله خيراً.`;
+          const m = `السلام عليكم ورحمة الله وبركاته\nفضيلة المعلم: *${t.name}*\nتم تجهيز حسابك في *${appData.center.name}* لمتابعة *${cn}*.\n\n📱 *رابط الجوال:*\n${buildMobilePortalUrl(cn)}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *رمز دخول الحلقة السري:* ${t.pin}\n\nجزاكم الله خيراً.`;
           const res = await sendWhatsAppSafe(t.phone, m);
           if (res && res.error === 'NOT_CONNECTED') break;
           await new Promise((r) => setTimeout(r, 2000));
@@ -2781,7 +2793,7 @@
     const cNames = (!s.circleIds || s.circleIds.length === 0)
       ? 'جميع حلقات البرنامج'
       : s.circleIds.map((id) => (getCircleById(id) || {}).name).filter(Boolean).join('، ');
-    const msg = `السلام عليكم ورحمة الله وبركاته\nالمشرف الفاضل: *${s.name}*\nتم تجهيز حساب الإشراف الخاص بك في *${appData.center.name}* لمتابعة: *${cNames}*.\n(الصلاحية: تحضير معلمي الحلقات ومتابعة حركة حضور الطلاب)\n\n📱 *رابط الدخول من الجوال:*\n${buildMobilePortalUrl()}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *رمز الدخول السري:* ${s.pin}\n\nوفقكم الله وأعانكم.`;
+    const msg = `السلام عليكم ورحمة الله وبركاته\nالمشرف الفاضل: *${s.name}*\nتم تجهيز حساب الإشراف الخاص بك في *${appData.center.name}* لمتابعة: *${cNames}*.\n(الصلاحية: تحضير معلمي الحلقات ومتابعة حركة حضور الطلاب)\n\n📱 *رابط الدخول من الجوال:*\n${buildMobilePortalUrl(cNames)}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *رمز الدخول السري:* ${s.pin}\n\nوفقكم الله وأعانكم.`;
     openWhatsAppPreviewModal({
       kind: 'single_text',
       phone: s.phone,
@@ -2796,7 +2808,7 @@
     if (list.length === 0) return showToast('لا يوجد مشرفون بأرقام جوالات', 'warning');
     const s0 = list[0];
     const c0 = (!s0.circleIds || s0.circleIds.length === 0) ? 'جميع حلقات البرنامج' : s0.circleIds.map((id) => (getCircleById(id) || {}).name).filter(Boolean).join('، ');
-    const sample = `السلام عليكم ورحمة الله وبركاته\nالمشرف الفاضل: *${s0.name}*\nحساب الإشراف في *${appData.center.name}* (${c0})\n📱 الرابط: ${buildMobilePortalUrl()}\n🔑 رمز المجمع: ${appData.center.centerCode}\n🔐 رمز الدخول: ${s0.pin}`;
+    const sample = `السلام عليكم ورحمة الله وبركاته\nالمشرف الفاضل: *${s0.name}*\nحساب الإشراف في *${appData.center.name}* (${c0})\n📱 الرابط: ${buildMobilePortalUrl(c0)}\n🔑 رمز المجمع: ${appData.center.centerCode}\n🔐 رمز الدخول: ${s0.pin}`;
     openWhatsAppPreviewModal({
       kind: 'bulk_text',
       title: `معاينة إرسال رموز الدخول لمشرفي الحلقات (${list.length} مشرف)`,
@@ -2806,7 +2818,7 @@
         for (let i = 0; i < list.length; i++) {
           const s = list[i];
           const cn = (!s.circleIds || s.circleIds.length === 0) ? 'جميع حلقات البرنامج' : s.circleIds.map((id) => (getCircleById(id) || {}).name).filter(Boolean).join('، ');
-          const m = `السلام عليكم ورحمة الله وبركاته\nالمشرف الفاضل: *${s.name}*\nتم تجهيز حساب الإشراف الخاص بك في *${appData.center.name}* لمتابعة: *${cn}*.\n\n📱 *رابط الدخول من الجوال:*\n${buildMobilePortalUrl()}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *رمز الدخول السري:* ${s.pin}`;
+          const m = `السلام عليكم ورحمة الله وبركاته\nالمشرف الفاضل: *${s.name}*\nتم تجهيز حساب الإشراف الخاص بك في *${appData.center.name}* لمتابعة: *${cn}*.\n\n📱 *رابط الدخول من الجوال:*\n${buildMobilePortalUrl(cn)}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *رمز الدخول السري:* ${s.pin}`;
           const res = await sendWhatsAppSafe(s.phone, m);
           if (res && res.error === 'NOT_CONNECTED') break;
           await new Promise((r) => setTimeout(r, 2000));
@@ -3499,9 +3511,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '6.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 6';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v6';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '7.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 7';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v7';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -3528,7 +3540,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 6 (v6)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 7 (v7)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');

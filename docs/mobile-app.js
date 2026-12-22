@@ -185,37 +185,67 @@
     const subEl = document.getElementById('login-circles-subtitle');
     const logoEl = document.getElementById('login-logo-img');
 
-    if (saved && saved.centerCode && saved.pin) {
-      if (cInp && !cInp.value) cInp.value = saved.centerCode;
-      if (pInp && !pInp.value) pInp.value = saved.pin;
-      if (titleEl && saved.programTitle) titleEl.textContent = saved.programTitle;
-      if (subEl && saved.userName) subEl.textContent = saved.userName;
+    if (saved) {
+      if (cInp && !cInp.value && saved.centerCode) cInp.value = saved.centerCode;
+      if (pInp && !pInp.value && saved.pin) pInp.value = saved.pin;
+      if (titleEl && saved.programTitle) {
+        titleEl.textContent = saved.programTitle;
+        document.title = saved.programTitle;
+      }
+      if (subEl && saved.circlesOrgName) {
+        subEl.textContent = saved.circlesOrgName;
+      } else if (subEl && saved.userName) {
+        subEl.textContent = saved.userName;
+      }
       if (logoEl && saved.logo) logoEl.src = saved.logo;
+    }
+
+    if (saved && saved.centerCode && saved.pin) {
       if (lbl) lbl.textContent = saved.userName ? `✓ محفوظ: ${saved.userName} — اضغط دخول مباشرة` : '✓ بياناتك محفوظة — اضغط تسجيل الدخول مباشرة';
       if (banner) banner.classList.remove('hidden');
-    } else {
-      if (banner) banner.classList.add('hidden');
-      if (titleEl) titleEl.textContent = 'برنامج حلقات التحفيظ';
-      if (subEl) subEl.textContent = 'دخول المعلمين ومشرفي الحلقات';
+    } else if (banner) {
+      banner.classList.add('hidden');
     }
   }
 
   window.clearSavedMobileCreds = function () {
-    localStorage.removeItem(SAVED_CREDS_KEY);
-    const cInp = document.getElementById('inp-center-code');
+    const saved = loadSavedCreds() || {};
+    localStorage.setItem(SAVED_CREDS_KEY, JSON.stringify({
+      centerCode: saved.centerCode || '',
+      pin: '',
+      programTitle: saved.programTitle || '',
+      circlesOrgName: saved.circlesOrgName || '',
+      logo: saved.logo || ''
+    }));
     const pInp = document.getElementById('inp-pin');
-    if (cInp) cInp.value = '';
     if (pInp) pInp.value = '';
     applySavedCredsToLoginForm();
-    toast('تم مسح البيانات المحفوظة، يمكنك إدخال حساب آخر');
+    toast('تم مسح الرقم السري المحفوظ، يمكنك الدخول بحساب آخر');
   };
 
   function parseQueryParams() {
     const q = new URLSearchParams(window.location.search);
     const c = q.get('c'), u = q.get('u'), k = q.get('k'), p = q.get('p');
+    const pn = q.get('pn'), cn = q.get('cn'), on = q.get('on');
     if (u && k) saveCloudCfg(u, k);
     if (c) document.getElementById('inp-center-code').value = c.toUpperCase();
     if (p) document.getElementById('inp-pin').value = p;
+
+    // إذا جاء اسم البرنامج واسم الحلقة واسم الحلقات من رابط الواتساب المرسل من المشرف، نعرضها فوراً حتى قبل أول تسجيل دخول
+    if (pn || cn || on) {
+      const urlTitle = (pn && cn) ? `${pn} — ${cn}` : (pn || cn || 'برنامج حلقات التحفيظ');
+      const titleEl = document.getElementById('login-program-title');
+      const subEl = document.getElementById('login-circles-subtitle');
+      if (titleEl) { titleEl.textContent = urlTitle; document.title = urlTitle; }
+      if (subEl && on) subEl.textContent = on;
+      const existing = loadSavedCreds() || {};
+      localStorage.setItem(SAVED_CREDS_KEY, JSON.stringify(Object.assign({}, existing, {
+        centerCode: c ? c.toUpperCase() : (existing.centerCode || ''),
+        programTitle: urlTitle,
+        circlesOrgName: on || existing.circlesOrgName || ''
+      })));
+    }
+
     applySavedCredsToLoginForm();
     const cfg = getSavedCloudCfg();
     document.getElementById('inp-cloud-url').value = cfg.url;
@@ -265,6 +295,7 @@
       };
       persistLocal();
       const progTitle = buildRoleProgramTitle(session.centerMeta && session.centerMeta.name, session.circles);
+      const circlesOrgName = (session.centerMeta && session.centerMeta.organization) || '';
       const remCb = document.getElementById('chk-remember-mobile');
       if (!remCb || remCb.checked) {
         localStorage.setItem(SAVED_CREDS_KEY, JSON.stringify({
@@ -273,6 +304,7 @@
           userName: res.userName || '',
           role: res.role || '',
           programTitle: progTitle,
+          circlesOrgName: circlesOrgName,
           logo: (session.centerMeta && session.centerMeta.logo) || ''
         }));
       } else {
@@ -294,10 +326,12 @@
     document.getElementById('app-view').classList.remove('hidden');
 
     const fullTitle = buildRoleProgramTitle(session.centerMeta && session.centerMeta.name, session.circles);
+    const circlesOrgName = (session.centerMeta && session.centerMeta.organization) || '';
     document.title = fullTitle;
     document.getElementById('m-user-title').textContent = fullTitle;
-    const orgPart = (session.centerMeta && session.centerMeta.organization) ? ` • ${session.centerMeta.organization}` : '';
-    document.getElementById('m-center-title').textContent = `${session.userName || ''}${orgPart}`;
+    document.getElementById('m-center-title').textContent = circlesOrgName
+      ? `${circlesOrgName} • ${session.userName || ''}`
+      : (session.userName || '');
     if (session.centerMeta && session.centerMeta.logo) document.getElementById('m-logo').src = session.centerMeta.logo;
 
     const dateEl = document.getElementById('m-date-input');

@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, session } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, session, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const qrcode = require('qrcode');
@@ -349,6 +349,7 @@ let waStatus = {
 let lastRawQR = null;
 let waCheckInterval = null;
 let isSendingWhatsAppMessage = false;
+let waDisconnectStrikes = 0;
 
 function notifyMainWindow(channel, payload) {
   if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) {
@@ -362,12 +363,13 @@ function initWhatsAppManager() {
   if (waWindow && !waWindow.isDestroyed()) return;
 
   const waSession = session.fromPartition('persist:whatsapp_katateeb');
-  const chromeUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
+  // استخدام User-Agent حديث ونظيف 100% (بدون أي حقن نصوص عربية) لضمان بقاء جلسة الواتساب متصلة باستمرار وعدم فك الارتباط
+  const chromeUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Safari/537.36';
   waSession.setUserAgent(chromeUA);
 
   waWindow = new BrowserWindow({
-    width: 960,
-    height: 720,
+    width: 1024,
+    height: 760,
     show: false,
     title: 'واتساب - كتاتيب لحلقات التحفيظ',
     autoHideMenuBar: true,
@@ -390,49 +392,37 @@ function initWhatsAppManager() {
     }
   });
 
-  // حقن تعريف الجلسة في navigator.userAgent ليظهر اسم الجهاز كـ "كتاتيب - حلقات التحفيظ"
-  waWindow.webContents.on('dom-ready', () => {
-    waWindow.webContents.executeJavaScript(`
-      try {
-        const orig = navigator.userAgent;
-        if (!orig.includes('كتاتيب')) {
-          Object.defineProperty(navigator, 'userAgent', {
-            get: () => orig + ' كتاتيب - حلقات التحفيظ',
-            configurable: true
-          });
-        }
-      } catch(e) {}
-    `);
-  });
-
-  waWindow.loadURL('https://web.whatsapp.com');
+  waWindow.loadURL('https://web.whatsapp.com', { userAgent: chromeUA });
 
   if (waCheckInterval) clearInterval(waCheckInterval);
-  waCheckInterval = setInterval(checkWhatsAppState, 2000);
+  waCheckInterval = setInterval(checkWhatsAppState, 2500);
 }
 
 async function checkWhatsAppState() {
   if (!waWindow || waWindow.isDestroyed()) return;
-  // تثبيت شارة الاتصال أثناء الإرسال: منع تغيير الحالة طالما الإرسال جارٍ
   if (isSendingWhatsAppMessage && waStatus.connected) return;
 
   try {
     const data = await waWindow.webContents.executeJavaScript(`(() => {
-      const chatList = document.querySelector('#pane-side') || 
-                       document.querySelector('[data-testid="chat-list"]') || 
-                       document.querySelector('header');
+      const chatList = document.querySelector('#pane-side') ||
+                       document.querySelector('[data-testid="chat-list"]') ||
+                       document.querySelector('#side') ||
+                       document.querySelector('[aria-label="Chat list"]') ||
+                       document.querySelector('[aria-label="قائمة الدردشات"]');
       const qrDiv = document.querySelector('div[data-ref]');
-      const canvas = document.querySelector('canvas');
-      
-      const reloadBtn = document.querySelector('span[data-icon="refresh"]') || 
-                        document.querySelector('button[aria-label="reload"]') || 
-                        document.querySelector('div[role="button"][data-ref]');
-      if (reloadBtn && !chatList) {
-        try { reloadBtn.click(); } catch(e) {}
-      }
+      const canvas = document.querySelector('canvas[aria-label*="Scan"], canvas[aria-label*="امسح"], div[data-ref] canvas');
 
       if (chatList && !qrDiv) {
         return { connected: true };
+      }
+
+      // فقط إذا ظهر زر تحديث باركود منتهي الصلاحية أثناء عدم الاتصال
+      if (!chatList) {
+        const reloadBtn = document.querySelector('span[data-icon="refresh-large"]')?.closest('button, [role="button"]') ||
+                          document.querySelector('button[aria-label="Click to reload QR code"]');
+        if (reloadBtn) {
+          try { reloadBtn.click(); } catch(e) {}
+        }
       }
 
       const ref = qrDiv ? qrDiv.getAttribute('data-ref') : null;
@@ -451,11 +441,14 @@ async function checkWhatsAppState() {
     if (!data) return;
 
     if (data.connected) {
+      waDisconnectStrikes = 0;
       if (!waStatus.connected) {
         waStatus.connected = true;
         waStatus.qr = null;
         waStatus.qrImage = null;
         lastRawQR = null;
+        // حفظ بيانات الجلسة فوراً على القرص لثبات الاتصال حتى بعد إعادة التشغيل
+        try { session.fromPartition('persist:whatsapp_katateeb').flushStorageData(); } catch (e) {}
         notifyMainWindow('wa-status', {
           connected: true,
           status: 'ready',
@@ -463,18 +456,18 @@ async function checkWhatsAppState() {
         });
       }
     } else {
-      // تثبيت شارة الاتصال أثناء التنقل الداخلي أو الإرسال:
-      // لا ترسل حالة disconnected طالما الجلسة مسجلة الدخول
       if (isSendingWhatsAppMessage) return;
 
-      // لا ترسل disconnected إلا إذا كان هناك كود QR فعلي يدل على انتهاء الجلسة أو تسجيل الخروج
       const hasActualQR = Boolean(data.qr || data.canvasData);
       if (!hasActualQR && waStatus.connected) {
-        // الصفحة في مرحلة انتقال أو تحميل مؤقتة وليست مسجلة خروج
+        // الصفحة في مرحلة تحديث أو مزامنة مؤقتة — لا نفك شارة الاتصال
         return;
       }
 
+      // ننتظر 4 فحوصات متتالية (10 ثوانٍ) بوجود QR فعلي قبل إعلان انفصال الجلسة
       if (waStatus.connected) {
+        waDisconnectStrikes++;
+        if (waDisconnectStrikes < 4) return;
         waStatus.connected = false;
         notifyMainWindow('wa-status', {
           connected: false,
@@ -744,15 +737,174 @@ if (ipcMain) {
 
     const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
 
+    // دالة فتح محادثة فوري داخل واتساب ويب بدون إعادة تحميل الصفحة (أسرع 10 مرات ويحافظ على ثبات الجلسة)
+    async function openChatFast(phoneDigits, textForUrl) {
+      const apiUrl = textForUrl
+        ? `https://api.whatsapp.com/send?phone=${phoneDigits}&text=${encodeURIComponent(textForUrl)}`
+        : `https://api.whatsapp.com/send?phone=${phoneDigits}`;
+
+      // 1) محاولة التوجيه السريع داخل SPA عبر رابط api.whatsapp.com مخفي
+      let spaClicked = false;
+      try {
+        spaClicked = await waWindow.webContents.executeJavaScript(`(() => {
+          const hasApp = Boolean(document.querySelector('#pane-side') || document.querySelector('#side') || document.querySelector('#app'));
+          if (!hasApp) return false;
+          let a = document.getElementById('ktb-wa-fast-link');
+          if (!a) {
+            a = document.createElement('a');
+            a.id = 'ktb-wa-fast-link';
+            a.style.display = 'none';
+            document.body.appendChild(a);
+          }
+          a.href = ${JSON.stringify(apiUrl)};
+          a.click();
+          return true;
+        })()`);
+      } catch (e) {}
+
+      // انتظار فتح المحادثة أو ظهور خطأ رقم غير صالح (حتى 4.5 ثوانٍ في المسار السريع)
+      const waitForChat = async (maxChecks) => {
+        for (let i = 0; i < maxChecks; i++) {
+          await sleepMs(300);
+          if (!waWindow || waWindow.isDestroyed()) return { error: 'أغلقت نافذة الواتساب' };
+          try {
+            const st = await waWindow.webContents.executeJavaScript(`(() => {
+              function isVisible(el) {
+                if (!el) return false;
+                const s = window.getComputedStyle(el);
+                if (s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0') return false;
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && r.height > 0;
+              }
+              const modals = document.querySelectorAll('div[data-animate-modal-popup="true"], [role="dialog"], [data-testid="popup-contents"]');
+              for (const modal of modals) {
+                if (isVisible(modal)) {
+                  const txt = (modal.innerText || modal.textContent || '');
+                  if (txt.includes('Phone number shared via url is invalid') ||
+                      txt.includes('Phone number shared via URL is invalid') ||
+                      txt.includes('رقم الهاتف الذي تمت مشاركته عبر الرابط غير صالح') ||
+                      txt.includes('رقم الهاتف المشار إليه عبر الرابط غير صحيح') ||
+                      txt.includes('رقم الهاتف غير صالح')) {
+                    const okBtn = modal.querySelector('button, [role="button"]');
+                    if (okBtn) { try { okBtn.click(); } catch(e) {} }
+                    return { error: 'INVALID_PHONE' };
+                  }
+                }
+              }
+              const compose = document.querySelector('footer div[contenteditable="true"][data-tab="10"]') ||
+                              document.querySelector('footer div[contenteditable="true"]') ||
+                              document.querySelector('div[data-testid="conversation-compose-box-input"]');
+              if (compose && isVisible(compose)) {
+                return { ready: true, textLen: (compose.textContent || '').trim().length };
+              }
+              return { waiting: true };
+            })()`);
+            if (st && st.error) return st;
+            if (st && st.ready) return st;
+          } catch (e) {}
+        }
+        return { timeout: true };
+      };
+
+      if (spaClicked) {
+        // ننتظر 550ms ليتغير محتوى المحادثة فعلياً في SPA
+        await sleepMs(550);
+        const fastRes = await waitForChat(14);
+        if (fastRes.ready || fastRes.error) return fastRes;
+      }
+
+      // 2) مسار بديل مضمون إذا لم يكن SPA مفتوحاً: loadURL المباشر
+      const webUrl = textForUrl
+        ? `https://web.whatsapp.com/send?phone=${phoneDigits}&text=${encodeURIComponent(textForUrl)}`
+        : `https://web.whatsapp.com/send?phone=${phoneDigits}`;
+      try { await waWindow.loadURL(webUrl); } catch (e) {}
+      return await waitForChat(55);
+    }
+
+    // لصق نص عربي موثوق 100% في محرر واتساب Lexical باستخدام حافظة Electron مع حفظ واسترجاع حافظة المستخدم
+    async function pasteTextIntoWaBox(textToPaste) {
+      if (!textToPaste) return;
+      let prevClip = '';
+      try { prevClip = clipboard.readText() || ''; } catch (e) {}
+      try {
+        clipboard.writeText(textToPaste);
+        await sleepMs(80);
+        waWindow.webContents.paste();
+        await sleepMs(220);
+      } finally {
+        setTimeout(() => {
+          try { if (prevClip) clipboard.writeText(prevClip); } catch (e) {}
+        }, 400);
+      }
+    }
+
+    // الضغط الفعلي على زر الإرسال في واتساب ويب 2025/2026 (يدعم wds-ic-send-filled + send + Enter الحقيقي)
+    async function clickFooterSendAndVerify() {
+      const clicked = await waWindow.webContents.executeJavaScript(`(() => {
+        function isVisible(el) {
+          if (!el) return false;
+          const s = window.getComputedStyle(el);
+          if (s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0') return false;
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        }
+        const footer = document.querySelector('footer') || document;
+        const selectors = [
+          'button[aria-label="Send"]',
+          'button[aria-label="إرسال"]',
+          'div[role="button"][aria-label="Send"]',
+          'div[role="button"][aria-label="إرسال"]',
+          'span[data-icon="wds-ic-send-filled"]',
+          'span[data-icon="send"]',
+          '[data-testid="send"]',
+          'button[data-tab="11"]'
+        ];
+        for (const sel of selectors) {
+          const el = footer.querySelector(sel);
+          if (el) {
+            const btn = el.closest('button, [role="button"]') || el;
+            if (isVisible(btn)) {
+              btn.click();
+              return 'button';
+            }
+          }
+        }
+        return null;
+      })()`);
+
+      if (!clicked) {
+        // إرسال ضغطة Enter حقيقية على مستوى Chromium (تعمل مع محرر Lexical دائماً)
+        try {
+          waWindow.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Return' });
+          waWindow.webContents.sendInputEvent({ type: 'char', keyCode: '\r' });
+          waWindow.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Return' });
+        } catch (e) {}
+      }
+
+      // التحقق خلال ثانيتين من إفراغ مربع الكتابة كدليل فعلي على إرسال الرسالة
+      for (let v = 0; v < 8; v++) {
+        await sleepMs(250);
+        try {
+          const emptyNow = await waWindow.webContents.executeJavaScript(`(() => {
+            const box = document.querySelector('footer div[contenteditable="true"][data-tab="10"]') ||
+                        document.querySelector('footer div[contenteditable="true"]');
+            return !box || (box.textContent || '').trim().length === 0;
+          })()`);
+          if (emptyNow) return true;
+        } catch (e) {}
+      }
+      return Boolean(clicked);
+    }
+
     try {
       // =====================================================================
-      // مسار الإرسال مع مرفق PDF (جدول الاختبارات) + النص التربوي والتعليمات
+      // مسار الإرسال مع مرفق PDF (شهادات التميز والشكر) + النص التربوي
       // =====================================================================
       if (attachment) {
         let pdfFilePath = '';
-        const safeName = String(attachment.fileName || 'جدول_الاختبارات.pdf')
+        const safeName = String(attachment.fileName || 'شهادة_كتاتيب.pdf')
           .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
-          .trim() || 'جدول_الاختبارات.pdf';
+          .trim() || 'شهادة_كتاتيب.pdf';
         const finalPdfName = safeName.toLowerCase().endsWith('.pdf') ? safeName : (safeName + '.pdf');
 
         if (attachment.base64) {
@@ -769,73 +921,13 @@ if (ipcMain) {
           return { success: false, error: 'تعذر تجهيز ملف PDF المرفق للإرسال' };
         }
 
-        const chatUrl = `https://web.whatsapp.com/send?phone=${p}`;
-        try {
-          await waWindow.loadURL(chatUrl);
-        } catch (loadErr) {
-          console.log('WhatsApp PDF loadURL warning:', loadErr.message);
-        }
+        const chatRes = await openChatFast(p, '');
+        if (chatRes.error) return { success: false, error: chatRes.error };
+        if (!chatRes.ready) return { success: false, error: 'تعذر فتح محادثة الرقم في واتساب ويب' };
 
-        // 1. انتظار فتح المحادثة والتحقق من صلاحية الرقم (حتى 20 ثانية)
-        let chatReady = false;
-        for (let attempt = 0; attempt < 40; attempt++) {
-          if (!waWindow || waWindow.isDestroyed()) {
-            return { success: false, error: 'أغلقت نافذة الواتساب' };
-          }
-          try {
-            const state = await waWindow.webContents.executeJavaScript(`(() => {
-              function isVisible(el) {
-                if (!el) return false;
-                const st = window.getComputedStyle(el);
-                if (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0') return false;
-                const r = el.getBoundingClientRect();
-                return r.width > 0 && r.height > 0;
-              }
-              const modals = document.querySelectorAll('div[data-animate-modal-popup="true"], [role="dialog"], [data-testid="popup-contents"]');
-              for (const modal of modals) {
-                if (isVisible(modal)) {
-                  const modalText = (modal.innerText || modal.textContent || '');
-                  const isInvalid = modalText.includes('Phone number shared via url is invalid') ||
-                                    modalText.includes('Phone number shared via URL is invalid') ||
-                                    modalText.includes('رقم الهاتف الذي تمت مشاركته عبر الرابط غير صالح') ||
-                                    modalText.includes('رقم الهاتف المشار إليه عبر الرابط غير صحيح') ||
-                                    modalText.includes('رقم الهاتف غير صالح');
-                  if (isInvalid) {
-                    const okBtn = modal.querySelector('button, [role="button"]');
-                    if (okBtn) { try { okBtn.click(); } catch(e) {} }
-                    return { error: 'INVALID_PHONE' };
-                  }
-                }
-              }
-              const composeBox = document.querySelector('div[contenteditable="true"][data-tab="10"]') ||
-                                 document.querySelector('footer div[contenteditable="true"]') ||
-                                 document.querySelector('div[data-testid="conversation-compose-box-input"]');
-              if (composeBox && isVisible(composeBox)) return { ready: true };
-              return { waiting: true };
-            })()`);
-
-            if (state && state.error === 'INVALID_PHONE') {
-              return { success: false, error: 'INVALID_PHONE' };
-            }
-            if (state && state.ready) {
-              chatReady = true;
-              break;
-            }
-          } catch (e) {}
-          await sleepMs(500);
-        }
-
-        if (!chatReady) {
-          return { success: false, error: 'انتهت مهلة فتح محادثة الواتساب' };
-        }
-
-        // 2. فتح قائمة الإرفاق (Attach) لتظهر عناصر input[type="file"]
+        // فتح قائمة الإرفاق
         await waWindow.webContents.executeJavaScript(`(() => {
-          function isVisible(el) {
-            if (!el) return false;
-            const r = el.getBoundingClientRect();
-            return r.width > 0 && r.height > 0;
-          }
+          function isVisible(el) { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
           const footer = document.querySelector('footer') || document;
           const candidates = [
             footer.querySelector('button[aria-label="Attach"]'),
@@ -843,391 +935,170 @@ if (ipcMain) {
             footer.querySelector('button[title="Attach"]'),
             footer.querySelector('button[title="إرفاق"]'),
             footer.querySelector('[data-testid="conversation-clip"]'),
-            footer.querySelector('span[data-icon="plus"]')?.closest('button, [role="button"]'),
             footer.querySelector('span[data-icon="plus-rounded"]')?.closest('button, [role="button"]'),
+            footer.querySelector('span[data-icon="plus"]')?.closest('button, [role="button"]'),
             footer.querySelector('span[data-icon="attach-menu-plus"]')?.closest('button, [role="button"]'),
             footer.querySelector('span[data-icon="clip"]')?.closest('button, [role="button"]')
           ];
           for (const btn of candidates) {
-            if (btn && isVisible(btn)) {
-              btn.click();
-              return true;
-            }
+            if (btn && isVisible(btn)) { btn.click(); return true; }
           }
           return false;
         })()`);
 
-        await sleepMs(600);
+        await sleepMs(500);
 
-        // 3. حقن ملف PDF عبر بروتوكول CDP DOM.setFileInputFiles (المعتمد والأكثر موثوقية في واتساب ويب)
+        // حقن ملف PDF عبر CDP DOM.setFileInputFiles
         let fileAttached = false;
         const dbg = waWindow.webContents.debugger;
         try {
           if (!dbg.isAttached()) dbg.attach('1.3');
           const docRes = await dbg.sendCommand('DOM.getDocument', { depth: -1 });
-          const qRes = await dbg.sendCommand('DOM.querySelectorAll', {
-            nodeId: docRes.root.nodeId,
-            selector: 'input[type="file"]'
-          });
+          const qRes = await dbg.sendCommand('DOM.querySelectorAll', { nodeId: docRes.root.nodeId, selector: 'input[type="file"]' });
           const nodeIds = (qRes && Array.isArray(qRes.nodeIds)) ? qRes.nodeIds : [];
           let targetNodeId = null;
-
           for (const nid of nodeIds) {
             try {
               const attrRes = await dbg.sendCommand('DOM.getAttributes', { nodeId: nid });
               const attrs = (attrRes && Array.isArray(attrRes.attributes)) ? attrRes.attributes : [];
               let acceptVal = '';
-              for (let k = 0; k < attrs.length; k += 2) {
-                if (attrs[k] === 'accept') acceptVal = String(attrs[k + 1] || '');
-              }
+              for (let k = 0; k < attrs.length; k += 2) { if (attrs[k] === 'accept') acceptVal = String(attrs[k + 1] || ''); }
               if (acceptVal === '*' || acceptVal === '*/*' || acceptVal.includes('pdf') || (!acceptVal.includes('image/') && !acceptVal.includes('video/'))) {
-                targetNodeId = nid;
-                break;
+                targetNodeId = nid; break;
               }
             } catch (e) {}
           }
-          if (!targetNodeId && nodeIds.length > 0) {
-            targetNodeId = nodeIds[0];
-          }
+          if (!targetNodeId && nodeIds.length > 0) targetNodeId = nodeIds[0];
           if (targetNodeId) {
-            await dbg.sendCommand('DOM.setFileInputFiles', {
-              nodeId: targetNodeId,
-              files: [pdfFilePath]
-            });
+            await dbg.sendCommand('DOM.setFileInputFiles', { nodeId: targetNodeId, files: [pdfFilePath] });
             fileAttached = true;
           }
         } catch (cdpErr) {
-          console.log('WhatsApp CDP file attach fallback:', cdpErr.message);
+          console.log('WhatsApp CDP attach fallback:', cdpErr.message);
         } finally {
           try { if (dbg.isAttached()) dbg.detach(); } catch (e) {}
-        }
-
-        // مسار بديل عبر DataTransfer إذا لم ينجح CDP
-        if (!fileAttached) {
-          const pdfB64ForInject = fs.readFileSync(pdfFilePath).toString('base64');
-          fileAttached = await waWindow.webContents.executeJavaScript(`(() => {
-            try {
-              const inputs = Array.from(document.querySelectorAll('input[type="file"]'));
-              let docInput = inputs.find(inp => {
-                const acc = (inp.getAttribute('accept') || '').trim();
-                return acc === '*' || acc === '*/*' || acc.includes('pdf') || (!acc.includes('image/') && !acc.includes('video/'));
-              }) || inputs[0];
-              if (!docInput) return false;
-              const binStr = atob(${JSON.stringify(pdfB64ForInject)});
-              const bytes = new Uint8Array(binStr.length);
-              for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
-              const file = new File([bytes], ${JSON.stringify(finalPdfName)}, { type: 'application/pdf' });
-              const dt = new DataTransfer();
-              dt.items.add(file);
-              docInput.files = dt.files;
-              docInput.dispatchEvent(new Event('change', { bubbles: true }));
-              docInput.dispatchEvent(new Event('input', { bubbles: true }));
-              return true;
-            } catch (e) { return false; }
-          })()`);
         }
 
         if (!fileAttached) {
           return { success: false, error: 'تعذر إرفاق ملف PDF في واجهة واتساب ويب' };
         }
 
-        // 4. انتظار شاشة معاينة المستند (PDF Preview)، إضافة النص كشرح (Caption)، ثم الضغط على زر الإرسال
+        // انتظار شاشة معاينة المستند ثم لصق النص وإرسال الملف
         let pdfSent = false;
         let captionSent = false;
-        for (let pTry = 0; pTry < 26; pTry++) {
-          await sleepMs(450);
-          if (!waWindow || waWindow.isDestroyed()) {
-            return { success: false, error: 'أغلقت نافذة الواتساب' };
-          }
-          try {
-            const previewState = await waWindow.webContents.executeJavaScript(`(() => {
-              function isVisible(el) {
-                if (!el) return false;
-                const st = window.getComputedStyle(el);
-                if (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0') return false;
-                const r = el.getBoundingClientRect();
-                return r.width > 0 && r.height > 0;
+        for (let pTry = 0; pTry < 24; pTry++) {
+          await sleepMs(350);
+          const readyPreview = await waWindow.webContents.executeJavaScript(`(() => {
+            function isVisible(el) {
+              if (!el) return false;
+              const s = window.getComputedStyle(el);
+              if (s.display === 'none' || s.visibility === 'hidden' || s.opacity === '0') return false;
+              const r = el.getBoundingClientRect();
+              return r.width > 0 && r.height > 0;
+            }
+            const footer = document.querySelector('footer');
+            const sels = [
+              'div[role="button"][aria-label="Send"]',
+              'div[role="button"][aria-label="إرسال"]',
+              'button[aria-label="Send"]',
+              'button[aria-label="إرسال"]',
+              'span[data-icon="wds-ic-send-filled"]',
+              'span[data-icon="send"]'
+            ];
+            let sendBtn = null;
+            for (const sel of sels) {
+              for (const el of document.querySelectorAll(sel)) {
+                const btn = el.closest('button, [role="button"]') || el;
+                if (isVisible(btn) && (!footer || !footer.contains(btn))) { sendBtn = btn; break; }
               }
+              if (sendBtn) break;
+            }
+            if (!sendBtn) return { waiting: true };
+
+            // تركيز مربع الشرح (Caption) لإلصاق الرسالة
+            const editables = Array.from(document.querySelectorAll('div[contenteditable="true"]')).filter(el => {
+              if (!isVisible(el)) return false;
+              if (footer && footer.contains(el)) return false;
+              if ((el.getAttribute('data-tab') || '') === '3') return false;
+              const lbl = (el.getAttribute('aria-label') || el.getAttribute('aria-placeholder') || '').toLowerCase();
+              if (lbl.includes('search') || lbl.includes('بحث')) return false;
+              return true;
+            });
+            const capBox = editables[editables.length - 1] || null;
+            if (capBox) { capBox.focus(); capBox.click(); return { ready: true, hasCaptionBox: true }; }
+            return { ready: true, hasCaptionBox: false };
+          })()`);
+
+          if (readyPreview && readyPreview.ready) {
+            if (rawMsg && readyPreview.hasCaptionBox) {
+              await pasteTextIntoWaBox(rawMsg);
+              captionSent = true;
+            }
+            await sleepMs(250);
+            const clicked = await waWindow.webContents.executeJavaScript(`(() => {
+              function isVisible(el) { if (!el) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; }
               const footer = document.querySelector('footer');
-              // البحث عن زر الإرسال الخاص بمعاينة المرفق (خارج footer)
-              const sendSelectors = [
+              const sels = [
                 'div[role="button"][aria-label="Send"]',
                 'div[role="button"][aria-label="إرسال"]',
                 'button[aria-label="Send"]',
                 'button[aria-label="إرسال"]',
-                'span[data-icon="send"]',
-                'span[data-icon="wds-ic-send-filled"]'
+                'span[data-icon="wds-ic-send-filled"]',
+                'span[data-icon="send"]'
               ];
-              let previewSendBtn = null;
-              for (const sel of sendSelectors) {
-                const els = document.querySelectorAll(sel);
-                for (const el of els) {
+              for (const sel of sels) {
+                for (const el of document.querySelectorAll(sel)) {
                   const btn = el.closest('button, [role="button"]') || el;
-                  if (isVisible(btn) && (!footer || !footer.contains(btn))) {
-                    previewSendBtn = btn;
-                    break;
-                  }
-                }
-                if (previewSendBtn) break;
-              }
-              if (!previewSendBtn) return { waiting: true };
-
-              // البحث عن خانة الشرح (Caption) داخل معاينة الملف (خارج footer وخارج مربع البحث)
-              let captionFilled = false;
-              const msgText = ${JSON.stringify(rawMsg)};
-              if (msgText) {
-                const editables = Array.from(document.querySelectorAll('div[contenteditable="true"]')).filter(el => {
-                  if (!isVisible(el)) return false;
-                  if (footer && footer.contains(el)) return false;
-                  const tab = el.getAttribute('data-tab') || '';
-                  if (tab === '3') return false;
-                  const label = (el.getAttribute('aria-label') || el.getAttribute('aria-placeholder') || '').toLowerCase();
-                  if (label.includes('search') || label.includes('بحث')) return false;
-                  return true;
-                });
-                const captionBox = editables[editables.length - 1] || null;
-                if (captionBox) {
-                  captionBox.focus();
-                  captionBox.click();
-                  try {
-                    document.execCommand('insertText', false, msgText);
-                    captionBox.dispatchEvent(new InputEvent('input', { bubbles: true }));
-                  } catch (e) {}
-                  const currentCaption = (captionBox.innerText || captionBox.textContent || '').trim();
-                  if (currentCaption.length > 0) {
-                    captionFilled = true;
-                  }
+                  if (isVisible(btn) && (!footer || !footer.contains(btn))) { btn.click(); return true; }
                 }
               }
-
-              return { readyToSend: true, captionFilled: captionFilled };
+              return false;
             })()`);
-
-            if (previewState && previewState.readyToSend) {
-              captionSent = !!previewState.captionFilled;
-              await sleepMs(350);
-              const clicked = await waWindow.webContents.executeJavaScript(`(() => {
-                function isVisible(el) {
-                  if (!el) return false;
-                  const r = el.getBoundingClientRect();
-                  return r.width > 0 && r.height > 0;
-                }
-                const footer = document.querySelector('footer');
-                const sendSelectors = [
-                  'div[role="button"][aria-label="Send"]',
-                  'div[role="button"][aria-label="إرسال"]',
-                  'button[aria-label="Send"]',
-                  'button[aria-label="إرسال"]',
-                  'span[data-icon="send"]',
-                  'span[data-icon="wds-ic-send-filled"]'
-                ];
-                for (const sel of sendSelectors) {
-                  const els = document.querySelectorAll(sel);
-                  for (const el of els) {
-                    const btn = el.closest('button, [role="button"]') || el;
-                    if (isVisible(btn) && (!footer || !footer.contains(btn))) {
-                      btn.click();
-                      return true;
-                    }
-                  }
-                }
-                return false;
-              })()`);
-              if (clicked) {
-                pdfSent = true;
-                break;
-              }
-            }
-          } catch (e) {}
+            if (clicked) { pdfSent = true; break; }
+          }
         }
 
-        if (!pdfSent) {
-          return { success: false, error: 'لم تظهر نافذة إرسال ملف PDF في واتساب ويب' };
-        }
+        if (!pdfSent) return { success: false, error: 'لم يظهر زر إرسال ملف PDF في واتساب ويب' };
+        await sleepMs(1200);
 
-        // انتظار بدء رفع الملف في واتساب ويب
-        await sleepMs(1600);
-
-        // 5. إذا كان هناك نص ولم يُرسل كـ Caption مع الملف، نرسله فوراً في نفس المحادثة كرسالة تكميلية
+        // إرسال النص كرسالة تكميلية إذا لم يُدرج كـ Caption
         if (rawMsg && !captionSent) {
-          try {
-            await waWindow.webContents.executeJavaScript(`(() => {
-              const box = document.querySelector('div[contenteditable="true"][data-tab="10"]') ||
-                          document.querySelector('footer div[contenteditable="true"]') ||
-                          document.querySelector('div[data-testid="conversation-compose-box-input"]');
-              if (box) {
-                box.focus();
-                document.execCommand('insertText', false, ${JSON.stringify(rawMsg)});
-                box.dispatchEvent(new InputEvent('input', { bubbles: true }));
-              }
-            })()`);
-            await sleepMs(450);
-            await waWindow.webContents.executeJavaScript(`(() => {
-              const sendBtn = document.querySelector('footer button[aria-label="Send"]') ||
-                              document.querySelector('footer button[aria-label="إرسال"]') ||
-                              document.querySelector('footer span[data-icon="send"]')?.closest('button') ||
-                              document.querySelector('footer [data-testid="send"]');
-              if (sendBtn) {
-                sendBtn.click();
-              } else {
-                const box = document.querySelector('footer div[contenteditable="true"]');
-                if (box) {
-                  box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true, cancelable: true }));
-                }
-              }
-            })()`);
-            await sleepMs(700);
-          } catch (textFallbackErr) {
-            console.log('WhatsApp text follow-up warning:', textFallbackErr.message);
-          }
+          await waWindow.webContents.executeJavaScript(`(() => {
+            const box = document.querySelector('footer div[contenteditable="true"][data-tab="10"]') || document.querySelector('footer div[contenteditable="true"]');
+            if (box) { box.focus(); box.click(); }
+          })()`);
+          await pasteTextIntoWaBox(rawMsg);
+          await sleepMs(200);
+          await clickFooterSendAndVerify();
         }
-
-        return { success: true, pdfSent: true, captionSent: captionSent };
+        return { success: true, pdfSent: true, captionSent };
       }
 
       // =====================================================================
-      // مسار الإرسال النصي المعتاد (بدون مرفق PDF)
+      // مسار الإرسال النصي السريع جداً (In-SPA + Lexical Paste + Verify)
       // =====================================================================
-      const targetUrl = `https://web.whatsapp.com/send?phone=${p}&text=${encodeURIComponent(rawMsg)}`;
-      try {
-        await waWindow.loadURL(targetUrl);
-      } catch (loadErr) {
-        console.log('WhatsApp loadURL warning:', loadErr.message);
+      const chatRes = await openChatFast(p, rawMsg);
+      if (chatRes.error) return { success: false, error: chatRes.error };
+      if (!chatRes.ready) return { success: false, error: 'تعذر فتح محادثة هذا الرقم في واتساب (تأكد من الاتصال)' };
+
+      // إذا كان مربع الكتابة فارغاً نلصق النص مباشرة عبر الحافظة الأصلية
+      if (!chatRes.textLen) {
+        await waWindow.webContents.executeJavaScript(`(() => {
+          const box = document.querySelector('footer div[contenteditable="true"][data-tab="10"]') ||
+                      document.querySelector('footer div[contenteditable="true"]') ||
+                      document.querySelector('div[data-testid="conversation-compose-box-input"]');
+          if (box) { box.focus(); box.click(); }
+        })()`);
+        await sleepMs(120);
+        await pasteTextIntoWaBox(rawMsg);
+        await sleepMs(200);
       }
 
-      // آلية الانتظار الذكي والفحص كل 500 ملي ثانية لمدة تصل إلى 20 ثانية (40 محاولة)
-      const sendResult = await new Promise((resolve) => {
-        let attempts = 0;
-        const maxAttempts = 40; // 40 * 500ms = 20 ثانية
-        let textInjected = false;
-
-        const timer = setInterval(async () => {
-          attempts++;
-          if (!waWindow || waWindow.isDestroyed()) {
-            clearInterval(timer);
-            return resolve({ success: false, error: 'أغلقت نافذة الواتساب' });
-          }
-
-          try {
-            const res = await waWindow.webContents.executeJavaScript(`(() => {
-              function isVisible(el) {
-                if (!el) return false;
-                const style = window.getComputedStyle(el);
-                if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') return false;
-                const rect = el.getBoundingClientRect();
-                return rect.width > 0 && rect.height > 0;
-              }
-
-              // 1. لا ترجع خطأ "الرقم غير مسجل في واتساب" إلا إذا ظهرت نافذة واتساب الرسمية المنبثقة
-              // التي تحتوي فعلياً على نص "Phone number shared via url is invalid" أو "رقم الهاتف الذي تمت مشاركته عبر الرابط غير صالح"
-              // وتأكد أنها مرئية فعلياً
-              const modals = document.querySelectorAll('div[data-animate-modal-popup="true"], [role="dialog"], [data-testid="popup-contents"]');
-              for (const modal of modals) {
-                if (isVisible(modal)) {
-                  const modalText = (modal.innerText || modal.textContent || '');
-                  const isInvalid = modalText.includes('Phone number shared via url is invalid') ||
-                                    modalText.includes('Phone number shared via URL is invalid') ||
-                                    modalText.includes('رقم الهاتف الذي تمت مشاركته عبر الرابط غير صالح') ||
-                                    modalText.includes('رقم الهاتف المشار إليه عبر الرابط غير صحيح') ||
-                                    modalText.includes('رقم الهاتف غير صالح');
-                  if (isInvalid) {
-                    const okBtn = modal.querySelector('button, [role="button"]');
-                    if (okBtn) {
-                      try { okBtn.click(); } catch(e) {}
-                    }
-                    return { error: 'INVALID_PHONE' };
-                  }
-                }
-              }
-
-              // 2. البحث عن حقل كتابة الرسالة الفعلي
-              const composeBox = document.querySelector('div[contenteditable="true"][data-tab="10"]') ||
-                                 document.querySelector('footer div[contenteditable="true"]') ||
-                                 document.querySelector('div[data-testid="conversation-compose-box-input"]') ||
-                                 document.querySelector('[data-tab="10"][contenteditable="true"]');
-
-              // 3. البحث عن زر الإرسال بمختلف المحددات
-              const sendBtn = document.querySelector('button[aria-label="Send"]') ||
-                              document.querySelector('button[aria-label="إرسال"]') ||
-                              document.querySelector('span[data-icon="send"]')?.closest('button') ||
-                              document.querySelector('button span[data-icon="send"]')?.closest('button') ||
-                              document.querySelector('[data-testid="send"]') ||
-                              document.querySelector('button[data-tab="11"]');
-
-              if (sendBtn && isVisible(sendBtn)) {
-                sendBtn.click();
-                return { sent: true, method: 'button' };
-              }
-
-              if (composeBox) {
-                const curText = (composeBox.textContent || '').trim();
-                if (curText.length > 0) {
-                  const enterEvent = new KeyboardEvent('keydown', {
-                    key: 'Enter',
-                    code: 'Enter',
-                    keyCode: 13,
-                    which: 13,
-                    bubbles: true,
-                    cancelable: true
-                  });
-                  composeBox.dispatchEvent(enterEvent);
-                  return { sent: true, method: 'enter' };
-                }
-                return { composeReady: true, empty: true };
-              }
-
-              return { waiting: true };
-            })()`);
-
-            if (res) {
-              if (res.error === 'INVALID_PHONE') {
-                clearInterval(timer);
-                return resolve({ success: false, error: 'INVALID_PHONE' });
-              }
-
-              if (res.sent) {
-                clearInterval(timer);
-                setTimeout(() => resolve({ success: true }), 500);
-                return;
-              }
-
-              // إذا ظهر حقل الإدخال وكان فارغاً، نقوم بحقن النص
-              if (res.composeReady && res.empty && !textInjected) {
-                textInjected = true;
-                await waWindow.webContents.executeJavaScript(`(() => {
-                  try {
-                    const box = document.querySelector('div[contenteditable="true"][data-tab="10"]') ||
-                                document.querySelector('footer div[contenteditable="true"]') ||
-                                document.querySelector('div[data-testid="conversation-compose-box-input"]');
-                    if (box) {
-                      box.focus();
-                      document.execCommand('insertText', false, ${JSON.stringify(rawMsg)});
-                      box.dispatchEvent(new InputEvent('input', { bubbles: true }));
-                    }
-                  } catch(e) {}
-                })()`);
-              }
-            }
-
-            if (attempts >= maxAttempts) {
-              clearInterval(timer);
-              // محاولة أخيرة قبل إنهاء المهلة
-              try {
-                await waWindow.webContents.executeJavaScript(`(() => {
-                  const sendBtn = document.querySelector('button[aria-label="Send"], button[aria-label="إرسال"], span[data-icon="send"]');
-                  if (sendBtn) {
-                    const btn = sendBtn.closest('button') || sendBtn;
-                    btn.click();
-                  }
-                })()`);
-              } catch(e) {}
-              return resolve({ success: true, opened: true });
-            }
-          } catch (e) {}
-        }, 500);
-      });
-
-      return sendResult;
+      const verifiedSent = await clickFooterSendAndVerify();
+      if (!verifiedSent) {
+        return { success: false, error: 'تعذر النقر على زر الإرسال في واتساب — افتح نافذة الواتساب من الإعدادات وتأكد من الجلسة' };
+      }
+      return { success: true };
     } catch (err) {
       return { success: false, error: err.message };
     } finally {

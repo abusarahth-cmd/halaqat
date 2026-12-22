@@ -1,4 +1,4 @@
-const CACHE_NAME = 'katateeb-pwa-v6';
+const CACHE_NAME = 'katateeb-pwa-v7';
 const ASSETS = [
   './',
   './index.html',
@@ -21,22 +21,19 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// استراتيجية Network-First لضمان وصول آخر تحديث فوراً للمعلمين على الجوال عند توفر الإنترنت مع استمرار العمل أوفلاين
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
-  // لا نكاش طلبات Supabase API أبداً
   if (req.url.includes('/rest/v1/') || req.url.includes('supabase.co')) return;
 
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const networkFetch = fetch(req).then((res) => {
-        if (res && res.status === 200 && res.type === 'basic') {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
-        }
-        return res;
-      }).catch(() => cached);
-      return cached || networkFetch;
-    })
+    fetch(req).then((res) => {
+      if (res && res.status === 200 && res.type === 'basic') {
+        const clone = res.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+      }
+      return res;
+    }).catch(() => caches.match(req))
   );
 });
