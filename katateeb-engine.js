@@ -127,6 +127,12 @@
     if (!merged.center.centerCode) merged.center.centerCode = generateCenterCode();
     if (!merged.center.syncSecret) merged.center.syncSecret = randomHex(32);
     if (!merged.center.pin) merged.center.pin = '2129';
+    if (!merged.center.cloudUrl && window.KatateebCloud && window.KatateebCloud.DEFAULT_CLOUD_URL) {
+      merged.center.cloudUrl = window.KatateebCloud.DEFAULT_CLOUD_URL;
+    }
+    if (!merged.center.cloudAnonKey && window.KatateebCloud && window.KatateebCloud.DEFAULT_CLOUD_ANON_KEY) {
+      merged.center.cloudAnonKey = window.KatateebCloud.DEFAULT_CLOUD_ANON_KEY;
+    }
     if (!Array.isArray(merged.supervisors)) merged.supervisors = [];
     if (!Array.isArray(merged.circles)) merged.circles = [];
     if (!Array.isArray(merged.teachers)) merged.teachers = [];
@@ -1254,7 +1260,8 @@
     const base = (appData.center.mobileUrl || 'https://abusarahth-cmd.github.io/halaqat/').replace(/\/+$/, '');
     const params = new URLSearchParams();
     params.set('c', appData.center.centerCode);
-    if (appData.center.cloudUrl && appData.center.cloudAnonKey) {
+    const defUrl = (window.KatateebCloud && window.KatateebCloud.DEFAULT_CLOUD_URL) || '';
+    if (appData.center.cloudUrl && appData.center.cloudAnonKey && appData.center.cloudUrl !== defUrl) {
       params.set('u', appData.center.cloudUrl);
       params.set('k', appData.center.cloudAnonKey);
     }

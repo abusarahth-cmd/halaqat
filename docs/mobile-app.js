@@ -10,9 +10,9 @@
   const PENDING_KEY = 'katateeb_mobile_pending_v1';
   const CLOUD_CFG_KEY = 'katateeb_mobile_cloud_cfg_v1';
 
-  // يمكنك كمطور تثبيت رابط ومفتاح Supabase هنا ليعمل الجوال تلقائياً بدون تمريرهما في الرابط
-  const DEFAULT_CLOUD_URL = '';
-  const DEFAULT_CLOUD_ANON_KEY = '';
+  // رابط ومفتاح سحابة كتاتيب المثبتان افتراضياً ليعمل تطبيق الجوال تلقائياً لجميع المجمعات
+  const DEFAULT_CLOUD_URL = 'https://wsyybmnvftpfqgjddpjb.supabase.co';
+  const DEFAULT_CLOUD_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndzeXlibW52ZnRwZnFnamRkcGpiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc5NDMxNDcsImV4cCI6MjExMzUxOTE0N30.FnhAFZfe4cytkOP42_eGN_mcKy5vzOZ3QPKYpqFS6kg';
 
   let session = null; // { centerCode, pin, role, userName, centerMeta, circles, students, criteria, dailyLogs, pointLogs, lastSyncAt }
   let pending = { dailyLogs: [], pointLogs: [] };

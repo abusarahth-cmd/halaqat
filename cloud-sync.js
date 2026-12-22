@@ -7,9 +7,9 @@
 (function (global) {
   'use strict';
 
-  // يمكنك كمطور وضع رابط ومفتاح Supabase الافتراضيين هنا لاحقاً ليعملا تلقائياً لكل المجمعات دون أي إعداد من العميل
-  const DEFAULT_CLOUD_URL = '';
-  const DEFAULT_CLOUD_ANON_KEY = '';
+  // رابط ومفتاح سحابة كتاتيب المثبتان افتراضياً لتعمل المزامنة تلقائياً لجميع المجمعات
+  const DEFAULT_CLOUD_URL = 'https://wsyybmnvftpfqgjddpjb.supabase.co';
+  const DEFAULT_CLOUD_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndzeXlibW52ZnRwZnFnamRkcGpiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc5NDMxNDcsImV4cCI6MjExMzUxOTE0N30.FnhAFZfe4cytkOP42_eGN_mcKy5vzOZ3QPKYpqFS6kg';
 
   function normalizeBaseUrl(url) {
     return String(url || '').trim().replace(/\/+$/, '');
