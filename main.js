@@ -1233,6 +1233,45 @@ if (ipcMain) {
     }
   });
 
+  // توليد ملف PDF في الذاكرة بصيغة Base64 لإرفاقه مباشرة في رسائل الواتساب (الشهادات)
+  ipcMain.handle('render-html-to-pdf-base64', async (event, { htmlContent, landscape }) => {
+    let printWin = null;
+    let tempPath = null;
+    try {
+      tempPath = path.join(app.getPath('temp'), `katateeb_cert_${Date.now()}_${Math.floor(Math.random() * 10000)}.html`);
+      fs.writeFileSync(tempPath, String(htmlContent || ''), 'utf8');
+
+      printWin = new BrowserWindow({
+        show: false,
+        webPreferences: {
+          nodeIntegration: false,
+          contextIsolation: true
+        }
+      });
+
+      await printWin.loadFile(tempPath);
+
+      const pdfBuffer = await printWin.webContents.printToPDF({
+        landscape: landscape !== undefined ? Boolean(landscape) : true,
+        pageSize: 'A4',
+        printBackground: true,
+        preferCSSPageSize: true,
+        margins: { top: 0, bottom: 0, left: 0, right: 0 }
+      });
+
+      return { success: true, base64: pdfBuffer.toString('base64') };
+    } catch (err) {
+      return { success: false, error: err.message };
+    } finally {
+      if (printWin) {
+        try { printWin.destroy(); } catch (e) {}
+      }
+      if (tempPath) {
+        try { fs.unlinkSync(tempPath); } catch (e) {}
+      }
+    }
+  });
+
   // حفظ التقرير كملف PDF مباشرة باسم مقترح ذكي
   ipcMain.handle('save-pdf', async (event, { defaultName, htmlContent, landscape }) => {
     let printWin = null;

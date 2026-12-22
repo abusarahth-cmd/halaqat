@@ -1,13 +1,12 @@
 /**
  * ============================================================================
- * Katateeb Cloud Sync Engine (محرك المزامنة السحابية متعدد المجمعات - Supabase RPC)
- * يعمل بسلاسة في وضع الأوفلاين ويرفع/يستقبل التعديلات تلقائياً فور توفر الإنترنت
+ * Katateeb Cloud Sync Engine v2 (محرك المزامنة السحابية متعدد المجمعات - Supabase RPC)
+ * يدعم مزامنة الحلقات، المعلمين، المشرفين، الطلاب، حضور الطلاب والمعلمين، درجات الحفظ (من 10)، ونقاط التحفيز
  * ============================================================================
  */
 (function (global) {
   'use strict';
 
-  // رابط ومفتاح سحابة كتاتيب المثبتان افتراضياً لتعمل المزامنة تلقائياً لجميع المجمعات
   const DEFAULT_CLOUD_URL = 'https://wsyybmnvftpfqgjddpjb.supabase.co';
   const DEFAULT_CLOUD_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndzeXlibW52ZnRwZnFnamRkcGpiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc5NDMxNDcsImV4cCI6MjExMzUxOTE0N30.FnhAFZfe4cytkOP42_eGN_mcKy5vzOZ3QPKYpqFS6kg';
 
@@ -72,6 +71,23 @@
     return Array.from(map.values());
   }
 
+  // ترميز وفك ترميز درجة الحفظ (من 10) داخل reviewGrade للتوافق التام مع جدول ktb_daily_logs السحابي
+  function encodeDailyLogForCloud(log) {
+    const score = (log.hifzScore !== undefined && log.hifzScore !== null && log.hifzScore !== '') ? Number(log.hifzScore) : null;
+    return Object.assign({}, log, {
+      reviewGrade: score !== null && !isNaN(score) ? `SCORE:${score}` : (log.reviewGrade || '')
+    });
+  }
+
+  function decodeDailyLogFromCloud(log) {
+    const out = Object.assign({}, log);
+    if ((out.hifzScore === undefined || out.hifzScore === null || out.hifzScore === '') && typeof out.reviewGrade === 'string' && out.reviewGrade.startsWith('SCORE:')) {
+      const n = Number(out.reviewGrade.slice(6));
+      if (!isNaN(n)) out.hifzScore = n;
+    }
+    return out;
+  }
+
   async function syncSupervisor(state) {
     const cfg = getConfig(state && state.center);
     if (!cfg.configured) {
@@ -82,6 +98,7 @@
     }
 
     const center = state.center;
+    const encodedDaily = (state.dailyLogs || []).map(encodeDailyLogForCloud);
     const payload = {
       p_center_code: center.centerCode,
       p_sync_secret: center.syncSecret,
@@ -92,13 +109,14 @@
         generalSupervisor: center.generalSupervisor || '',
         pin: center.pin || '2129',
         logo: (center.logo && center.logo.length < 180000) ? center.logo : '',
-        pointCriteria: state.pointCriteria || []
+        pointCriteria: state.pointCriteria || [],
+        teacherLogs: (state.teacherLogs || []).slice(-600)
       },
       p_supervisors: state.supervisors || [],
       p_circles: state.circles || [],
       p_teachers: state.teachers || [],
       p_students: state.students || [],
-      p_daily_logs: state.dailyLogs || [],
+      p_daily_logs: encodedDaily,
       p_point_logs: state.pointLogs || [],
       p_since: (state.syncMeta && state.syncMeta.lastServerPullAt) || null
     };
@@ -108,9 +126,9 @@
       return { success: false, code: 'RPC_ERROR', message: (result && result.error) || 'فشل المزامنة السحابية' };
     }
 
-    // دمج سجلات المعلمين الواردة من السحابة مع السجلات المحلية
     if (Array.isArray(result.dailyLogs)) {
-      state.dailyLogs = mergeByIdWithTimestamp(state.dailyLogs, result.dailyLogs, 'id');
+      const decoded = result.dailyLogs.map(decodeDailyLogFromCloud);
+      state.dailyLogs = mergeByIdWithTimestamp(state.dailyLogs, decoded, 'id');
     }
     if (Array.isArray(result.pointLogs)) {
       state.pointLogs = mergeByIdWithTimestamp(state.pointLogs, result.pointLogs, 'id');
@@ -131,46 +149,13 @@
     };
   }
 
-  async function mobileLogin(cloudUrl, cloudAnonKey, centerCode, pin) {
-    const cfg = getConfig({ cloudUrl, cloudAnonKey });
-    if (!cfg.configured) {
-      throw new Error('إعدادات السحابة غير مكتملة');
-    }
-    const result = await callRpc(cfg, 'ktb_mobile_login', {
-      p_center_code: String(centerCode || '').trim().toUpperCase(),
-      p_pin: String(pin || '').trim()
-    });
-    if (!result || result.ok === false) {
-      throw new Error((result && result.error) || 'رمز المجمع أو الرقم السري غير صحيح');
-    }
-    return result;
-  }
-
-  async function mobileSync(cloudUrl, cloudAnonKey, centerCode, pin, dailyLogs, pointLogs, since) {
-    const cfg = getConfig({ cloudUrl, cloudAnonKey });
-    if (!cfg.configured) {
-      throw new Error('إعدادات السحابة غير مكتملة');
-    }
-    const result = await callRpc(cfg, 'ktb_mobile_sync', {
-      p_center_code: String(centerCode || '').trim().toUpperCase(),
-      p_pin: String(pin || '').trim(),
-      p_daily_logs: dailyLogs || [],
-      p_point_logs: pointLogs || [],
-      p_since: since || null
-    });
-    if (!result || result.ok === false) {
-      throw new Error((result && result.error) || 'تعذرت المزامنة');
-    }
-    return result;
-  }
-
   global.KatateebCloud = {
     DEFAULT_CLOUD_URL,
     DEFAULT_CLOUD_ANON_KEY,
     getConfig,
     mergeByIdWithTimestamp,
-    syncSupervisor,
-    mobileLogin,
-    mobileSync
+    encodeDailyLogForCloud,
+    decodeDailyLogFromCloud,
+    syncSupervisor
   };
 })(typeof window !== 'undefined' ? window : globalThis);

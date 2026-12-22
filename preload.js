@@ -10,6 +10,7 @@ window.electronAPI.showWhatsAppWindow = () => ipcRenderer.invoke('wa-show-window
 window.electronAPI.generateQR = (text) => ipcRenderer.invoke('generate-qr', text);
 window.electronAPI.openExternal = (url) => ipcRenderer.invoke('open-external', url);
 window.electronAPI.savePDF = (payload) => ipcRenderer.invoke('save-pdf', payload);
+window.electronAPI.renderHtmlToPdfBase64 = (payload) => ipcRenderer.invoke('render-html-to-pdf-base64', payload);
 window.electronAPI.saveWord = (payload) => ipcRenderer.invoke('save-word', payload);
 window.electronAPI.saveBackupJson = (data) => ipcRenderer.invoke('save-backup-json', data);
 window.electronAPI.getBackupJson = () => ipcRenderer.invoke('get-backup-json');
