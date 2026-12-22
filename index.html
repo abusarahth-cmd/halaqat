@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 10)</title>
+    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 11)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
@@ -413,6 +413,23 @@
             background: #f6fbf8; border: 1px solid #d1fae5; border-radius: 0.85rem;
             padding: 0.75rem 0.95rem; margin-bottom: 1rem;
         }
+        .history-filter-bar {
+            display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center;
+            background: linear-gradient(135deg, #fffbeb 0%, #f8fafc 100%);
+            border: 1.5px solid #fde68a; border-radius: 0.85rem;
+            padding: 0.65rem 0.9rem; margin-bottom: 1rem;
+        }
+        .history-filter-bar label {
+            font-size: 0.8rem; font-weight: 800; color: #78350f; display: inline-flex; align-items: center; gap: 5px;
+        }
+        .student-history-card {
+            background: #ffffff; border: 2px solid var(--primary); border-radius: 1rem;
+            padding: 1rem 1.15rem; margin-bottom: 1rem; box-shadow: 0 6px 20px rgba(4, 120, 87, 0.08);
+        }
+        .student-history-head {
+            display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.65rem;
+            padding-bottom: 0.75rem; margin-bottom: 0.85rem; border-bottom: 2px solid var(--border);
+        }
 
         /* النوافذ المنبثقة Modals */
         .modal-backdrop {
@@ -469,7 +486,7 @@
             <div style="text-align: center; margin-bottom: 1rem;">
                 <img src="icon.png" alt="كتاتيب" style="width: 68px; height: 68px; border-radius: 16px; border: 2px solid #fbbf24; margin-bottom: 0.6rem;">
                 <h2 style="font-size: 1.55rem; font-weight: 900; color: #fff;">مرحباً بكم في برنامج كتاتيب</h2>
-                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 10</p>
+                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 11</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
@@ -598,7 +615,7 @@
         <div class="sidebar-footer">
             <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: 800;">
                 <i class="fas fa-code-branch" style="color: #fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 10 (v10)</span>
+                <span id="sidebar-app-version">الإصدار 11 (v11)</span>
             </span>
             <button type="button" onclick="checkForAppUpdates(true)" style="background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(251,191,36,0.35); border-radius: 6px; padding: 3px 8px; font-size: 0.74rem; font-weight: 700; cursor: pointer;">
                 <i class="fas fa-sync-alt"></i> تحديث
@@ -1012,7 +1029,21 @@
                         <div style="margin-right: auto; display: flex; gap: 0.4rem; flex-wrap: wrap;" id="att-quick-stats"></div>
                     </div>
 
-                    <div class="table-responsive">
+                    <div class="history-filter-bar">
+                        <label><i class="fas fa-user-graduate" style="color:var(--primary);"></i> سجل طالب محدد:</label>
+                        <select id="att-student-filter" class="form-control" style="min-width:210px;font-weight:700;" onchange="renderAttendanceTab()">
+                            <option value="all">جميع الطلاب</option>
+                        </select>
+                        <label><i class="fas fa-calendar-alt" style="color:var(--gold);"></i> من تاريخ:</label>
+                        <input type="date" id="att-from-date" class="form-control" style="padding:0.38rem 0.6rem;" onchange="renderAttendanceTab()">
+                        <label>إلى تاريخ:</label>
+                        <input type="date" id="att-to-date" class="form-control" style="padding:0.38rem 0.6rem;" onchange="renderAttendanceTab()">
+                        <button type="button" class="btn btn-sm btn-outline" onclick="clearTabHistoryFilter('att')"><i class="fas fa-undo"></i> عرض الكل</button>
+                    </div>
+
+                    <div id="att-student-history-box" style="display:none;"></div>
+
+                    <div class="table-responsive" id="att-students-table-wrap">
                         <table>
                             <thead>
                                 <tr>
@@ -1086,7 +1117,21 @@
                         <button type="button" class="btn btn-sm btn-outline" onclick="openTabPrintPreview('hifz')"><i class="fas fa-print"></i> معاينة وطباعة تقرير الحفظ</button>
                     </div>
 
-                    <div class="table-responsive">
+                    <div class="history-filter-bar">
+                        <label><i class="fas fa-user-graduate" style="color:var(--primary);"></i> سجل طالب محدد:</label>
+                        <select id="hifz-student-filter" class="form-control" style="min-width:210px;font-weight:700;" onchange="renderHifzTab()">
+                            <option value="all">جميع الطلاب</option>
+                        </select>
+                        <label><i class="fas fa-calendar-alt" style="color:var(--gold);"></i> من تاريخ:</label>
+                        <input type="date" id="hifz-from-date" class="form-control" style="padding:0.38rem 0.6rem;" onchange="renderHifzTab()">
+                        <label>إلى تاريخ:</label>
+                        <input type="date" id="hifz-to-date" class="form-control" style="padding:0.38rem 0.6rem;" onchange="renderHifzTab()">
+                        <button type="button" class="btn btn-sm btn-outline" onclick="clearTabHistoryFilter('hifz')"><i class="fas fa-undo"></i> عرض الكل</button>
+                    </div>
+
+                    <div id="hifz-student-history-box" style="display:none;"></div>
+
+                    <div class="table-responsive" id="hifz-table-wrap">
                         <table>
                             <thead>
                                 <tr>
@@ -1131,7 +1176,21 @@
                         <span id="pts-circle-total-badge" class="badge badge-info" style="margin-right: auto;">إجمالي النقاط: 0</span>
                     </div>
 
-                    <div class="table-responsive">
+                    <div class="history-filter-bar">
+                        <label><i class="fas fa-user-graduate" style="color:var(--primary);"></i> سجل طالب محدد:</label>
+                        <select id="pts-student-filter" class="form-control" style="min-width:210px;font-weight:700;" onchange="renderPointsTab()">
+                            <option value="all">جميع الطلاب</option>
+                        </select>
+                        <label><i class="fas fa-calendar-alt" style="color:var(--gold);"></i> من تاريخ:</label>
+                        <input type="date" id="pts-from-date" class="form-control" style="padding:0.38rem 0.6rem;" onchange="renderPointsTab()">
+                        <label>إلى تاريخ:</label>
+                        <input type="date" id="pts-to-date" class="form-control" style="padding:0.38rem 0.6rem;" onchange="renderPointsTab()">
+                        <button type="button" class="btn btn-sm btn-outline" onclick="clearTabHistoryFilter('pts')"><i class="fas fa-undo"></i> عرض الكل</button>
+                    </div>
+
+                    <div id="pts-student-history-box" style="display:none;"></div>
+
+                    <div class="table-responsive" id="pts-table-wrap">
                         <table>
                             <thead>
                                 <tr>
@@ -1201,7 +1260,21 @@
                         <button type="button" class="btn btn-sm btn-success" onclick="sendSelectedCertificatesWhatsApp('excellence')"><i class="fab fa-whatsapp"></i> إرسال شهادات التميز الشامل PDF للمحددين واتساب</button>
                     </div>
 
-                    <div class="table-responsive">
+                    <div class="history-filter-bar">
+                        <label><i class="fas fa-user-graduate" style="color:var(--primary);"></i> سجل طالب محدد:</label>
+                        <select id="exc-student-filter" class="form-control" style="min-width:210px;font-weight:700;" onchange="renderExcellenceTab()">
+                            <option value="all">جميع الطلاب</option>
+                        </select>
+                        <label><i class="fas fa-calendar-alt" style="color:var(--gold);"></i> من تاريخ:</label>
+                        <input type="date" id="exc-from-date" class="form-control" style="padding:0.38rem 0.6rem;" onchange="renderExcellenceTab()">
+                        <label>إلى تاريخ:</label>
+                        <input type="date" id="exc-to-date" class="form-control" style="padding:0.38rem 0.6rem;" onchange="renderExcellenceTab()">
+                        <button type="button" class="btn btn-sm btn-outline" onclick="clearTabHistoryFilter('exc')"><i class="fas fa-undo"></i> عرض الكل</button>
+                    </div>
+
+                    <div id="exc-student-history-box" style="display:none;"></div>
+
+                    <div class="table-responsive" id="exc-table-wrap">
                         <table>
                             <thead>
                                 <tr>
@@ -1387,9 +1460,9 @@
                     <div class="card" style="border-right: 4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color: #0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 10 (v10)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 11 (v11)</span>
                         </div>
-                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 10 (v10)</div>
+                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 11 (v11)</div>
                         <div id="updater-settings-progress-wrap" style="display: none; margin-bottom: 0.8rem;">
                             <div style="display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 700; color: #0369a1; margin-bottom: 0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>

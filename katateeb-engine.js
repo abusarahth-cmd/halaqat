@@ -23,6 +23,11 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '11.0.0': [
+      'إصلاح جذري نهائي لعدم خروج الواتساب عند إغلاق البرنامج وإعادة فتحه: إغلاق نافذة الواتساب بلطف وحفظ ملفات الجلسة و IndexedDB و Cookies بالكامل على القرص قبل خروج التطبيق بدلاً من الإغلاق القسري السريع.',
+      'قصر التعامل في حساب المعلم (ومشرف الحلقات) على اليوم الحالي فقط ومنع الرجوع للأيام السابقة أو القادمة (الرجوع للأيام السابقة متاح للمشرف العام فقط في الكمبيوتر والجوال).',
+      'إضافة ميزة اختيار طالب محدد وتحديد فترة زمنية (من تاريخ — إلى تاريخ) داخل جميع التبويبات (الحضور، الحفظ، نقاط التحفيز، التميز الشامل) لعرض سجل الطالب الكامل بجميع تواريخه مع إمكانية طباعة التقرير مباشرة.'
+    ],
     '10.0.0': [
       'تحديث نظام احتساب نقاط الحضور بدقة: الحضور (10 نقاط)، التأخر (7 نقاط)، الاستئذان في حال سمّع الطالب وأُعطي درجة أكبر من صفر (10 نقاط) وإذا لم يُسمّع أو درجته صفر (نقطتان 2)، والغياب (0 نقاط).'
     ],
@@ -547,13 +552,15 @@
     });
   }
 
-  function getStudentMotivationPoints(studentId) {
+  function getStudentMotivationPoints(studentId, fromDate, toDate) {
     const active = getActivePointLogs();
     let sum = 0;
     for (let i = 0; i < active.length; i++) {
-      if (active[i].studentId === studentId) {
-        sum += Number(active[i].points) || 0;
-      }
+      const p = active[i];
+      if (p.studentId !== studentId) continue;
+      if (fromDate && p.date && p.date < fromDate) continue;
+      if (toDate && p.date && p.date > toDate) continue;
+      sum += Number(p.points) || 0;
     }
     return sum;
   }
@@ -561,7 +568,7 @@
   function getStudentExcellence(studentId, fromDate, toDate) {
     const att = getStudentAttendanceStats(studentId, fromDate, toDate);
     const hifz = getStudentHifzStats(studentId, fromDate, toDate);
-    const motivation = getStudentMotivationPoints(studentId);
+    const motivation = getStudentMotivationPoints(studentId, fromDate, toDate);
     const grandTotal = att.attendancePoints + hifz.totalScore + motivation;
     return {
       attendancePoints: att.attendancePoints,
@@ -772,6 +779,353 @@
     });
   }
 
+  function applyDesktopDateRestrictions() {
+    const isAdmin = currentSession.role === 'admin';
+    const today = todayStr();
+    ['att-date-input', 'hifz-date-input'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      if (!isAdmin) {
+        el.value = today;
+        el.min = today;
+        el.max = today;
+        el.disabled = true;
+        el.title = 'التسجيل متاح في اليوم الحالي فقط — الرجوع للأيام السابقة للمشرف العام فقط';
+      } else {
+        el.removeAttribute('min');
+        el.removeAttribute('max');
+        el.disabled = false;
+        el.title = '';
+        if (!el.value) el.value = today;
+      }
+    });
+  }
+
+  function formatArabicWeekday(dateStr) {
+    if (!dateStr) return '---';
+    const d = new Date(`${dateStr}T12:00:00`);
+    if (isNaN(d.getTime())) return '---';
+    const days = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+    return days[d.getDay()] || '---';
+  }
+
+  function populateTabStudentFilter(selectId, studentsList) {
+    const sel = document.getElementById(selectId);
+    if (!sel) return 'all';
+    const prev = sel.value || 'all';
+    let html = '<option value="all">جميع الطلاب</option>';
+    (studentsList || []).forEach((s) => {
+      html += `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`;
+    });
+    sel.innerHTML = html;
+    if (prev !== 'all' && Array.from(sel.options).some((o) => o.value === prev)) {
+      sel.value = prev;
+      return prev;
+    }
+    sel.value = 'all';
+    return 'all';
+  }
+
+  window.clearTabHistoryFilter = function (prefix) {
+    const sEl = document.getElementById(`${prefix}-student-filter`);
+    const fEl = document.getElementById(`${prefix}-from-date`);
+    const tEl = document.getElementById(`${prefix}-to-date`);
+    if (sEl) sEl.value = 'all';
+    if (fEl) fEl.value = '';
+    if (tEl) tEl.value = '';
+    if (prefix === 'att') renderAttendanceTab();
+    else if (prefix === 'hifz') renderHifzTab();
+    else if (prefix === 'pts') renderPointsTab();
+    else if (prefix === 'exc') renderExcellenceTab();
+  };
+
+  function getPeriodLabel(fromDate, toDate) {
+    if (fromDate && toDate) return `الفترة: من ${fromDate} إلى ${toDate}`;
+    if (fromDate) return `الفترة: من ${fromDate} حتى اليوم`;
+    if (toDate) return `الفترة: حتى ${toDate}`;
+    return 'الفترة: جميع التواريخ المسجلة';
+  }
+
+  function buildStudentHistoryHtml(tabType, studentId, fromDate, toDate, forPrint) {
+    const st = appData.students.find((s) => s.id === studentId);
+    if (!st) return { html: '', title: 'سجل الطالب' };
+    const cir = getCircleById(st.circleId);
+    const circleName = cir ? cir.name : 'غير مسند';
+    const periodText = getPeriodLabel(fromDate, toDate);
+    const prefixMap = { attendance: 'att', hifz: 'hifz', points: 'pts', excellence: 'exc' };
+    const prefix = prefixMap[tabType] || 'att';
+
+    const daily = appData.dailyLogs
+      .filter((l) => l && l.studentId === st.id && (!fromDate || l.date >= fromDate) && (!toDate || l.date <= toDate))
+      .slice()
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+    const ptsLogs = getActivePointLogs()
+      .filter((p) => p && p.studentId === st.id && (!fromDate || (p.date && p.date >= fromDate)) && (!toDate || (p.date && p.date <= toDate)))
+      .slice()
+      .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+    const headerActions = forPrint ? '' : `
+      <div style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+        <button type="button" class="btn btn-sm btn-primary" onclick="openTabPrintPreview('${tabType === 'attendance' ? 'attendance_students' : tabType}')"><i class="fas fa-print"></i> معاينة وطباعة سجل الطالب</button>
+        <button type="button" class="btn btn-sm btn-outline" onclick="clearTabHistoryFilter('${prefix}')"><i class="fas fa-arrow-right"></i> العودة لجميع الطلاب</button>
+      </div>
+    `;
+
+    if (tabType === 'attendance') {
+      const stats = getStudentAttendanceStats(st.id, fromDate, toDate);
+      const rowsHtml = daily.length === 0
+        ? '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:1.2rem;">لا توجد سجلات حضور لهذا الطالب في الفترة المحددة.</td></tr>'
+        : daily.map((l, i) => {
+            const sc = l.status === 'absent' ? null : extractHifzScore(l);
+            const dayPts = calcDayAttendancePoints(l);
+            const stText = forPrint
+              ? (l.status === 'present' ? 'حاضر' : l.status === 'absent' ? 'غائب' : l.status === 'late' ? 'متأخر' : l.status === 'excused' ? 'مستأذن' : '---')
+              : translateStatus(l.status);
+            return `
+              <tr>
+                <td>${i + 1}</td>
+                <td><strong>${escapeHtml(l.date)}</strong></td>
+                <td>${formatArabicWeekday(l.date)}</td>
+                <td>${stText}</td>
+                <td>${sc !== null ? `${sc} / 10` : 'لم يُسمّع'}</td>
+                <td class="gold-cell"><strong>+${dayPts} نقطة</strong></td>
+                <td>${escapeHtml(l.recordedBy || '---')}</td>
+                <td>${escapeHtml(l.notes || '---')}</td>
+              </tr>
+            `;
+          }).join('');
+
+      const body = `
+        ${forPrint ? `
+          <div class="kpi-strip">
+            <div class="kpi-box"><span>الطالب</span><strong>${escapeHtml(st.name)}</strong></div>
+            <div class="kpi-box"><span>الحلقة</span><strong>${escapeHtml(circleName)}</strong></div>
+            <div class="kpi-box"><span>حاضر</span><strong>${stats.present}</strong></div>
+            <div class="kpi-box"><span>متأخر</span><strong>${stats.late}</strong></div>
+            <div class="kpi-box"><span>مستأذن</span><strong>${stats.excused}</strong></div>
+            <div class="kpi-box"><span>غائب</span><strong>${stats.absent}</strong></div>
+            <div class="kpi-box"><span>نقاط الحضور</span><strong>${stats.attendancePoints}</strong></div>
+          </div>
+          <p style="font-size:12px;font-weight:700;color:#475569;margin-bottom:8px;">${escapeHtml(periodText)}</p>
+        ` : `
+          <div class="student-history-card">
+            <div class="student-history-head">
+              <div>
+                <h3 style="color:var(--secondary);font-size:1.05rem;font-weight:900;"><i class="fas fa-calendar-check" style="color:var(--primary);"></i> سجل الحضور الكامل للطالب: ${escapeHtml(st.name)}</h3>
+                <div style="font-size:0.82rem;color:var(--text-muted);font-weight:700;margin-top:2px;">الحلقة: ${escapeHtml(circleName)} • ${escapeHtml(periodText)}</div>
+              </div>
+              ${headerActions}
+            </div>
+            <div style="display:flex;gap:0.55rem;flex-wrap:wrap;margin-bottom:0.85rem;">
+              <span class="badge badge-success">حاضر: ${stats.present} يوم</span>
+              <span class="badge badge-warning">متأخر: ${stats.late} يوم</span>
+              <span class="badge badge-info">مستأذن: ${stats.excused} يوم</span>
+              <span class="badge badge-danger">غائب: ${stats.absent} يوم</span>
+              <span class="badge badge-gold">إجمالي نقاط الحضور: ${stats.attendancePoints} نقطة</span>
+            </div>
+        `}
+        <div class="table-responsive">
+          <table>
+            <thead><tr><th>#</th><th>التاريخ</th><th>اليوم</th><th>الحالة</th><th>التسميع</th><th>نقاط الحضور</th><th>بواسطة</th><th>ملاحظات</th></tr></thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+        ${forPrint ? '' : '</div>'}
+      `;
+      return { html: body, title: `سجل الحضور التفصيلي — ${st.name}` };
+    }
+
+    if (tabType === 'hifz') {
+      const hStats = getStudentHifzStats(st.id, fromDate, toDate);
+      const maxScore = daily.reduce((mx, l) => { const s = l.status === 'absent' ? null : extractHifzScore(l); return (s !== null && s > mx) ? s : mx; }, 0);
+      const rowsHtml = daily.length === 0
+        ? '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:1.2rem;">لا توجد سجلات حفظ لهذا الطالب في الفترة المحددة.</td></tr>'
+        : daily.map((l, i) => {
+            const isAbs = l.status === 'absent';
+            const sc = isAbs ? null : extractHifzScore(l);
+            const stText = forPrint
+              ? (l.status === 'present' ? 'حاضر' : l.status === 'absent' ? 'غائب' : l.status === 'late' ? 'متأخر' : l.status === 'excused' ? 'مستأذن' : '---')
+              : translateStatus(l.status);
+            return `
+              <tr>
+                <td>${i + 1}</td>
+                <td><strong>${escapeHtml(l.date)}</strong></td>
+                <td>${formatArabicWeekday(l.date)}</td>
+                <td>${stText}</td>
+                <td>${isAbs ? '---' : escapeHtml(l.hifzSurah || '---')}</td>
+                <td class="gold-cell"><strong>${sc !== null ? `${sc} / 10` : '---'}</strong></td>
+                <td>${isAbs ? '---' : escapeHtml(l.reviewText || '---')}</td>
+                <td>${escapeHtml(l.notes || '---')}</td>
+                <td>${escapeHtml(l.recordedBy || '---')}</td>
+              </tr>
+            `;
+          }).join('');
+
+      const body = `
+        ${forPrint ? `
+          <div class="kpi-strip">
+            <div class="kpi-box"><span>الطالب</span><strong>${escapeHtml(st.name)}</strong></div>
+            <div class="kpi-box"><span>الحلقة</span><strong>${escapeHtml(circleName)}</strong></div>
+            <div class="kpi-box"><span>أيام التسميع</span><strong>${hStats.scoredDays}</strong></div>
+            <div class="kpi-box"><span>مجموع الدرجات</span><strong>${hStats.totalScore}</strong></div>
+            <div class="kpi-box"><span>المتوسط</span><strong>${hStats.avgScore}/10</strong></div>
+          </div>
+          <p style="font-size:12px;font-weight:700;color:#475569;margin-bottom:8px;">${escapeHtml(periodText)}</p>
+        ` : `
+          <div class="student-history-card">
+            <div class="student-history-head">
+              <div>
+                <h3 style="color:var(--secondary);font-size:1.05rem;font-weight:900;"><i class="fas fa-quran" style="color:var(--primary);"></i> سجل الحفظ والتسميع الكامل للطالب: ${escapeHtml(st.name)}</h3>
+                <div style="font-size:0.82rem;color:var(--text-muted);font-weight:700;margin-top:2px;">الحلقة: ${escapeHtml(circleName)} • ${escapeHtml(periodText)}</div>
+              </div>
+              ${headerActions}
+            </div>
+            <div style="display:flex;gap:0.55rem;flex-wrap:wrap;margin-bottom:0.85rem;">
+              <span class="badge badge-info">أيام التسميع: ${hStats.scoredDays} يوم</span>
+              <span class="badge badge-gold">مجموع درجات الحفظ: ${hStats.totalScore} درجة</span>
+              <span class="badge badge-success">المتوسط: ${hStats.avgScore} / 10</span>
+              <span class="badge badge-warning">أعلى درجة: ${maxScore} / 10</span>
+            </div>
+        `}
+        <div class="table-responsive">
+          <table>
+            <thead><tr><th>#</th><th>التاريخ</th><th>اليوم</th><th>الحضور</th><th>السورة والآيات</th><th>درجة الحفظ</th><th>المراجعة</th><th>ملاحظات</th><th>بواسطة</th></tr></thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+        ${forPrint ? '' : '</div>'}
+      `;
+      return { html: body, title: `سجل الحفظ التفصيلي — ${st.name}` };
+    }
+
+    if (tabType === 'points') {
+      const totalPts = ptsLogs.reduce((s, p) => s + (Number(p.points) || 0), 0);
+      const canDel = !forPrint && (currentSession.role !== 'admin' || adminEditMode.points);
+      const rowsHtml = ptsLogs.length === 0
+        ? `<tr><td colspan="${canDel ? 7 : 6}" style="text-align:center;color:var(--text-muted);padding:1.2rem;">لا توجد حركات نقاط تحفيز لهذا الطالب في الفترة المحددة.</td></tr>`
+        : ptsLogs.map((p, i) => {
+            const isNeg = Number(p.points) < 0;
+            return `
+              <tr>
+                <td>${i + 1}</td>
+                <td><strong>${escapeHtml(p.date || '')}</strong></td>
+                <td>${formatArabicWeekday(p.date)}</td>
+                <td>${escapeHtml(p.criteriaName || p.note || 'نقاط تميز')}</td>
+                <td class="gold-cell"><strong>${isNeg ? p.points : '+' + p.points}</strong></td>
+                <td>${escapeHtml(p.recordedBy || '---')}</td>
+                ${canDel ? `<td><button type="button" class="btn btn-sm btn-danger" onclick="deletePointLog('${p.id}')"><i class="fas fa-trash"></i></button></td>` : ''}
+              </tr>
+            `;
+          }).join('');
+
+      const body = `
+        ${forPrint ? `
+          <div class="kpi-strip">
+            <div class="kpi-box"><span>الطالب</span><strong>${escapeHtml(st.name)}</strong></div>
+            <div class="kpi-box"><span>الحلقة</span><strong>${escapeHtml(circleName)}</strong></div>
+            <div class="kpi-box"><span>عدد الحركات</span><strong>${ptsLogs.length}</strong></div>
+            <div class="kpi-box"><span>إجمالي نقاط التحفيز</span><strong>${totalPts}</strong></div>
+          </div>
+          <p style="font-size:12px;font-weight:700;color:#475569;margin-bottom:8px;">${escapeHtml(periodText)}</p>
+        ` : `
+          <div class="student-history-card">
+            <div class="student-history-head">
+              <div>
+                <h3 style="color:var(--secondary);font-size:1.05rem;font-weight:900;"><i class="fas fa-star" style="color:var(--gold);"></i> سجل نقاط التحفيز الكامل للطالب: ${escapeHtml(st.name)}</h3>
+                <div style="font-size:0.82rem;color:var(--text-muted);font-weight:700;margin-top:2px;">الحلقة: ${escapeHtml(circleName)} • ${escapeHtml(periodText)}</div>
+              </div>
+              ${headerActions}
+            </div>
+            <div style="display:flex;gap:0.55rem;flex-wrap:wrap;margin-bottom:0.85rem;">
+              <span class="badge badge-info">عدد حركات التحفيز: ${ptsLogs.length}</span>
+              <span class="badge badge-gold">إجمالي نقاط التحفيز: ${totalPts} نقطة</span>
+            </div>
+        `}
+        <div class="table-responsive">
+          <table>
+            <thead><tr><th>#</th><th>التاريخ</th><th>اليوم</th><th>معيار التميز / السبب</th><th>النقاط</th><th>بواسطة</th>${canDel ? '<th>حذف</th>' : ''}</tr></thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+        ${forPrint ? '' : '</div>'}
+      `;
+      return { html: body, title: `سجل نقاط التحفيز — ${st.name}` };
+    }
+
+    // التميز الشامل (جدول زمني موحد يجمع الحضور + الحفظ + التحفيز لكل تاريخ)
+    const exc = getStudentExcellence(st.id, fromDate, toDate);
+    const allDatesSet = new Set();
+    daily.forEach((l) => { if (l.date) allDatesSet.add(l.date); });
+    ptsLogs.forEach((p) => { if (p.date) allDatesSet.add(p.date); });
+    const sortedDates = Array.from(allDatesSet).sort((a, b) => b.localeCompare(a));
+
+    const rowsHtml = sortedDates.length === 0
+      ? '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:1.2rem;">لا توجد سجلات لهذا الطالب في الفترة المحددة.</td></tr>'
+      : sortedDates.map((dt, i) => {
+          const dLog = daily.find((l) => l.date === dt) || null;
+          const dPts = ptsLogs.filter((p) => p.date === dt);
+          const attPts = dLog ? calcDayAttendancePoints(dLog) : 0;
+          const hScore = (dLog && dLog.status !== 'absent') ? (extractHifzScore(dLog) || 0) : 0;
+          const hasHScore = Boolean(dLog && dLog.status !== 'absent' && extractHifzScore(dLog) !== null);
+          const motPts = dPts.reduce((s, p) => s + (Number(p.points) || 0), 0);
+          const motNames = dPts.map((p) => p.criteriaName || 'تميز').join('، ');
+          const dayTotal = attPts + hScore + motPts;
+          const stText = !dLog ? '---' : (forPrint
+            ? (dLog.status === 'present' ? 'حاضر' : dLog.status === 'absent' ? 'غائب' : dLog.status === 'late' ? 'متأخر' : dLog.status === 'excused' ? 'مستأذن' : '---')
+            : translateStatus(dLog.status));
+          return `
+            <tr>
+              <td>${i + 1}</td>
+              <td><strong>${escapeHtml(dt)}</strong></td>
+              <td>${formatArabicWeekday(dt)}</td>
+              <td>${stText}</td>
+              <td><strong>${attPts}</strong></td>
+              <td>${hasHScore ? `${hScore}/10` : '---'}${dLog && dLog.hifzSurah ? ` <small>(${escapeHtml(dLog.hifzSurah)})</small>` : ''}</td>
+              <td>${motPts !== 0 ? `<strong>${motPts > 0 ? '+' + motPts : motPts}</strong> <small>(${escapeHtml(motNames)})</small>` : '---'}</td>
+              <td class="gold-cell"><strong>${dayTotal}</strong></td>
+            </tr>
+          `;
+        }).join('');
+
+    const body = `
+      ${forPrint ? `
+        <div class="kpi-strip">
+          <div class="kpi-box"><span>الطالب</span><strong>${escapeHtml(st.name)}</strong></div>
+          <div class="kpi-box"><span>الحلقة</span><strong>${escapeHtml(circleName)}</strong></div>
+          <div class="kpi-box"><span>نقاط الحضور</span><strong>${exc.attendancePoints}</strong></div>
+          <div class="kpi-box"><span>نقاط الحفظ</span><strong>${exc.hifzPoints}</strong></div>
+          <div class="kpi-box"><span>نقاط التحفيز</span><strong>${exc.motivationPoints}</strong></div>
+          <div class="kpi-box"><span>التميز الكلي</span><strong>${exc.grandTotal}</strong></div>
+        </div>
+        <p style="font-size:12px;font-weight:700;color:#475569;margin-bottom:8px;">${escapeHtml(periodText)}</p>
+      ` : `
+        <div class="student-history-card">
+          <div class="student-history-head">
+            <div>
+              <h3 style="color:var(--secondary);font-size:1.05rem;font-weight:900;"><i class="fas fa-trophy" style="color:var(--gold);"></i> سجل التميز الشامل للطالب: ${escapeHtml(st.name)}</h3>
+              <div style="font-size:0.82rem;color:var(--text-muted);font-weight:700;margin-top:2px;">الحلقة: ${escapeHtml(circleName)} • ${escapeHtml(periodText)}</div>
+            </div>
+            ${headerActions}
+          </div>
+          <div style="display:flex;gap:0.55rem;flex-wrap:wrap;margin-bottom:0.85rem;">
+            <span class="badge badge-success">نقاط الحضور: ${exc.attendancePoints}</span>
+            <span class="badge badge-info">نقاط الحفظ: ${exc.hifzPoints}</span>
+            <span class="badge badge-warning">نقاط التحفيز: ${exc.motivationPoints}</span>
+            <span class="badge badge-gold">المجموع الكلي: ${exc.grandTotal} نقطة</span>
+          </div>
+      `}
+      <div class="table-responsive">
+        <table>
+          <thead><tr><th>#</th><th>التاريخ</th><th>اليوم</th><th>الحالة</th><th>نقاط الحضور</th><th>الحفظ</th><th>نقاط التحفيز</th><th>مجموع اليوم</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+      ${forPrint ? '' : '</div>'}
+    `;
+    return { html: body, title: `سجل التميز الشامل — ${st.name}` };
+  }
+
   function applyRoleVisibility() {
     adminEditMode = { attendance: false, hifz: false, points: false };
     const roleBadge = document.getElementById('sidebar-role-badge');
@@ -789,6 +1143,12 @@
     const tchAttBtn = document.getElementById('seg-btn-att-teachers');
     if (tchAttBtn) tchAttBtn.style.display = currentSession.role === 'teacher' ? 'none' : 'flex';
 
+    // إظهار شريط استعراض سجل الطالب والفترة الزمنية (من - إلى) للمشرف العام (ومشرف الحلقات للاطلاع)، وإخفاؤه عن المعلم لحصره باليوم الحالي فقط
+    document.querySelectorAll('.history-filter-bar').forEach((bar) => {
+      bar.style.display = currentSession.role === 'teacher' ? 'none' : 'flex';
+    });
+
+    applyDesktopDateRestrictions();
     updateAdminEditButtons();
   }
 
@@ -1748,13 +2108,31 @@
   }
 
   window.renderAttendanceTab = function () {
+    applyDesktopDateRestrictions();
     const dateInput = document.getElementById('att-date-input');
     if (dateInput && !dateInput.value) dateInput.value = todayStr();
-    const date = (dateInput && dateInput.value) || todayStr();
+    const date = currentSession.role === 'admin' ? ((dateInput && dateInput.value) || todayStr()) : todayStr();
 
     // 1) حضور الطلاب
     const circleFilter = (document.getElementById('att-circle-select') || {}).value || 'all';
     const students = getAccessibleStudents(circleFilter);
+    const selectedStudentId = populateTabStudentFilter('att-student-filter', students);
+    const fromDate = (document.getElementById('att-from-date') || {}).value || '';
+    const toDate = (document.getElementById('att-to-date') || {}).value || '';
+
+    const histBox = document.getElementById('att-student-history-box');
+    const tblWrap = document.getElementById('att-students-table-wrap');
+    if (selectedStudentId && selectedStudentId !== 'all') {
+      if (histBox) {
+        histBox.innerHTML = buildStudentHistoryHtml('attendance', selectedStudentId, fromDate, toDate, false).html;
+        histBox.style.display = 'block';
+      }
+      if (tblWrap) tblWrap.style.display = 'none';
+    } else {
+      if (histBox) { histBox.innerHTML = ''; histBox.style.display = 'none'; }
+      if (tblWrap) tblWrap.style.display = '';
+    }
+
     const stdTbody = document.getElementById('att-students-tbody');
     const isReadOnlyStudents = currentSession.role === 'supervisor' || (currentSession.role === 'admin' && !adminEditMode.attendance);
 
@@ -1772,7 +2150,7 @@
         else if (status === 'absent') a++;
         else if (status === 'late') l++;
         else if (status === 'excused') ex++;
-        const stats = getStudentAttendanceStats(st.id);
+        const stats = getStudentAttendanceStats(st.id, fromDate, toDate);
         totalCumulativeAbsent += stats.absent;
         const cir = getCircleById(st.circleId);
         const dis = isReadOnlyStudents ? 'disabled' : '';
@@ -1860,6 +2238,7 @@
   window.setStudentAttendance = function (studentId, date, status) {
     if (currentSession.role === 'supervisor') return showToast('صلاحية مشرف الحلقات: متابعة حضور الطلاب وتحضير المعلمين فقط', 'warning');
     if (currentSession.role === 'admin' && !adminEditMode.attendance) return showToast('أنت في وضع الاطلاع فقط — اضغط «تفعيل التعديل» أولاً', 'warning');
+    if (currentSession.role !== 'admin' && date !== todayStr()) return showToast('التعامل متاح في اليوم الحالي فقط — الرجوع للأيام السابقة للمشرف العام فقط', 'warning');
     if (status === 'absent') {
       // في حال الطالب غائب لا يُقبل له درجة حفظ أو نقاط تميز في نفس اليوم
       upsertDailyLog(studentId, date, { status: 'absent', hifzScore: '', hifzGrade: '', reviewGrade: '', hifzSurah: '', reviewText: '' });
@@ -1886,17 +2265,19 @@
   };
 
   window.setTeacherAttendance = function (teacherId, date, status) {
+    if (currentSession.role !== 'admin' && date !== todayStr()) return showToast('التعامل متاح في اليوم الحالي فقط — الرجوع للأيام السابقة للمشرف العام فقط', 'warning');
     upsertTeacherLog(teacherId, date, { status });
     renderAttendanceTab();
   };
 
   window.updateTeacherLogNote = function (teacherId, date, notes) {
+    if (currentSession.role !== 'admin' && date !== todayStr()) return;
     upsertTeacherLog(teacherId, date, { notes });
   };
 
   window.markAllStudentsPresent = function () {
     const circleFilter = document.getElementById('att-circle-select').value || 'all';
-    const date = document.getElementById('att-date-input').value || todayStr();
+    const date = currentSession.role === 'admin' ? (document.getElementById('att-date-input').value || todayStr()) : todayStr();
     const list = getAccessibleStudents(circleFilter);
     if (list.length === 0) return showToast('لا يوجد طلاب في النطاق المحدد', 'warning');
     list.forEach((s) => upsertDailyLog(s.id, date, { status: 'present' }));
@@ -1905,7 +2286,7 @@
   };
 
   window.markAllTeachersPresent = function () {
-    const date = document.getElementById('att-date-input').value || todayStr();
+    const date = currentSession.role === 'admin' ? (document.getElementById('att-date-input').value || todayStr()) : todayStr();
     const list = getAccessibleTeachers();
     if (list.length === 0) return showToast('لا يوجد معلمون', 'warning');
     list.forEach((t) => upsertTeacherLog(t.id, date, { status: 'present' }));
@@ -1943,9 +2324,10 @@
   // 10. تبويب الحفظ (تقييم يومي من 10 + ترتيب الأوائل + شهادات PDF)
   // =========================================================================
   window.renderHifzTab = function () {
+    applyDesktopDateRestrictions();
     const dateEl = document.getElementById('hifz-date-input');
     if (dateEl && !dateEl.value) dateEl.value = todayStr();
-    const date = (dateEl && dateEl.value) || todayStr();
+    const date = currentSession.role === 'admin' ? ((dateEl && dateEl.value) || todayStr()) : todayStr();
 
     const circleFilter = (document.getElementById('hifz-circle-select') || {}).value || 'all';
     const cirObj = circleFilter !== 'all' ? getCircleById(circleFilter) : null;
@@ -1954,11 +2336,29 @@
       scopeBadge.textContent = cirObj ? `النطاق: على مستوى حلقة (${cirObj.name})` : 'النطاق: على مستوى جميع الحلقات';
     }
 
-    const list = getAccessibleStudents(circleFilter).map((st) => ({
+    const accessibleStds = getAccessibleStudents(circleFilter);
+    const selectedStudentId = populateTabStudentFilter('hifz-student-filter', accessibleStds);
+    const fromDate = (document.getElementById('hifz-from-date') || {}).value || '';
+    const toDate = (document.getElementById('hifz-to-date') || {}).value || '';
+
+    const histBox = document.getElementById('hifz-student-history-box');
+    const tblWrap = document.getElementById('hifz-table-wrap');
+    if (selectedStudentId && selectedStudentId !== 'all') {
+      if (histBox) {
+        histBox.innerHTML = buildStudentHistoryHtml('hifz', selectedStudentId, fromDate, toDate, false).html;
+        histBox.style.display = 'block';
+      }
+      if (tblWrap) tblWrap.style.display = 'none';
+    } else {
+      if (histBox) { histBox.innerHTML = ''; histBox.style.display = 'none'; }
+      if (tblWrap) tblWrap.style.display = '';
+    }
+
+    const list = accessibleStds.map((st) => ({
       student: st,
       circleName: (getCircleById(st.circleId) || {}).name || 'غير مسند',
       todayLog: appData.dailyLogs.find((x) => x.id === `${st.id}_${date}`) || {},
-      hifz: getStudentHifzStats(st.id)
+      hifz: getStudentHifzStats(st.id, fromDate, toDate)
     })).sort((a, b) => b.hifz.totalScore - a.hifz.totalScore || a.student.name.localeCompare(b.student.name, 'ar'));
 
     const tbody = document.getElementById('hifz-tbody');
@@ -2020,6 +2420,7 @@
 
   window.updateHifzField = function (studentId, date, field, value) {
     if (currentSession.role === 'admin' && !adminEditMode.hifz) return showToast('اضغط «تفعيل التعديل» أولاً', 'warning');
+    if (currentSession.role !== 'admin' && date !== todayStr()) return showToast('التعامل متاح في اليوم الحالي فقط — الرجوع للأيام السابقة للمشرف العام فقط', 'warning');
     if (isStudentAbsentOnDate(studentId, date)) return showToast('الطالب غائب في هذا اليوم ولا يُقبل رصد حفظ له!', 'error');
     const patch = {};
     patch[field] = value;
@@ -2028,6 +2429,7 @@
 
   window.updateHifzScore = function (studentId, date, rawVal) {
     if (currentSession.role === 'admin' && !adminEditMode.hifz) return showToast('اضغط «تفعيل التعديل» أولاً', 'warning');
+    if (currentSession.role !== 'admin' && date !== todayStr()) return showToast('التعامل متاح في اليوم الحالي فقط — الرجوع للأيام السابقة للمشرف العام فقط', 'warning');
     if (isStudentAbsentOnDate(studentId, date)) {
       renderHifzTab();
       return showToast('الطالب غائب في هذا اليوم ولا يُقبل إدخال درجة حفظ له!', 'error');
@@ -2053,8 +2455,26 @@
       scopeBadge.textContent = cirObj ? `النطاق: على مستوى حلقة (${cirObj.name})` : 'النطاق: المتميزون على مستوى جميع الحلقات';
     }
 
-    const students = getAccessibleStudents(circleFilter)
-      .map((s) => ({ student: s, circleName: (getCircleById(s.circleId) || {}).name || 'غير مسند', points: getStudentMotivationPoints(s.id) }))
+    const accessibleStds = getAccessibleStudents(circleFilter);
+    const selectedStudentId = populateTabStudentFilter('pts-student-filter', accessibleStds);
+    const fromDate = (document.getElementById('pts-from-date') || {}).value || '';
+    const toDate = (document.getElementById('pts-to-date') || {}).value || '';
+
+    const histBox = document.getElementById('pts-student-history-box');
+    const tblWrap = document.getElementById('pts-table-wrap');
+    if (selectedStudentId && selectedStudentId !== 'all') {
+      if (histBox) {
+        histBox.innerHTML = buildStudentHistoryHtml('points', selectedStudentId, fromDate, toDate, false).html;
+        histBox.style.display = 'block';
+      }
+      if (tblWrap) tblWrap.style.display = 'none';
+    } else {
+      if (histBox) { histBox.innerHTML = ''; histBox.style.display = 'none'; }
+      if (tblWrap) tblWrap.style.display = '';
+    }
+
+    const students = accessibleStds
+      .map((s) => ({ student: s, circleName: (getCircleById(s.circleId) || {}).name || 'غير مسند', points: getStudentMotivationPoints(s.id, fromDate, toDate) }))
       .sort((a, b) => b.points - a.points || a.student.name.localeCompare(b.student.name, 'ar'));
 
     const total = students.reduce((acc, x) => acc + x.points, 0);
@@ -2107,9 +2527,15 @@
 
     const allowedSet = new Set(getAccessibleCircles().map((c) => c.id));
     const recent = getActivePointLogs()
-      .filter((p) => currentSession.allowedCircleIds === null || allowedSet.has(p.circleId))
+      .filter((p) => {
+        if (currentSession.allowedCircleIds !== null && !allowedSet.has(p.circleId)) return false;
+        if (selectedStudentId && selectedStudentId !== 'all' && p.studentId !== selectedStudentId) return false;
+        if (fromDate && p.date && p.date < fromDate) return false;
+        if (toDate && p.date && p.date > toDate) return false;
+        return true;
+      })
       .slice().sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
-      .slice(0, 25);
+      .slice(0, 40);
 
     document.getElementById('pts-recent-logs-tbody').innerHTML = recent.length === 0
       ? '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:1rem;">لم تُسجل حركات نقاط بعد.</td></tr>'
@@ -2263,10 +2689,28 @@
       scopeBadge.textContent = cirObj ? `الترتيب على مستوى حلقة: ${cirObj.name}` : 'الترتيب على مستوى جميع الحلقات';
     }
 
-    const list = getAccessibleStudents(circleFilter).map((st) => ({
+    const accessibleStds = getAccessibleStudents(circleFilter);
+    const selectedStudentId = populateTabStudentFilter('exc-student-filter', accessibleStds);
+    const fromDate = (document.getElementById('exc-from-date') || {}).value || '';
+    const toDate = (document.getElementById('exc-to-date') || {}).value || '';
+
+    const histBox = document.getElementById('exc-student-history-box');
+    const tblWrap = document.getElementById('exc-table-wrap');
+    if (selectedStudentId && selectedStudentId !== 'all') {
+      if (histBox) {
+        histBox.innerHTML = buildStudentHistoryHtml('excellence', selectedStudentId, fromDate, toDate, false).html;
+        histBox.style.display = 'block';
+      }
+      if (tblWrap) tblWrap.style.display = 'none';
+    } else {
+      if (histBox) { histBox.innerHTML = ''; histBox.style.display = 'none'; }
+      if (tblWrap) tblWrap.style.display = '';
+    }
+
+    const list = accessibleStds.map((st) => ({
       student: st,
       circleName: (getCircleById(st.circleId) || {}).name || 'غير مسند',
-      exc: getStudentExcellence(st.id)
+      exc: getStudentExcellence(st.id, fromDate, toDate)
     })).sort((a, b) => b.exc.grandTotal - a.exc.grandTotal || a.exc.absentDays - b.exc.absentDays);
 
     let sumAtt = 0, sumHifz = 0, sumPts = 0, sumGrand = 0;
@@ -3157,6 +3601,13 @@
     }
 
     if (tabType === 'attendance_students') {
+      const attStd = (document.getElementById('att-student-filter') || {}).value || 'all';
+      const fromD = (document.getElementById('att-from-date') || {}).value || '';
+      const toD = (document.getElementById('att-to-date') || {}).value || '';
+      if (attStd && attStd !== 'all') {
+        const res = buildStudentHistoryHtml('attendance', attStd, fromD, toD, true);
+        return openPrintPreview(res.title, res.html, `سجل_حضور_طالب_${today}`, true);
+      }
       const cFilter = (document.getElementById('att-circle-select') || {}).value || 'all';
       const date = (document.getElementById('att-date-input') || {}).value || today;
       const label = cFilter === 'all' ? 'جميع الحلقات' : ((getCircleById(cFilter) || {}).name || '');
@@ -3167,13 +3618,13 @@
         if (log.status === 'present' || log.status === 'late') presToday++;
         else if (log.status === 'absent') absToday++;
         const stText = log.status === 'present' ? 'حاضر' : log.status === 'absent' ? 'غائب' : log.status === 'late' ? 'متأخر' : log.status === 'excused' ? 'مستأذن' : 'غير مسجل';
-        const stats = getStudentAttendanceStats(s.id);
+        const stats = getStudentAttendanceStats(s.id, fromD, toD);
         const cName = (getCircleById(s.circleId) || {}).name || '---';
         return `<tr><td>${i + 1}</td><td><strong>${escapeHtml(s.name)}</strong></td><td>${escapeHtml(cName)}</td><td>${stText}</td><td>${stats.attendedDays}</td><td class="gold-cell">${stats.attendancePoints}</td><td>${stats.absent}</td></tr>`;
       }).join('');
       const body = `
         <div class="kpi-strip">
-          <div class="kpi-box"><span>التاريخ</span><strong>${date}</strong></div>
+          <div class="kpi-box"><span>الفترة / التاريخ</span><strong>${escapeHtml(fromD || toD ? getPeriodLabel(fromD, toD) : date)}</strong></div>
           <div class="kpi-box"><span>إجمالي الطلاب</span><strong>${list.length}</strong></div>
           <div class="kpi-box"><span>الحضور اليوم</span><strong>${presToday}</strong></div>
           <div class="kpi-box"><span>الغياب اليوم</span><strong>${absToday}</strong></div>
@@ -3202,6 +3653,13 @@
     }
 
     if (tabType === 'hifz') {
+      const hStd = (document.getElementById('hifz-student-filter') || {}).value || 'all';
+      const fromD = (document.getElementById('hifz-from-date') || {}).value || '';
+      const toD = (document.getElementById('hifz-to-date') || {}).value || '';
+      if (hStd && hStd !== 'all') {
+        const res = buildStudentHistoryHtml('hifz', hStd, fromD, toD, true);
+        return openPrintPreview(res.title, res.html, `سجل_حفظ_طالب_${today}`, true);
+      }
       const cFilter = (document.getElementById('hifz-circle-select') || {}).value || 'all';
       const date = (document.getElementById('hifz-date-input') || {}).value || today;
       const label = cFilter === 'all' ? 'جميع الحلقات' : ((getCircleById(cFilter) || {}).name || '');
@@ -3209,12 +3667,12 @@
         s,
         cName: (getCircleById(s.circleId) || {}).name || '---',
         log: appData.dailyLogs.find((x) => x.id === `${s.id}_${date}`) || {},
-        hifz: getStudentHifzStats(s.id)
+        hifz: getStudentHifzStats(s.id, fromD, toD)
       })).sort((a, b) => b.hifz.totalScore - a.hifz.totalScore);
       const body = `
         <div class="kpi-strip">
           <div class="kpi-box"><span>النطاق</span><strong>${escapeHtml(label)}</strong></div>
-          <div class="kpi-box"><span>تاريخ الرصد</span><strong>${date}</strong></div>
+          <div class="kpi-box"><span>الفترة / التاريخ</span><strong>${escapeHtml(fromD || toD ? getPeriodLabel(fromD, toD) : date)}</strong></div>
           <div class="kpi-box"><span>إجمالي درجات الحفظ</span><strong>${list.reduce((a, x) => a + x.hifz.totalScore, 0)}</strong></div>
         </div>
         <table><thead><tr><th>المركز</th><th>الطالب</th><th>الحلقة</th><th>حفظ اليوم (${date})</th><th>درجة اليوم</th><th>المراجعة</th><th>المجموع التراكمي</th><th>المتوسط</th></tr></thead><tbody>
@@ -3225,14 +3683,22 @@
     }
 
     if (tabType === 'points') {
+      const pStd = (document.getElementById('pts-student-filter') || {}).value || 'all';
+      const fromD = (document.getElementById('pts-from-date') || {}).value || '';
+      const toD = (document.getElementById('pts-to-date') || {}).value || '';
+      if (pStd && pStd !== 'all') {
+        const res = buildStudentHistoryHtml('points', pStd, fromD, toD, true);
+        return openPrintPreview(res.title, res.html, `سجل_نقاط_طالب_${today}`, false);
+      }
       const cFilter = (document.getElementById('pts-circle-select') || {}).value || 'all';
       const label = cFilter === 'all' ? 'جميع الحلقات' : ((getCircleById(cFilter) || {}).name || '');
       const list = getAccessibleStudents(cFilter).map((s) => ({
-        s, cName: (getCircleById(s.circleId) || {}).name || '---', pts: getStudentMotivationPoints(s.id)
+        s, cName: (getCircleById(s.circleId) || {}).name || '---', pts: getStudentMotivationPoints(s.id, fromD, toD)
       })).sort((a, b) => b.pts - a.pts);
       const body = `
         <div class="kpi-strip">
           <div class="kpi-box"><span>النطاق</span><strong>${escapeHtml(label)}</strong></div>
+          <div class="kpi-box"><span>الفترة</span><strong>${escapeHtml(getPeriodLabel(fromD, toD))}</strong></div>
           <div class="kpi-box"><span>عدد الطلاب</span><strong>${list.length}</strong></div>
           <div class="kpi-box"><span>إجمالي نقاط التحفيز</span><strong>${list.reduce((a, x) => a + x.pts, 0)}</strong></div>
         </div>
@@ -3244,14 +3710,22 @@
     }
 
     if (tabType === 'excellence') {
+      const eStd = (document.getElementById('exc-student-filter') || {}).value || 'all';
+      const fromD = (document.getElementById('exc-from-date') || {}).value || '';
+      const toD = (document.getElementById('exc-to-date') || {}).value || '';
+      if (eStd && eStd !== 'all') {
+        const res = buildStudentHistoryHtml('excellence', eStd, fromD, toD, true);
+        return openPrintPreview(res.title, res.html, `سجل_تميز_طالب_${today}`, true);
+      }
       const cFilter = (document.getElementById('exc-circle-select') || {}).value || 'all';
       const label = cFilter === 'all' ? 'جميع الحلقات' : ((getCircleById(cFilter) || {}).name || '');
       const list = getAccessibleStudents(cFilter).map((s) => ({
-        s, cName: (getCircleById(s.circleId) || {}).name || '---', exc: getStudentExcellence(s.id)
+        s, cName: (getCircleById(s.circleId) || {}).name || '---', exc: getStudentExcellence(s.id, fromD, toD)
       })).sort((a, b) => b.exc.grandTotal - a.exc.grandTotal);
       const body = `
         <div class="kpi-strip">
           <div class="kpi-box"><span>النطاق</span><strong>${escapeHtml(label)}</strong></div>
+          <div class="kpi-box"><span>الفترة</span><strong>${escapeHtml(getPeriodLabel(fromD, toD))}</strong></div>
           <div class="kpi-box"><span>نقاط الحضور</span><strong>${list.reduce((a, x) => a + x.exc.attendancePoints, 0)}</strong></div>
           <div class="kpi-box"><span>نقاط الحفظ</span><strong>${list.reduce((a, x) => a + x.exc.hifzPoints, 0)}</strong></div>
           <div class="kpi-box"><span>نقاط التحفيز</span><strong>${list.reduce((a, x) => a + x.exc.motivationPoints, 0)}</strong></div>
@@ -3592,9 +4066,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '10.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 10';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v10';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '11.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 11';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v11';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -3622,7 +4096,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 10 (v10)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 11 (v11)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');

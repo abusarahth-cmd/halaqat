@@ -278,7 +278,17 @@ function performSilentAutoInstall() {
   isQuittingApp = true;
   if (updateCheckInterval) { clearInterval(updateCheckInterval); updateCheckInterval = null; }
   if (waCheckInterval) { clearInterval(waCheckInterval); waCheckInterval = null; }
-  setImmediate(() => {
+  (async () => {
+    try {
+      const waSession = session.fromPartition(WA_PARTITION);
+      if (waWindow && !waWindow.isDestroyed()) {
+        waWindow.removeAllListeners('close');
+        waWindow.close();
+      }
+      await waSession.cookies.flushStore().catch(() => {});
+      try { waSession.flushStorageData(); } catch (e) {}
+      await new Promise((r) => setTimeout(r, 450));
+    } catch (e) {}
     try { app.releaseSingleInstanceLock(); } catch (e) {}
     try {
       BrowserWindow.getAllWindows().forEach((w) => {
@@ -286,7 +296,7 @@ function performSilentAutoInstall() {
           if (!w.isDestroyed()) {
             w.removeAllListeners('close');
             w.removeAllListeners('closed');
-            w.destroy();
+            w.close();
           }
         } catch (e) {}
       });
@@ -296,9 +306,8 @@ function performSilentAutoInstall() {
     try { autoUpdater.quitAndInstall(true, true); } catch (e) {}
     setTimeout(() => {
       try { app.exit(0); } catch (e) {}
-      try { process.exit(0); } catch (e) {}
-    }, 350);
-  });
+    }, 1500);
+  })();
 }
 
 async function triggerUpdateCheck(manual) {
@@ -474,6 +483,14 @@ async function checkWhatsAppState() {
         waStatus.qrImage = null;
         lastRawQR = null;
         logWA('WhatsApp CONNECTED (ready)');
+        // حفظ ملفات تعريف الارتباط على القرص بأمان فور الاتصال وبعد 8 ثوانٍ لضمان بقاء الجلسة بعد إغلاق البرنامج وإعادة فتحه
+        try {
+          const waSes = session.fromPartition(WA_PARTITION);
+          waSes.cookies.flushStore().catch(() => {});
+          setTimeout(() => {
+            try { waSes.cookies.flushStore().catch(() => {}); } catch (e) {}
+          }, 8000);
+        } catch (e) {}
         notifyMainWindow('wa-status', {
           connected: true,
           status: 'ready',
@@ -563,15 +580,16 @@ function createWindow() {
   mainWindow.maximize();
   mainWindow.loadFile('index.html');
 
-  mainWindow.on('close', () => {
-    isQuittingApp = true;
+  mainWindow.on('close', (e) => {
+    if (!isShutdownComplete && !isInstallingUpdate) {
+      e.preventDefault();
+      try { mainWindow.hide(); } catch (err) {}
+      gracefulShutdownAndQuit();
+    }
   });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
-    if (!isInstallingUpdate) {
-      cleanupAndForceQuit();
-    }
   });
 
   mainWindow.on('focus', () => {
@@ -611,9 +629,15 @@ function createWindow() {
   });
 }
 
-function cleanupAndForceQuit() {
-  if (isInstallingUpdate) return;
+let isShuttingDown = false;
+let isShutdownComplete = false;
+
+async function gracefulShutdownAndQuit() {
+  if (isInstallingUpdate || isShuttingDown) return;
+  isShuttingDown = true;
   isQuittingApp = true;
+  logWA('gracefulShutdownAndQuit started (flushing WhatsApp cookies & IndexedDB safely)');
+
   if (updateCheckInterval) {
     clearInterval(updateCheckInterval);
     updateCheckInterval = null;
@@ -622,39 +646,71 @@ function cleanupAndForceQuit() {
     clearInterval(waCheckInterval);
     waCheckInterval = null;
   }
+
+  // 1. إغلاق نافذة الواتساب بلطف (close وليس destroy) وانتظار تفريغ IndexedDB ومفاتيح التشفير على القرص
   try {
-    app.releaseSingleInstanceLock();
-  } catch (e) {}
-  try {
-    BrowserWindow.getAllWindows().forEach((w) => {
-      try {
-        if (!w.isDestroyed()) {
-          w.removeAllListeners('close');
-          w.removeAllListeners('closed');
-          w.destroy();
+    if (waWindow && !waWindow.isDestroyed()) {
+      await new Promise((resolve) => {
+        let done = false;
+        const finish = () => { if (!done) { done = true; resolve(); } };
+        const t = setTimeout(finish, 1200);
+        try {
+          waWindow.removeAllListeners('close');
+          waWindow.once('closed', () => { clearTimeout(t); finish(); });
+          waWindow.close();
+        } catch (e) {
+          clearTimeout(t);
+          finish();
         }
-      } catch (e) {}
-    });
+      });
+    }
   } catch (e) {}
+  waWindow = null;
+
+  // 2. حفظ ملفات cookies وبيانات التخزين الدائم (LocalStorage/IndexedDB) على القرص قبل إغلاق التطبيق
+  try {
+    const waSession = session.fromPartition(WA_PARTITION);
+    await waSession.cookies.flushStore().catch(() => {});
+    try { waSession.flushStorageData(); } catch (e) {}
+  } catch (e) {}
+  try {
+    await session.defaultSession.cookies.flushStore().catch(() => {});
+    try { session.defaultSession.flushStorageData(); } catch (e) {}
+  } catch (e) {}
+
+  // مهلة قصيرة (450ms) لاكتمال كتابة ملفات WAL في Chromium SQLite / LevelDB على القرص
+  await new Promise((r) => setTimeout(r, 450));
+
+  logWA('gracefulShutdownAndQuit completed cleanly');
+  isShutdownComplete = true;
+
+  try { app.releaseSingleInstanceLock(); } catch (e) {}
+
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.removeAllListeners('close');
+      mainWindow.close();
+    }
+  } catch (e) {}
+  mainWindow = null;
 
   try {
     app.quit();
   } catch (e) {}
 
+  // شبكة أمان أخيرة بعد 4.5 ثوانٍ فقط إذا علقت العملية في ويندوز (بدون process.exit الفوري!)
   setTimeout(() => {
     if (isInstallingUpdate) return;
-    try {
-      app.exit(0);
-    } catch (e) {}
-    try {
-      process.exit(0);
-    } catch (e) {}
-  }, 400);
+    try { app.exit(0); } catch (e) {}
+  }, 4500);
 }
 
 if (ipcMain) {
   ipcMain.on('app-quit', () => {
-    cleanupAndForceQuit();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      try { mainWindow.hide(); } catch (e) {}
+    }
+    gracefulShutdownAndQuit();
   });
 
   // معالجات ربط ومراسلة الواتساب
@@ -1402,15 +1458,16 @@ if (gotTheLock) {
     createWindow();
   });
 
-  app.on('before-quit', () => {
-    if (!isInstallingUpdate) {
-      cleanupAndForceQuit();
+  app.on('before-quit', (e) => {
+    if (!isShutdownComplete && !isInstallingUpdate) {
+      e.preventDefault();
+      gracefulShutdownAndQuit();
     }
   });
 
   app.on('window-all-closed', () => {
-    if (!isInstallingUpdate) {
-      cleanupAndForceQuit();
+    if (isShutdownComplete && !isInstallingUpdate) {
+      app.quit();
     }
   });
 }

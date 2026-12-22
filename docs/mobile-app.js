@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION_LABEL = 'الإصدار 10 (v10)';
+  const APP_VERSION_LABEL = 'الإصدار 11 (v11)';
   const SESSION_KEY = 'katateeb_mobile_session_v1';
   const SAVED_CREDS_KEY = 'katateeb_mobile_saved_creds_v1';
   const PENDING_KEY = 'katateeb_mobile_pending_v1';
@@ -453,6 +453,64 @@
     if (prev && Array.from(sel.options).some((o) => o.value === prev)) sel.value = prev;
   }
 
+  // قفل التاريخ على اليوم الحالي فقط لغير المشرف العام (المعلم ومشرف الحلقات لا يرجعان للأيام السابقة أو القادمة)
+  function isMobileAdmin() {
+    return Boolean(session && session.role === 'admin');
+  }
+
+  function applyMobileDateRestriction() {
+    const dateEl = document.getElementById('m-date-input');
+    const prevBtn = document.getElementById('btn-m-date-prev');
+    const nextBtn = document.getElementById('btn-m-date-next');
+    const today = todayStr();
+    const canChangeDate = isMobileAdmin();
+    if (prevBtn) prevBtn.style.display = canChangeDate ? 'inline-flex' : 'none';
+    if (nextBtn) nextBtn.style.display = canChangeDate ? 'inline-flex' : 'none';
+    if (dateEl) {
+      if (!canChangeDate) {
+        dateEl.value = today;
+        dateEl.min = today;
+        dateEl.max = today;
+        dateEl.disabled = true;
+        dateEl.style.opacity = '0.92';
+        dateEl.style.cursor = 'not-allowed';
+        dateEl.title = 'التسجيل متاح لليوم الحالي فقط — الرجوع للأيام السابقة متاح للمشرف العام فقط';
+      } else {
+        dateEl.removeAttribute('min');
+        dateEl.removeAttribute('max');
+        dateEl.disabled = false;
+        dateEl.style.opacity = '1';
+        dateEl.style.cursor = 'pointer';
+        dateEl.title = '';
+        if (!dateEl.value) dateEl.value = today;
+      }
+    }
+  }
+
+  function getEffectiveMobileDate() {
+    const today = todayStr();
+    if (!isMobileAdmin()) {
+      const dateEl = document.getElementById('m-date-input');
+      if (dateEl && dateEl.value !== today) {
+        dateEl.value = today;
+        dateEl.min = today;
+        dateEl.max = today;
+      }
+      return today;
+    }
+    const el = document.getElementById('m-date-input');
+    return (el && el.value) || today;
+  }
+
+  window.onMobileDateChange = function () {
+    if (!isMobileAdmin()) {
+      applyMobileDateRestriction();
+      toast('التعامل متاح في اليوم الحالي فقط — الرجوع للأيام السابقة للمشرف العام فقط');
+    }
+    editingPointStudentId = null;
+    renderMobileActiveView();
+  };
+
   function enterAppView() {
     document.getElementById('login-view').classList.add('hidden');
     document.getElementById('app-view').classList.remove('hidden');
@@ -461,9 +519,7 @@
     if (!Array.isArray(session.teacherLogs)) session.teacherLogs = [];
 
     applyMobileHeaderBranding();
-
-    const dateEl = document.getElementById('m-date-input');
-    if (!dateEl.value) dateEl.value = todayStr();
+    applyMobileDateRestriction();
 
     populateMobileCircleSelect();
 
@@ -489,6 +545,11 @@
   }
 
   window.shiftMobileDate = function (daysDelta) {
+    if (!isMobileAdmin()) {
+      applyMobileDateRestriction();
+      toast('التعامل متاح في اليوم الحالي فقط — الرجوع للأيام السابقة للمشرف العام فقط');
+      return;
+    }
     const el = document.getElementById('m-date-input');
     const cur = el && el.value ? new Date(el.value + 'T12:00:00') : new Date();
     cur.setDate(cur.getDate() + daysDelta);
@@ -566,7 +627,7 @@
   // 0. شاشة تحضير المعلمين (لمشرف الحلقات والمشرف العام)
   // =========================================================================
   function renderMobileTeachersAttendance() {
-    const date = document.getElementById('m-date-input').value || todayStr();
+    const date = getEffectiveMobileDate();
     const list = getSelectedCircleTeachers();
     const wrap = document.getElementById('m-teachers-att-list');
     if (!wrap) return;
@@ -679,6 +740,7 @@
   }
 
   window.mSetTeacherStatus = function (teacherId, date, status) {
+    date = isMobileAdmin() ? date : todayStr();
     const noteEl = document.getElementById(`mtnote-${teacherId}`);
     const patch = { status };
     if (noteEl) patch.notes = noteEl.value.trim();
@@ -690,6 +752,7 @@
   };
 
   window.mSaveTeacherNote = function (teacherId, date) {
+    date = isMobileAdmin() ? date : todayStr();
     const noteEl = document.getElementById(`mtnote-${teacherId}`);
     const existing = (session.teacherLogs || []).find((l) => l.teacherId === teacherId && l.date === date);
     upsertMobileTeacherLog(teacherId, date, {
@@ -702,7 +765,7 @@
   };
 
   window.mobileMarkAllTeachersPresent = function () {
-    const date = document.getElementById('m-date-input').value || todayStr();
+    const date = getEffectiveMobileDate();
     const list = getSelectedCircleTeachers();
     if (list.length === 0) return toast('لا يوجد معلمون لتحضيرهم');
     list.forEach((t) => upsertMobileTeacherLog(t.id, date, { status: 'present' }));
@@ -744,7 +807,7 @@
   // 1. شاشة الحضور وتقييم الحفظ والملاحظات (يُمنع الحفظ للطالب الغائب)
   // =========================================================================
   function renderMobileAttendance() {
-    const date = document.getElementById('m-date-input').value || todayStr();
+    const date = getEffectiveMobileDate();
     const list = getSelectedCircleStudents();
     const wrap = document.getElementById('m-attendance-list');
     const isReadOnly = session.role === 'supervisor';
@@ -870,6 +933,7 @@
 
   window.mSetStatus = function (stId, date, status) {
     if (session.role === 'supervisor') return;
+    date = isMobileAdmin() ? date : todayStr();
     const surahEl = document.getElementById(`msurah-${stId}`);
     const scoreEl = document.getElementById(`mscore-${stId}`);
     const revEl = document.getElementById(`mrev-${stId}`);
@@ -908,6 +972,7 @@
 
   window.saveStudentMobileCard = function (stId, date, silent) {
     if (session.role === 'supervisor') return;
+    date = isMobileAdmin() ? date : todayStr();
     const existing = (session.dailyLogs || []).find((l) => l.studentId === stId && l.date === date);
     const isAbsent = existing && existing.status === 'absent';
     const notesEl = document.getElementById(`mnotes-${stId}`);
@@ -951,7 +1016,7 @@
 
   window.saveAllMobileAttendanceCards = function () {
     if (session.role === 'supervisor') return syncMobileNow(true);
-    const date = document.getElementById('m-date-input').value || todayStr();
+    const date = getEffectiveMobileDate();
     const list = getSelectedCircleStudents();
     list.forEach((st) => {
       const existing = (session.dailyLogs || []).find((l) => l.studentId === st.id && l.date === date);
@@ -970,7 +1035,7 @@
 
   window.mobileMarkAllPresent = function () {
     if (session.role === 'supervisor') return toast('صلاحية مشرف الحلقات للمتابعة فقط');
-    const date = document.getElementById('m-date-input').value || todayStr();
+    const date = getEffectiveMobileDate();
     const list = getSelectedCircleStudents();
     list.forEach((st) => upsertMobileDaily(st.id, date, { status: 'present' }));
     renderMobileAttendance();
@@ -982,7 +1047,7 @@
   // 2. شاشة نقاط التميز (قائمة منسدلة + ظهور الصيغة المختارة عند اسم الطالب + منع للغائب)
   // =========================================================================
   function renderMobilePoints() {
-    const date = document.getElementById('m-date-input').value || todayStr();
+    const date = getEffectiveMobileDate();
     const list = getSelectedCircleStudents().map((s) => ({
       student: s,
       totals: getStudentTotals(s.id),
@@ -1090,6 +1155,7 @@
   }
 
   window.mDeleteDayPoint = function (stId, date) {
+    date = isMobileAdmin() ? date : todayStr();
     const existing = getStudentDayPointLog(stId, date);
     if (!existing) return;
     if (!confirm(`حذف نقطة تميز اليوم (${existing.criteriaName}) لهذا الطالب؟`)) return;
@@ -1102,6 +1168,7 @@
   };
 
   window.mSubmitPointFromDropdown = function (stId, date) {
+    date = isMobileAdmin() ? date : todayStr();
     if (isStudentAbsentOnDate(stId, date)) {
       toast('الطالب غائب اليوم ولا يمكن منحه نقطة تميز!');
       return;
@@ -1148,7 +1215,7 @@
   // 3. شاشة الترتيب والطلاب
   // =========================================================================
   function renderMobileSummary() {
-    const date = document.getElementById('m-date-input').value || todayStr();
+    const date = getEffectiveMobileDate();
     const list = getSelectedCircleStudents();
     let pres = 0, abs = 0;
     const rows = list.map((st) => {
