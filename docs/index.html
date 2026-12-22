@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#064e3b">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -42,13 +42,15 @@
     }
     .role-tag-pill {
       display: inline-flex; align-items: center; gap: 4px;
-      padding: 2px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 800;
-      background: rgba(251,191,36,0.22); border: 1px solid rgba(251,191,36,0.55); color: #fef3c7;
+      padding: 2px 8px; border-radius: 999px; font-size: 0.69rem; font-weight: 800;
+      background: rgba(251,191,36,0.2); border: 1px solid rgba(251,191,36,0.52); color: #fef3c7;
+      white-space: nowrap;
     }
     .ver-tag-pill {
       display: inline-flex; align-items: center; gap: 4px;
-      padding: 2px 8px; border-radius: 999px; font-size: 0.69rem; font-weight: 800;
-      background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.32); color: #e2e8f0;
+      padding: 2px 8px; border-radius: 999px; font-size: 0.68rem; font-weight: 800;
+      background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.28); color: #e2e8f0;
+      white-space: nowrap;
     }
     .teacher-circle-pill {
       display: inline-flex; align-items: center; gap: 5px;
@@ -56,7 +58,8 @@
       padding: 3px 9px; border-radius: 999px; font-size: 0.76rem; font-weight: 800; margin-top: 3px;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Tajawal', Tahoma, Arial, sans-serif; -webkit-tap-highlight-color: transparent; }
-    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: 78px; }
+    html, body { width: 100%; max-width: 100%; overflow-x: hidden; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding-bottom: max(76px, calc(66px + env(safe-area-inset-bottom))); }
 
     /* شاشة الدخول */
     #login-view {
@@ -85,32 +88,57 @@
     .cloud-toggle { margin-top: 0.9rem; font-size: 0.8rem; color: #a7f3d0; cursor: pointer; text-decoration: underline; }
     .hidden { display: none !important; }
 
-    /* الترويسة العلوية للتطبيق */
+    /* الترويسة العلوية الاحترافية المضبوطة تماماً لشاشة الجوال */
     .app-header {
       background: linear-gradient(135deg, #022c22, #065f46); color: #fff;
-      padding: 0.9rem 1rem; position: sticky; top: 0; z-index: 50;
-      box-shadow: 0 4px 14px rgba(2,44,34,0.2);
+      padding: max(0.75rem, env(safe-area-inset-top)) 0.85rem 0.75rem;
+      position: sticky; top: 0; z-index: 50; width: 100%;
+      box-shadow: 0 4px 16px rgba(2,44,34,0.24);
+      border-bottom: 2px solid rgba(251, 191, 36, 0.45);
     }
-    .header-top { display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; }
-    .header-brand { display: flex; align-items: center; gap: 0.65rem; }
-    .header-brand img { width: 38px; height: 38px; border-radius: 10px; border: 1.5px solid #fbbf24; }
-    .header-brand h2 { font-size: 1rem; font-weight: 900; line-height: 1.2; }
-    .header-brand small { font-size: 0.76rem; color: #fde68a; font-weight: 600; display: block; }
+    .header-top { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%; }
+    .header-brand { display: flex; align-items: center; gap: 0.6rem; flex: 1; min-width: 0; }
+    .header-brand img {
+      width: 44px; height: 44px; border-radius: 12px; border: 2px solid #fbbf24;
+      background: #fff; object-fit: contain; padding: 2px; flex-shrink: 0;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.22);
+    }
+    .header-brand-text { min-width: 0; flex: 1; }
+    .header-brand h2 {
+      font-size: 0.94rem; font-weight: 900; line-height: 1.25; color: #fff;
+      overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+    }
+    .header-brand small {
+      font-size: 0.74rem; color: #fde68a; font-weight: 700; display: block; margin-top: 2px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .header-actions { display: flex; gap: 5px; align-items: center; flex-shrink: 0; }
+    .header-meta-strip {
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: nowrap;
+      margin-top: 0.52rem; padding: 0.3rem 0.55rem; border-radius: 0.65rem;
+      background: rgba(0, 0, 0, 0.22); border: 1px solid rgba(255, 255, 255, 0.12);
+      overflow-x: auto;
+    }
     .sync-pill {
-      display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px;
-      border-radius: 999px; font-size: 0.75rem; font-weight: 800; border: 1px solid rgba(255,255,255,0.28);
-      background: rgba(255,255,255,0.14); color: #fff; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 4px; padding: 5px 9px;
+      border-radius: 999px; font-size: 0.72rem; font-weight: 800; border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(255,255,255,0.14); color: #fff; cursor: pointer; white-space: nowrap;
     }
     .sync-pill.pending { background: #d97706; border-color: #fbbf24; }
     .sync-pill.offline { background: #dc2626; border-color: #fca5a5; }
-    .header-controls { display: flex; gap: 0.5rem; margin-top: 0.7rem; }
-    .header-controls select, .header-controls input {
-      flex: 1; padding: 0.48rem 0.65rem; border-radius: 0.65rem; border: none;
-      font-size: 0.85rem; font-weight: 700; color: #022c22; background: #fff;
+    .header-controls {
+      display: grid; grid-template-columns: 1.2fr 1fr; gap: 0.45rem;
+      margin-top: 0.55rem; width: 100%; align-items: center;
     }
+    .header-controls select, .header-controls input {
+      width: 100%; min-width: 0; padding: 0.46rem 0.55rem; border-radius: 0.65rem; border: none;
+      font-size: 0.82rem; font-weight: 800; color: #022c22; background: #fff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+    }
+    .header-date-wrap { display: flex; gap: 4px; align-items: center; min-width: 0; width: 100%; }
 
     /* المحتوى والبطاقات */
-    .container { padding: 0.85rem; max-width: 780px; margin: 0 auto; }
+    .container { padding: 0.75rem; width: 100%; max-width: 680px; margin: 0 auto; }
     .view-panel { display: none; }
     .view-panel.active { display: block; }
 
@@ -166,7 +194,8 @@
 
     /* الشريط السفلي للتنقل */
     .bottom-nav {
-      position: fixed; bottom: 0; left: 0; right: 0; height: 66px; background: #fff;
+      position: fixed; bottom: 0; left: 0; right: 0; min-height: 62px; background: #fff;
+      padding-bottom: env(safe-area-inset-bottom);
       border-top: 1.5px solid var(--border); display: flex; justify-content: space-around; align-items: center;
       z-index: 60; box-shadow: 0 -4px 16px rgba(0,0,0,0.06);
     }
@@ -234,7 +263,7 @@
         إعدادات اتصال السحابة المتقدمة
       </div>
       <div style="margin-top:0.85rem;">
-        <span id="login-version-badge" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 13 (v13)</span>
+        <span id="login-version-badge" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 14 (v14)</span>
         <span class="role-tag-pill" style="margin-right:6px;"><i class="fas fa-code"></i> برمجة أبو حمد</span>
       </div>
     </div>
@@ -246,31 +275,33 @@
       <div class="header-top">
         <div class="header-brand">
           <img id="m-logo" src="icon.png" alt="شعار">
-          <div>
+          <div class="header-brand-text">
             <h2 id="m-user-title">المعلم</h2>
             <small id="m-center-title">مجمع كتاتيب</small>
-            <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:3px;">
-              <span id="m-role-pill" class="role-tag-pill"><i class="fas fa-user"></i> المعلم</span>
-              <span id="m-version-pill" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 13 (v13)</span>
-              <span class="role-tag-pill"><i class="fas fa-code"></i> برمجة أبو حمد</span>
-            </div>
           </div>
         </div>
-        <div style="display:flex;gap:6px;align-items:center;">
+        <div class="header-actions">
           <button type="button" class="sync-pill" id="m-sync-btn" onclick="syncMobileNow(true)">
             <i class="fas fa-sync-alt"></i> <span id="m-sync-text">متزامن</span>
           </button>
-          <button type="button" class="sync-pill" onclick="logoutMobile()" title="خروج">
+          <button type="button" class="sync-pill" onclick="logoutMobile()" title="خروج" style="padding:5px 8px;">
             <i class="fas fa-sign-out-alt"></i>
           </button>
         </div>
       </div>
+
+      <div class="header-meta-strip">
+        <span id="m-role-pill" class="role-tag-pill"><i class="fas fa-user"></i> المعلم</span>
+        <span class="role-tag-pill" style="background:rgba(217,119,6,0.22);"><i class="fas fa-code"></i> برمجة أبو حمد</span>
+        <span id="m-version-pill" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 14 (v14)</span>
+      </div>
+
       <div class="header-controls">
         <select id="m-circle-select" onchange="this.blur(); renderMobileActiveView()"></select>
-        <div style="display:flex;gap:4px;align-items:center;flex:1;">
-          <button type="button" id="btn-m-date-prev" onclick="shiftMobileDate(-1)" title="اليوم السابق" style="padding:0.46rem 0.6rem;border-radius:0.6rem;border:none;background:rgba(255,255,255,0.2);color:#fff;font-weight:900;cursor:pointer;">◀</button>
-          <input type="date" id="m-date-input" onchange="onMobileDateChange()" style="flex:1;min-width:120px;">
-          <button type="button" id="btn-m-date-next" onclick="shiftMobileDate(1)" title="اليوم التالي" style="padding:0.46rem 0.6rem;border-radius:0.6rem;border:none;background:rgba(255,255,255,0.2);color:#fff;font-weight:900;cursor:pointer;">▶</button>
+        <div class="header-date-wrap">
+          <button type="button" id="btn-m-date-prev" onclick="shiftMobileDate(-1)" title="اليوم السابق" style="padding:0.42rem 0.5rem;border-radius:0.55rem;border:none;background:rgba(255,255,255,0.22);color:#fff;font-weight:900;cursor:pointer;flex-shrink:0;">◀</button>
+          <input type="date" id="m-date-input" onchange="onMobileDateChange()">
+          <button type="button" id="btn-m-date-next" onclick="shiftMobileDate(1)" title="اليوم التالي" style="padding:0.42rem 0.5rem;border-radius:0.55rem;border:none;background:rgba(255,255,255,0.22);color:#fff;font-weight:900;cursor:pointer;flex-shrink:0;">▶</button>
         </div>
       </div>
     </header>
@@ -327,6 +358,6 @@
   </section>
 
   <div id="m-toast"></div>
-  <script src="mobile-app.js?v=13"></script>
+  <script src="mobile-app.js?v=14"></script>
 </body>
 </html>

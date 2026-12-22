@@ -175,7 +175,8 @@
       p_students: state.students || [],
       p_daily_logs: encodedDaily,
       p_point_logs: state.pointLogs || [],
-      p_since: (state.syncMeta && state.syncMeta.lastServerPullAt) || null
+      // جلب كامل التحديثات بدون p_since لضمان عدم ضياع أي سجل من الجوال بسبب فروق التوقيت بين الجوال والخادم
+      p_since: null
     };
 
     const result = await callRpc(cfg, 'ktb_supervisor_sync', payload);

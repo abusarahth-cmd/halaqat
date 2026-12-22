@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 13)</title>
+    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 14)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
@@ -173,7 +173,11 @@
         .sidebar-brand-row {
             display: flex; align-items: center; justify-content: center; gap: 0.6rem; margin-bottom: 0.2rem;
         }
-        .sidebar-brand-row img { width: 36px; height: 36px; border-radius: 10px; border: 1.5px solid #fbbf24; }
+        .sidebar-brand-row img {
+            width: 42px; height: 42px; border-radius: 11px; border: 1.5px solid #fbbf24;
+            background: #ffffff; object-fit: contain; padding: 2px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.22);
+        }
         .sidebar-header h2 { font-size: 1.2rem; color: #fff; font-weight: 900; }
         .sidebar-header p { font-size: 0.74rem; color: #fde68a; font-weight: 600; }
         .role-pill-sidebar {
@@ -213,30 +217,29 @@
         .main-content { flex: 1; display: flex; flex-direction: column; min-width: 0; width: 100%; height: 100vh; overflow: hidden; }
         .topbar {
             background: var(--sidebar-grad); color: #fff;
-            padding: 0.72rem 1.35rem;
+            padding: 0.65rem 1.35rem;
             border-bottom: 2.5px solid rgba(251, 191, 36, 0.55);
             display: flex; align-items: center; justify-content: space-between; gap: 0.9rem;
             flex-shrink: 0; box-shadow: 0 4px 16px rgba(2, 44, 34, 0.24);
         }
-        .center-badge { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+        .center-badge { display: flex; align-items: center; gap: 0.9rem; min-width: 0; }
         .center-badge img {
-            width: 46px; height: 46px; border-radius: 12px; object-fit: cover;
-            border: 2px solid #fbbf24; background: rgba(255,255,255,0.12); flex-shrink: 0;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.22);
-        }
-        .topbar-center-brand {
-            display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+            width: 64px; height: 64px; border-radius: 14px; object-fit: contain;
+            padding: 3px; background: #ffffff;
+            border: 2px solid #fbbf24; flex-shrink: 0;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.28);
+            image-rendering: -webkit-optimize-contrast;
         }
         .dev-signature-badge {
-            display: inline-flex; align-items: center; gap: 0.5rem;
-            padding: 0.42rem 1.15rem; border-radius: 999px;
-            background: linear-gradient(135deg, rgba(217, 119, 6, 0.34), rgba(245, 158, 11, 0.16));
-            border: 1.5px solid rgba(251, 191, 36, 0.8);
-            color: #fef3c7; font-size: 0.98rem; font-weight: 900; letter-spacing: 0.25px;
-            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255,255,255,0.22);
+            display: inline-flex; align-items: center; gap: 0.38rem;
+            padding: 0.28rem 0.82rem; border-radius: 999px;
+            background: linear-gradient(135deg, rgba(217, 119, 6, 0.34), rgba(245, 158, 11, 0.18));
+            border: 1.5px solid rgba(251, 191, 36, 0.78);
+            color: #fef3c7; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.15px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
             white-space: nowrap;
         }
-        .dev-signature-badge i { color: #fbbf24; font-size: 0.95rem; }
+        .dev-signature-badge i { color: #fbbf24; font-size: 0.78rem; }
         .topbar-right { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; }
         .topbar .badge { box-shadow: 0 2px 8px rgba(0,0,0,0.18); }
 
@@ -502,7 +505,7 @@
             <div style="text-align: center; margin-bottom: 1rem;">
                 <img src="icon.png" alt="كتاتيب" style="width: 68px; height: 68px; border-radius: 16px; border: 2px solid #fbbf24; margin-bottom: 0.6rem;">
                 <h2 style="font-size: 1.55rem; font-weight: 900; color: #fff;">مرحباً بكم في برنامج كتاتيب</h2>
-                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 13</p>
+                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 14</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
@@ -634,7 +637,7 @@
         <div class="sidebar-footer">
             <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: 800;">
                 <i class="fas fa-code-branch" style="color: #fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 13 (v13)</span>
+                <span id="sidebar-app-version">الإصدار 14 (v14)</span>
             </span>
             <button type="button" onclick="checkForAppUpdates(true)" style="background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(251,191,36,0.35); border-radius: 6px; padding: 3px 8px; font-size: 0.74rem; font-weight: 700; cursor: pointer;">
                 <i class="fas fa-sync-alt"></i> تحديث
@@ -649,23 +652,21 @@
                 <img id="top-center-logo" src="icon.png" alt="الشعار">
                 <div>
                     <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
-                        <h3 id="top-center-name" style="font-size: 1.08rem; font-weight: 900; color: #ffffff;">مجمع حلقات تحفيظ القرآن الكريم</h3>
+                        <h3 id="top-center-name" style="font-size: 1.12rem; font-weight: 900; color: #ffffff;">مجمع حلقات تحفيظ القرآن الكريم</h3>
                         <span id="top-center-code-badge" class="badge badge-gold">رمز المجمع: ---</span>
                     </div>
-                    <p id="top-center-org" style="font-size: 0.8rem; color: #fde68a; font-weight: 700;">الجمعية الخيرية لتحفيظ القرآن الكريم — حلقات البنين</p>
-                </div>
-            </div>
-            <div class="topbar-center-brand">
-                <div class="dev-signature-badge">
-                    <i class="fas fa-code"></i>
-                    <span>برمجة أبو حمد</span>
+                    <p id="top-center-org" style="font-size: 0.82rem; color: #fde68a; font-weight: 700; margin-top: 2px;">الجمعية الخيرية لتحفيظ القرآن الكريم — حلقات البنين</p>
                 </div>
             </div>
             <div class="topbar-right">
                 <button type="button" id="btn-top-cloud-sync" class="badge badge-info" style="cursor: pointer;" onclick="triggerCloudSync(true)">
                     <i class="fas fa-cloud"></i> <span id="top-cloud-status-text">محلي</span>
                 </button>
-                <div id="licenseHeaderBadgeContainer"></div>
+                <div id="licenseHeaderBadgeContainer" style="display:none;"></div>
+                <span class="dev-signature-badge">
+                    <i class="fas fa-code"></i>
+                    <span>برمجة أبو حمد</span>
+                </span>
                 <span id="whatsapp-status-badge" class="badge badge-danger" style="cursor: pointer;" onclick="switchTab('settings')">
                     <i class="fab fa-whatsapp"></i> واتساب غير متصل
                 </span>
@@ -1568,9 +1569,9 @@
                     <div class="card" style="border-right: 4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color: #0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 13 (v13)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 14 (v14)</span>
                         </div>
-                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 13 (v13)</div>
+                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 14 (v14)</div>
                         <div id="updater-settings-progress-wrap" style="display: none; margin-bottom: 0.8rem;">
                             <div style="display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 700; color: #0369a1; margin-bottom: 0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>

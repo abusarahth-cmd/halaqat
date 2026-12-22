@@ -24,6 +24,12 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '14.0.0': [
+      'تطوير التحديث السحابي الفوري في برنامج المشرف العام ليتحدث بسرعة فائقة وتلقائياً مثل برنامج مشرف الحلقات (جلب كامل بدون تأثر بفروق توقيت الجوالات + فك قفل التحديث عند اختيار القوائم + تحديث فوري عند تبديل التبويبات).',
+      'تنظيم الهيدر في تطبيق المعلم ومشرف الحلقات بشكل احترافي وضبط الواجهة بالكامل لتلائم جميع مقاسات شاشات الجوال دون أي خروج أفقي.',
+      'نقل توقيع «برمجة أبو حمد» إلى مكان شارة الفترة التجريبية في الهيدر العلوي بخط أنيق ومتناسق.',
+      'تكبير الشعار المرفوع من الإعدادات في الهيدر العلوي وجعله أكثر وضوحاً ودقة على خلفية بيضاء مؤطرة بالذهبي.'
+    ],
     '13.0.0': [
       'حل جذري نهائي للتحديث الفوري للبيانات في تطبيق مشرف الحلقات والمعلم بدون الحاجة للخروج من التطبيق (إضافة مهلة AbortController لمنع تعليق المزامنة + اعتماد اللقطة السحابية الموثوقة + تحديث فوري عند تبديل التبويبات).',
       'تصميم الهيدر العلوي بشكل احترافي موحّد بنفس لون خلفية القائمة الجانبية مع إبراز توقيع «برمجة أبو حمد» في مكان مميز وخط واضح.',
@@ -1237,6 +1243,11 @@
     else if (tabId === 'reports') renderReportsTab();
     else if (tabId === 'settings') renderSettingsTab();
     else if (tabId === 'subscription') window.updateSubscriptionUI();
+
+    // مزامنة فورية خفيفة عند التنقل بين التبويبات لضمان ظهور آخر التحديثات لحظياً
+    if (navigator.onLine && appData.center.autoSync && !syncInProgress && tabId !== 'settings' && tabId !== 'subscription') {
+      triggerCloudSync(false);
+    }
   };
 
   window.switchCirclesSubTab = function (sub) {
@@ -4226,12 +4237,15 @@
       const img = new Image();
       img.onload = function () {
         const canvas = document.createElement('canvas');
-        const maxD = 220;
+        const maxD = 380;
         let w = img.width, h = img.height;
         if (w > maxD || h > maxD) { const r = Math.min(maxD / w, maxD / h); w = Math.round(w * r); h = Math.round(h * r); }
         canvas.width = w; canvas.height = h;
-        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-        appData.center.logo = canvas.toDataURL('image/png', 0.85);
+        const ctx = canvas.getContext('2d');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, w, h);
+        appData.center.logo = canvas.toDataURL('image/png', 0.92);
         saveData();
         applyThemeAndHeader();
         showToast('تم رفع الشعار بنجاح', 'success');
@@ -4323,11 +4337,10 @@
     const dl = appData.dailyLogs || [];
     const pl = appData.pointLogs || [];
     const tl = appData.teacherLogs || [];
-    let maxD = '', maxP = '', maxT = '';
-    for (let i = 0; i < dl.length; i++) { const u = dl[i].updatedAt || ''; if (u > maxD) maxD = u; }
-    for (let i = 0; i < pl.length; i++) { const u = pl[i].createdAt || ''; if (u > maxP) maxP = u; }
-    for (let i = 0; i < tl.length; i++) { const u = tl[i].updatedAt || ''; if (u > maxT) maxT = u; }
-    return `${dl.length}|${maxD}|${pl.length}|${maxP}|${tl.length}|${maxT}`;
+    const dSig = dl.map((x) => `${x.id}:${x.status}:${extractHifzScore(x)}:${x.hifzSurah || ''}:${x.notes || ''}:${x.updatedAt || ''}`).sort().join('|');
+    const pSig = pl.map((x) => `${x.id}:${x.points}:${x.note || ''}`).sort().join('|');
+    const tSig = tl.map((x) => `${x.id}:${x.status}:${x.notes || ''}:${x.updatedAt || ''}`).sort().join('|');
+    return `${dl.length}#${dSig}##${pl.length}#${pSig}##${tl.length}#${tSig}`;
   }
 
   function isUserActivelyEditing() {
@@ -4335,7 +4348,33 @@
     const ae = document.activeElement;
     if (!ae) return false;
     const tag = (ae.tagName || '').toUpperCase();
-    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    if (tag === 'TEXTAREA') return true;
+    if (tag === 'INPUT') {
+      const tp = String(ae.type || 'text').toLowerCase();
+      return tp === 'text' || tp === 'search' || tp === 'number' || tp === 'tel' || tp === 'password' || tp === 'email';
+    }
+    // لا نمنع التحديث الفوري للبيانات لمجرد أن التركيز على قائمة <select> أو تاريخ أو مربع اختيار
+    return false;
+  }
+
+  function refreshActiveTabFast() {
+    const activeSec = document.querySelector('.tab-section.active');
+    const activeId = activeSec ? activeSec.id : 'tab-dashboard';
+    if (activeId === 'tab-dashboard') renderDashboard();
+    else if (activeId === 'tab-circles') renderCirclesAndTeachersTab();
+    else if (activeId === 'tab-supervisors') renderSupervisorsTab();
+    else if (activeId === 'tab-students') renderStudentsTab();
+    else if (activeId === 'tab-attendance') renderAttendanceTab();
+    else if (activeId === 'tab-teachers-att') renderTeachersAttendanceTab();
+    else if (activeId === 'tab-hifz') renderHifzTab();
+    else if (activeId === 'tab-points') renderPointsTab();
+    else if (activeId === 'tab-excellence') renderExcellenceTab();
+    else if (activeId === 'tab-reports') renderReportsTab();
+    // تحديث نص آخر مزامنة في الإعدادات بدون إعادة رسم حقول الإدخال
+    const lastSyncEl = document.getElementById('settings-last-sync-text');
+    if (lastSyncEl && appData.center.lastSyncAt) {
+      lastSyncEl.textContent = `آخر مزامنة ناجحة: ${new Date(appData.center.lastSyncAt).toLocaleString('ar-SA')}`;
+    }
   }
 
   window.triggerCloudSync = async function (showUserToast) {
@@ -4356,15 +4395,16 @@
         if (hasChanges || showUserToast) {
           saveData(true);
         } else {
-          // حفظ آخر وقت مزامنة محلياً دون إثقال
           try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appData)); } catch (e) {}
         }
-        // لا نعيد رسم الواجهة إلا عند تغيّر البيانات فعلياً أو طلب المستخدم، ولا نقاطع الكتابة أو النوافذ المفتوحة!
+        // تحديث فوري وسريع للتبويب النشط عند أي تغيير وارد من المعلمين أو مشرفي الحلقات دون مقاطعة الكتابة
         if (hasChanges || showUserToast) {
           if (isUserActivelyEditing() && !showUserToast) {
             pendingUiRefresh = true;
-          } else {
+          } else if (showUserToast) {
             refreshAllUI();
+          } else {
+            refreshActiveTabFast();
           }
         }
         if (showUserToast) showToast('تمت المزامنة السحابية بنجاح ✓', 'success');
@@ -4381,6 +4421,10 @@
 
   window.addEventListener('online', () => { updateCloudStatusIndicators(); triggerCloudSync(false); });
   window.addEventListener('offline', () => updateCloudStatusIndicators());
+  window.addEventListener('focus', () => { if (navigator.onLine && appData.center.autoSync) triggerCloudSync(false); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && navigator.onLine && appData.center.autoSync) triggerCloudSync(false);
+  });
 
   function initWhatsAppListeners() {
     if (!window.whatsappAPI) return;
@@ -4442,9 +4486,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '13.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 13';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v13';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '14.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 14';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v14';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -4472,7 +4516,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 13 (v13)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 14 (v14)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
