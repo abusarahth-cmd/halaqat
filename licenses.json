@@ -1,0 +1,15 @@
+{
+  "program": "halaqat",
+  "updatedAt": "2026-12-23T19:45:04.376Z",
+  "activated": [
+    "KTB-C6AF-FB75"
+  ],
+  "devices": {
+    "KTB-C6AF-FB75": {
+      "status": "active",
+      "note": "عميل كتاتيب — إدارة حلقات التحفيظ",
+      "activatedAt": "2026-12-23T19:45:04.376Z",
+      "updatedAt": "2026-12-23T19:45:04.376Z"
+    }
+  }
+}
