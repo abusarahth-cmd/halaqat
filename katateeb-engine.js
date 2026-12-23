@@ -24,6 +24,12 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '17.0.0': [
+      'تحويل التاريخ في كامل البرنامج وتطبيق المعلم ومشرف الحلقات والتقارير والشهادات إلى التاريخ الهجري الديناميكي (تقويم أم القرى) مع اسم اليوم (مثل: الأربعاء 14 / 7 / 1448هـ) وإمكانية زيادة أو إنقاص الأيام عند دخول الشهر من الإعدادات.',
+      'إضافة شريط التاريخ الهجري واليوم أسفل الحلقة والتاريخ في تطبيق المعلم ومشرف الحلقات، وإظهار اسم اليوم والتاريخ الهجري بجانب التواريخ في برنامج المشرف العام.',
+      'تطوير تصدير واستعادة النسخة الاحتياطية لتشمل جميع تبويبات وبيانات البرنامج بالكامل مع المزامنة الفورية للسحابة عند الاستعادة.',
+      'إضافة زر «مسح جميع البيانات» أعلى كل تبويب (للمشرف العام فقط) مع رسالة تأكيد أمان يمسح البيانات نهائياً من البرنامج ومن السحابة.'
+    ],
     '16.0.0': [
       'إعادة تصميم وتنظيم تبويب «الاشتراك والتفعيل» بشكل احترافي متكامل، واستعادة بطاقة بيانات التحويل البنكي المعتمدة (مصرف الراجحي: رقم الحساب والآيبان الدولي مع أزرار النسخ الفوري وخطوات التفعيل السريع).'
     ],
@@ -167,6 +173,8 @@
         organization: 'الجمعية الخيرية لتحفيظ القرآن الكريم',
         gender: 'boys',
         generalSupervisor: 'المشرف العام',
+        hijriOffset: 0,
+        clearedAt: {},
         pin: '2129',
         logo: '',
         mobileUrl: 'https://abusarahth-cmd.github.io/halaqat/',
@@ -842,6 +850,34 @@
     return days[d.getDay()] || '---';
   }
 
+  // التاريخ الهجري الديناميكي (أم القرى) مع دعم تعديل الشهر (hijriOffset: -2..+2) واسم اليوم
+  function formatHijriDate(isoDateStr, includeWeekday) {
+    if (!isoDateStr) return '---';
+    const d = new Date(`${isoDateStr}T12:00:00`);
+    if (isNaN(d.getTime())) return isoDateStr;
+    const offset = Number((appData && appData.center && appData.center.hijriOffset) || 0) || 0;
+    const shifted = new Date(d.getTime() + offset * 86400000);
+    const weekday = formatArabicWeekday(isoDateStr);
+    let hStr = isoDateStr;
+    try {
+      const parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', {
+        day: 'numeric', month: 'numeric', year: 'numeric'
+      }).formatToParts(shifted);
+      const get = (t) => (parts.find((p) => p.type === t) || {}).value;
+      const hd = get('day'), hm = get('month'), hy = get('year');
+      if (hd && hm && hy) hStr = `${hd} / ${hm} / ${hy}هـ`;
+    } catch (e) {}
+    return includeWeekday !== false ? `${weekday} ${hStr}` : hStr;
+  }
+
+  window.updateHijriOffsetLive = function (val) {
+    appData.center.hijriOffset = Math.max(-2, Math.min(2, parseInt(val, 10) || 0));
+    saveData();
+    applyThemeAndHeader();
+    refreshAllUI();
+    showToast(`تم ضبط التاريخ الهجري: ${formatHijriDate(todayStr(), true)}`, 'success');
+  };
+
   function populateTabStudentFilter(selectId, studentsList) {
     const sel = document.getElementById(selectId);
     if (!sel) return 'all';
@@ -874,9 +910,9 @@
   };
 
   function getPeriodLabel(fromDate, toDate) {
-    if (fromDate && toDate) return `الفترة: من ${fromDate} إلى ${toDate}`;
-    if (fromDate) return `الفترة: من ${fromDate} حتى اليوم`;
-    if (toDate) return `الفترة: حتى ${toDate}`;
+    if (fromDate && toDate) return `الفترة: من ${formatHijriDate(fromDate, false)} إلى ${formatHijriDate(toDate, false)}`;
+    if (fromDate) return `الفترة: من ${formatHijriDate(fromDate, false)} حتى اليوم`;
+    if (toDate) return `الفترة: حتى ${formatHijriDate(toDate, false)}`;
     return 'الفترة: جميع التواريخ المسجلة';
   }
 
@@ -939,7 +975,7 @@
             return `
               <tr>
                 <td>${i + 1}</td>
-                <td><strong>${escapeHtml(l.date)}</strong></td>
+                <td><strong>${escapeHtml(formatHijriDate(l.date, false))}</strong></td>
                 <td>${formatArabicWeekday(l.date)}</td>
                 <td>${stCell}</td>
                 <td>${scoreCell}</td>
@@ -1026,7 +1062,7 @@
             return `
               <tr>
                 <td>${i + 1}</td>
-                <td><strong>${escapeHtml(l.date)}</strong></td>
+                <td><strong>${escapeHtml(formatHijriDate(l.date, false))}</strong></td>
                 <td>${formatArabicWeekday(l.date)}</td>
                 <td>${stCell}</td>
                 <td>${surahCell}</td>
@@ -1085,7 +1121,7 @@
             return `
               <tr>
                 <td>${i + 1}</td>
-                <td><strong>${escapeHtml(p.date || '')}</strong></td>
+                <td><strong>${escapeHtml(formatHijriDate(p.date, false))}</strong></td>
                 <td>${formatArabicWeekday(p.date)}</td>
                 <td>${escapeHtml(p.criteriaName || p.note || 'نقاط تميز')}</td>
                 <td class="gold-cell"><strong>${isNeg ? p.points : '+' + p.points}</strong></td>
@@ -1153,7 +1189,7 @@
           return `
             <tr>
               <td>${i + 1}</td>
-              <td><strong>${escapeHtml(dt)}</strong></td>
+              <td><strong>${escapeHtml(formatHijriDate(dt, false))}</strong></td>
               <td>${formatArabicWeekday(dt)}</td>
               <td>${stText}</td>
               <td><strong>${attPts}</strong></td>
@@ -1222,6 +1258,11 @@
     // إظهار شريط استعراض السجل والفترة الزمنية (من - إلى) للمشرف العام فقط، وإخفاؤه عن المعلم ومشرف الحلقات لحصرهما باليوم الحالي فقط
     document.querySelectorAll('.history-filter-bar').forEach((bar) => {
       bar.style.display = currentSession.role === 'admin' ? 'flex' : 'none';
+    });
+
+    // إظهار أزرار مسح جميع البيانات للمشرف العام فقط
+    document.querySelectorAll('.btn-admin-wipe').forEach((btn) => {
+      btn.style.display = currentSession.role === 'admin' ? 'inline-flex' : 'none';
     });
 
     applyDesktopDateRestrictions();
@@ -1312,6 +1353,12 @@
     document.getElementById('top-center-logo').src = logoSrc;
     const setLogo = document.getElementById('set-logo-preview');
     if (setLogo) setLogo.src = logoSrc;
+
+    const topHijri = document.getElementById('top-hijri-date-badge');
+    if (topHijri) topHijri.innerHTML = `<i class="fas fa-calendar-day"></i> ${escapeHtml(formatHijriDate(todayStr(), true))}`;
+    const setHijriPrev = document.getElementById('set-hijri-preview');
+    if (setHijriPrev) setHijriPrev.textContent = formatHijriDate(todayStr(), true);
+
     updateCloudStatusIndicators();
   }
 
@@ -1455,7 +1502,7 @@
           </tr>
         `).join('');
 
-    document.getElementById('dash-today-label').textContent = `تاريخ اليوم: ${today}`;
+    document.getElementById('dash-today-label').textContent = `تاريخ اليوم: ${formatHijriDate(today, true)}`;
     document.getElementById('dash-circles-summary-tbody').innerHTML = visibleCircles.length === 0
       ? '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:1rem;">لم تتم إضافة حلقات بعد.</td></tr>'
       : visibleCircles.map((c) => {
@@ -2191,10 +2238,17 @@
   }
 
   window.renderAttendanceTab = function () {
+    // إظهار أزرار مسح جميع البيانات للمشرف العام فقط
+    document.querySelectorAll('.btn-admin-wipe').forEach((btn) => {
+      btn.style.display = currentSession.role === 'admin' ? 'inline-flex' : 'none';
+    });
+
     applyDesktopDateRestrictions();
     const dateInput = document.getElementById('att-date-input');
     if (dateInput && !dateInput.value) dateInput.value = todayStr();
     const date = currentSession.role === 'admin' ? ((dateInput && dateInput.value) || todayStr()) : todayStr();
+    const attHijri = document.getElementById('att-hijri-badge');
+    if (attHijri) attHijri.innerHTML = `<i class="fas fa-calendar-day"></i> ${escapeHtml(formatHijriDate(date, true))}`;
 
     // 1) حضور الطلاب
     const circleFilter = (document.getElementById('att-circle-select') || {}).value || 'all';
@@ -2263,8 +2317,8 @@
       }).join('');
     }
     document.getElementById('att-quick-stats').innerHTML = `
-      <span class="badge badge-success">حاضر (${date}): ${p}</span>
-      <span class="badge badge-danger">غائب (${date}): ${a}</span>
+      <span class="badge badge-success">حاضر (${escapeHtml(formatHijriDate(date, true))}): ${p}</span>
+      <span class="badge badge-danger">غائب: ${a}</span>
       <span class="badge badge-warning">متأخر: ${l}</span>
       <span class="badge badge-info" title="مجموع أيام الغياب المسجلة في جميع التواريخ">إجمالي الغياب التراكمي: ${totalCumulativeAbsent}</span>
     `;
@@ -2428,7 +2482,7 @@
           return `
             <tr>
               <td>${i + 1}</td>
-              <td><strong>${escapeHtml(l.date)}</strong></td>
+              <td><strong>${escapeHtml(formatHijriDate(l.date, false))}</strong></td>
               <td>${formatArabicWeekday(l.date)}</td>
               <td>${stCell}</td>
               <td>${escapeHtml(l.recordedBy || '---')}</td>
@@ -2490,6 +2544,11 @@
   };
 
   window.renderTeachersAttendanceTab = function () {
+    // إظهار أزرار مسح جميع البيانات للمشرف العام فقط
+    document.querySelectorAll('.btn-admin-wipe').forEach((btn) => {
+      btn.style.display = currentSession.role === 'admin' ? 'inline-flex' : 'none';
+    });
+
     applyDesktopDateRestrictions();
     const today = todayStr();
     const dateEl = document.getElementById('tatt-date-input');
@@ -2497,11 +2556,11 @@
     const date = currentSession.role === 'admin' ? ((dateEl && dateEl.value) || today) : today;
     const isLocked = isTeacherAttEditLocked();
 
-    // تحديث شريط تاريخ اليوم في أعلى تبويب حضور المعلمين تلقائياً كل يوم
+    // تحديث شريط تاريخ اليوم الهجري في أعلى تبويب حضور المعلمين تلقائياً كل يوم
     const todayBanner = document.getElementById('tatt-today-banner-label');
     if (todayBanner) {
       const isToday = date === today;
-      todayBanner.innerHTML = `<i class="fas fa-calendar-day"></i> حضور المعلمين — يوم ${formatArabicWeekday(date)} الموافق ${escapeHtml(date)}${isToday ? ' (اليوم)' : ''}`;
+      todayBanner.innerHTML = `<i class="fas fa-calendar-day"></i> حضور المعلمين — ${escapeHtml(formatHijriDate(date, true))}${isToday ? ' (اليوم)' : ''}`;
     }
 
     const markAllBtn = document.getElementById('btn-tatt-mark-all');
@@ -2678,10 +2737,17 @@
   // 10. تبويب الحفظ (تقييم يومي من 10 + ترتيب الأوائل + شهادات PDF)
   // =========================================================================
   window.renderHifzTab = function () {
+    // إظهار أزرار مسح جميع البيانات للمشرف العام فقط
+    document.querySelectorAll('.btn-admin-wipe').forEach((btn) => {
+      btn.style.display = currentSession.role === 'admin' ? 'inline-flex' : 'none';
+    });
+
     applyDesktopDateRestrictions();
     const dateEl = document.getElementById('hifz-date-input');
     if (dateEl && !dateEl.value) dateEl.value = todayStr();
     const date = currentSession.role === 'admin' ? ((dateEl && dateEl.value) || todayStr()) : todayStr();
+    const hifzHijri = document.getElementById('hifz-hijri-badge');
+    if (hifzHijri) hifzHijri.innerHTML = `<i class="fas fa-calendar-day"></i> ${escapeHtml(formatHijriDate(date, true))}`;
 
     const circleFilter = (document.getElementById('hifz-circle-select') || {}).value || 'all';
     const cirObj = circleFilter !== 'all' ? getCircleById(circleFilter) : null;
@@ -2902,7 +2968,7 @@
           const isNeg = Number(p.points) < 0;
           return `
             <tr>
-              <td>${escapeHtml(p.date || '')}</td>
+              <td>${escapeHtml(formatHijriDate(p.date, true))}</td>
               <td><strong>${escapeHtml(st ? st.name : '---')}</strong></td>
               <td>${escapeHtml(cir ? cir.name : '---')}</td>
               <td>${escapeHtml(p.criteriaName || p.note || 'نقاط تميز')}</td>
@@ -3244,7 +3310,7 @@
           <div class="pill">${escapeHtml(badgeText)}</div>
         </div>
         <div class="footer">
-          <div>التاريخ: ${todayStr()}</div>
+          <div>التاريخ: ${escapeHtml(formatHijriDate(todayStr(), true))}</div>
           <div style="color:#b45309;">نظام كتاتيب لإدارة حلقات التحفيظ</div>
           <div>المشرف العام: ${escapeHtml(supervisorName)}</div>
         </div>
@@ -3525,7 +3591,7 @@
           <thead><tr><th>التاريخ</th><th>الحالة</th><th>السورة/الآيات</th><th>درجة الحفظ</th><th>المراجعة</th></tr></thead>
           <tbody>
             ${logs.length === 0 ? '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">لا توجد سجلات بعد</td></tr>' :
-              logs.map((l) => `<tr><td>${l.date}</td><td>${translateStatus(l.status)}</td><td>${escapeHtml(l.hifzSurah || '---')}</td><td><strong>${extractHifzScore(l) !== null ? extractHifzScore(l) + '/10' : '---'}</strong></td><td>${escapeHtml(l.reviewText || '---')}</td></tr>`).join('')}
+              logs.map((l) => `<tr><td>${escapeHtml(formatHijriDate(l.date, true))}</td><td>${translateStatus(l.status)}</td><td>${escapeHtml(l.hifzSurah || '---')}</td><td><strong>${extractHifzScore(l) !== null ? extractHifzScore(l) + '/10' : '---'}</strong></td><td>${escapeHtml(l.reviewText || '---')}</td></tr>`).join('')}
           </tbody>
         </table>
       </div>
@@ -3800,12 +3866,12 @@
           <div class="rtitle">${escapeHtml(title)}</div>
         </div>
         <div style="text-align:left;font-size:12px;font-weight:800;color:#064e3b;">
-          <div>التاريخ: ${todayStr()}</div>
+          <div>التاريخ: ${escapeHtml(formatHijriDate(todayStr(), true))}</div>
         </div>
       </div>
       ${bodyHtml}
       <div class="report-footer">
-        <div>تاريخ الطباعة: ${todayStr()}</div>
+        <div>تاريخ الطباعة: ${escapeHtml(formatHijriDate(todayStr(), true))}</div>
         <div style="color:#b45309;">نظام كتاتيب لإدارة حلقات التحفيظ</div>
         <div>المشرف العام: ${escapeHtml(sup)}</div>
       </div>
@@ -3984,12 +4050,12 @@
       }).join('');
       const body = `
         <div class="kpi-strip">
-          <div class="kpi-box"><span>الفترة / التاريخ</span><strong>${escapeHtml(fromD || toD ? getPeriodLabel(fromD, toD) : date)}</strong></div>
+          <div class="kpi-box"><span>الفترة / التاريخ</span><strong>${escapeHtml(fromD || toD ? getPeriodLabel(fromD, toD) : formatHijriDate(date, true))}</strong></div>
           <div class="kpi-box"><span>إجمالي الطلاب</span><strong>${list.length}</strong></div>
           <div class="kpi-box"><span>الحضور اليوم</span><strong>${presToday}</strong></div>
           <div class="kpi-box"><span>الغياب اليوم</span><strong>${absToday}</strong></div>
         </div>
-        <table><thead><tr><th>#</th><th>اسم الطالب</th><th>الحلقة</th><th>حالة يوم ${date}</th><th>إجمالي الحضور</th><th>نقاط الحضور</th><th>إجمالي الغياب</th></tr></thead><tbody>${rows || '<tr><td colspan="7" style="text-align:center;">لا توجد بيانات</td></tr>'}</tbody></table>
+        <table><thead><tr><th>#</th><th>اسم الطالب</th><th>الحلقة</th><th>حالة يوم ${escapeHtml(formatHijriDate(date, false))}</th><th>إجمالي الحضور</th><th>نقاط الحضور</th><th>إجمالي الغياب</th></tr></thead><tbody>${rows || '<tr><td colspan="7" style="text-align:center;">لا توجد بيانات</td></tr>'}</tbody></table>
       `;
       return openPrintPreview(`تقرير حركة حضور الطلاب (${label})`, body, `تقرير_حضور_الطلاب_${date}`, false);
     }
@@ -4016,7 +4082,7 @@
       }).join('');
       const body = `
         <div class="kpi-strip">
-          <div class="kpi-box"><span>الفترة / التاريخ</span><strong>${escapeHtml(fromD || toD ? getPeriodLabel(fromD, toD) : date)}</strong></div>
+          <div class="kpi-box"><span>الفترة / التاريخ</span><strong>${escapeHtml(fromD || toD ? getPeriodLabel(fromD, toD) : formatHijriDate(date, true))}</strong></div>
           <div class="kpi-box"><span>الحضور</span><strong>${sumP}</strong></div>
           <div class="kpi-box"><span>التأخر</span><strong>${sumL}</strong></div>
           <div class="kpi-box"><span>الاستئذان</span><strong>${sumE}</strong></div>
@@ -4065,10 +4131,10 @@
       const body = `
         <div class="kpi-strip">
           <div class="kpi-box"><span>النطاق</span><strong>${escapeHtml(label)}</strong></div>
-          <div class="kpi-box"><span>الفترة / التاريخ</span><strong>${escapeHtml(fromD || toD ? getPeriodLabel(fromD, toD) : date)}</strong></div>
+          <div class="kpi-box"><span>الفترة / التاريخ</span><strong>${escapeHtml(fromD || toD ? getPeriodLabel(fromD, toD) : formatHijriDate(date, true))}</strong></div>
           <div class="kpi-box"><span>إجمالي درجات الحفظ</span><strong>${list.reduce((a, x) => a + x.hifz.totalScore, 0)}</strong></div>
         </div>
-        <table><thead><tr><th>المركز</th><th>الطالب</th><th>الحلقة</th><th>حفظ اليوم (${date})</th><th>درجة اليوم</th><th>المراجعة</th><th>المجموع التراكمي</th><th>المتوسط</th></tr></thead><tbody>
+        <table><thead><tr><th>المركز</th><th>الطالب</th><th>الحلقة</th><th>حفظ اليوم (${escapeHtml(formatHijriDate(date, false))})</th><th>درجة اليوم</th><th>المراجعة</th><th>المجموع التراكمي</th><th>المتوسط</th></tr></thead><tbody>
           ${list.map((m, i) => `<tr><td>${i + 1}</td><td><strong>${escapeHtml(m.s.name)}</strong></td><td>${escapeHtml(m.cName)}</td><td>${escapeHtml(m.log.hifzSurah || '---')}</td><td>${extractHifzScore(m.log) !== null ? extractHifzScore(m.log) + '/10' : '---'}</td><td>${escapeHtml(m.log.reviewText || '---')}</td><td class="gold-cell">${m.hifz.totalScore}</td><td>${m.hifz.avgScore}/10</td></tr>`).join('') || '<tr><td colspan="8" style="text-align:center;">لا توجد بيانات</td></tr>'}
         </tbody></table>
       `;
@@ -4208,6 +4274,10 @@
     document.getElementById('set-org-name').value = appData.center.organization || '';
     document.getElementById('set-general-supervisor').value = appData.center.generalSupervisor || '';
     document.getElementById('set-gender').value = appData.center.gender || 'boys';
+    const hoEl = document.getElementById('set-hijri-offset');
+    if (hoEl) hoEl.value = String(Number(appData.center.hijriOffset) || 0);
+    const hpEl = document.getElementById('set-hijri-preview');
+    if (hpEl) hpEl.textContent = formatHijriDate(todayStr(), true);
     document.getElementById('set-center-code-display').textContent = appData.center.centerCode;
     document.getElementById('set-mobile-url').value = appData.center.mobileUrl || 'https://abusarahth-cmd.github.io/halaqat/';
     document.getElementById('set-cloud-url').value = appData.center.cloudUrl || '';
@@ -4230,9 +4300,12 @@
     appData.center.organization = (document.getElementById('set-org-name').value || '').trim();
     appData.center.generalSupervisor = (document.getElementById('set-general-supervisor').value || '').trim() || 'المشرف العام';
     appData.center.gender = document.getElementById('set-gender').value || 'boys';
+    const hoEl = document.getElementById('set-hijri-offset');
+    if (hoEl) appData.center.hijriOffset = Math.max(-2, Math.min(2, parseInt(hoEl.value, 10) || 0));
     saveData();
     applyThemeAndHeader();
-    showToast('تم حفظ بيانات المجمع والهوية بنجاح', 'success');
+    refreshAllUI();
+    showToast('تم حفظ بيانات المجمع والهوية والتاريخ الهجري بنجاح', 'success');
   };
 
   window.handleCenterLogoUpload = function (ev) {
@@ -4286,13 +4359,32 @@
     showToast('تم تحديث الرقم السري للمشرف العام بنجاح', 'success');
   };
 
+  // تصدير واستعادة النسخة الاحتياطية الكاملة لجميع تبويبات وبيانات البرنامج
   window.exportFullBackup = function () {
-    const blob = new Blob([JSON.stringify(appData, null, 2)], { type: 'application/json;charset=utf-8' });
+    const pkg = {
+      backupFormat: 'katateeb_full_backup_v2',
+      appVersion: '17.0.0',
+      exportedAt: new Date().toISOString(),
+      hijriDate: formatHijriDate(todayStr(), true),
+      counts: {
+        circles: (appData.circles || []).length,
+        teachers: (appData.teachers || []).length,
+        supervisors: (appData.supervisors || []).length,
+        students: (appData.students || []).length,
+        dailyLogs: (appData.dailyLogs || []).length,
+        teacherLogs: (appData.teacherLogs || []).length,
+        pointLogs: (appData.pointLogs || []).length,
+        pointCriteria: (appData.pointCriteria || []).length
+      },
+      appData: appData
+    };
+    const blob = new Blob([JSON.stringify(pkg, null, 2)], { type: 'application/json;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `نسخة_احتياطية_كتاتيب_${todayStr()}.json`;
+    a.download = `نسخة_احتياطية_شاملة_كتاتيب_${todayStr()}.json`;
     a.click();
-    showToast('تم تصدير النسخة الاحتياطية', 'success');
+    const c = pkg.counts;
+    showToast(`تم تصدير النسخة الكاملة (${c.circles} حلقة، ${c.teachers} معلم، ${c.supervisors} مشرف، ${c.students} طالب، ${c.dailyLogs + c.teacherLogs + c.pointLogs} سجل) ✓`, 'success');
   };
 
   window.importFullBackup = function (ev) {
@@ -4302,16 +4394,114 @@
     reader.onload = async function (e) {
       try {
         const parsed = JSON.parse(e.target.result);
-        if (!parsed || !parsed.center) throw new Error('ملف غير صالح');
-        if (!(await appConfirm('استبدال البيانات الحالية بالنسخة الاحتياطية؟', 'استعادة نسخة احتياطية'))) return;
-        appData = mergeDefaults(parsed);
+        const payload = (parsed && parsed.backupFormat && parsed.appData && parsed.appData.center) ? parsed.appData : parsed;
+        if (!payload || !payload.center) throw new Error('ملف النسخة الاحتياطية غير صالح');
+        const cCir = (payload.circles || []).length;
+        const cTch = (payload.teachers || []).length;
+        const cSup = (payload.supervisors || []).length;
+        const cStd = (payload.students || []).length;
+        const cLogs = (payload.dailyLogs || []).length + (payload.teacherLogs || []).length + (payload.pointLogs || []).length;
+        const confirmMsg = `سيتم استعادة النسخة الاحتياطية الكاملة لجميع التبويبات:\n• الحلقات: ${cCir} | المعلمون: ${cTch} | المشرفون: ${cSup}\n• الطلاب: ${cStd} | إجمالي السجلات: ${cLogs}\nهل أنت متأكد من استبدال البيانات الحالية ومزامنتها سحابياً؟`;
+        if (!(await appConfirm(confirmMsg, 'استعادة النسخة الاحتياطية الكاملة'))) {
+          ev.target.value = '';
+          return;
+        }
+        appData = mergeDefaults(payload);
+        // إعادة ضبط طوابع المسح حتى لا تُحجب السجلات المستعادة عند المزامنة
+        appData.center.clearedAt = {};
         saveData(true);
         refreshAllUI();
-        showToast('تم استعادة النسخة الاحتياطية بنجاح', 'success');
+        showToast('تم استعادة جميع بيانات وتبويبات البرنامج بنجاح — جاري رفعها للسحابة ✓', 'success');
+        triggerCloudSync(true);
       } catch (err) { showToast('فشل الاستعادة: ' + err.message, 'error'); }
       ev.target.value = '';
     };
     reader.readAsText(file, 'utf8');
+  };
+
+  // مسح جميع البيانات من البرنامج ومن السحابة لكل تبويب مع رسالة تأكيد أمان (للمشرف العام فقط)
+  window.wipeTabData = async function (scope) {
+    if (currentSession.role !== 'admin') {
+      return showToast('عملية المسح متاحة للمشرف العام فقط', 'warning');
+    }
+    const labels = {
+      circles: 'جميع الحلقات والمعلمين',
+      supervisors: 'جميع مشرفي الحلقات',
+      students: 'جميع بيانات الطلاب وسجلاتهم',
+      attendance: 'جميع سجلات حركة حضور الطلاب',
+      teachers_att: 'جميع سجلات حضور المعلمين',
+      hifz: 'جميع درجات وسجلات الحفظ',
+      points: 'جميع سجلات نقاط التحفيز',
+      excellence: 'جميع سجلات التميز (الحضور والحفظ ونقاط التحفيز)',
+      all: 'جميع بيانات البرنامج بالكامل (الحلقات والمعلمين والمشرفين والطلاب والحضور والحفظ والنقاط)'
+    };
+    const label = labels[scope] || labels.all;
+    const ok = await appConfirm(
+      `هل أنت متأكد من مسح ${label} نهائياً من البرنامج ومن السحابة؟\n⚠️ تحذير: سيتم حذف هذه البيانات من السحابة ومن جميع أجهزة المعلمين والمشرفين ولا يمكن التراجع إلا عبر نسخة احتياطية!`,
+      'تأكيد مسح جميع البيانات'
+    );
+    if (!ok) return;
+
+    const nowIso = new Date().toISOString();
+    appData.center.clearedAt = appData.center.clearedAt || {};
+
+    if (scope === 'circles') {
+      appData.circles = [];
+      appData.teachers = [];
+      appData.students.forEach((s) => { s.circleId = ''; });
+      appData.supervisors.forEach((sup) => { sup.circleIds = []; });
+    } else if (scope === 'supervisors') {
+      appData.supervisors = [];
+    } else if (scope === 'students') {
+      appData.students = [];
+      appData.dailyLogs = [];
+      appData.pointLogs = [];
+      appData.center.clearedAt.dailyLogs = nowIso;
+      appData.center.clearedAt.pointLogs = nowIso;
+    } else if (scope === 'attendance') {
+      appData.dailyLogs = [];
+      appData.center.clearedAt.dailyLogs = nowIso;
+    } else if (scope === 'teachers_att') {
+      appData.teacherLogs = [];
+      appData.center.clearedAt.teacherLogs = nowIso;
+    } else if (scope === 'hifz') {
+      appData.dailyLogs.forEach((l) => {
+        l.hifzScore = '';
+        l.hifzGrade = '';
+        l.hifzSurah = '';
+        l.reviewText = '';
+        l.reviewGrade = '';
+        l.updatedAt = nowIso;
+      });
+    } else if (scope === 'points') {
+      appData.pointLogs = [];
+      appData.center.clearedAt.pointLogs = nowIso;
+    } else if (scope === 'excellence') {
+      appData.dailyLogs = [];
+      appData.pointLogs = [];
+      appData.center.clearedAt.dailyLogs = nowIso;
+      appData.center.clearedAt.pointLogs = nowIso;
+    } else {
+      // مسح شامل لجميع بيانات البرنامج مع الحفاظ على إعدادات المجمع والشعار والرقم السري والترخيص
+      appData.circles = [];
+      appData.teachers = [];
+      appData.supervisors = [];
+      appData.students = [];
+      appData.dailyLogs = [];
+      appData.teacherLogs = [];
+      appData.pointLogs = [];
+      appData.center.clearedAt = {
+        all: nowIso,
+        dailyLogs: nowIso,
+        teacherLogs: nowIso,
+        pointLogs: nowIso
+      };
+    }
+
+    saveData(true);
+    refreshAllUI();
+    showToast(`تم مسح ${label} محلياً — جاري الحذف والمزامنة مع السحابة...`, 'warning');
+    await triggerCloudSync(true);
   };
 
   function updateCloudStatusIndicators(customText, badgeClass) {
@@ -4492,9 +4682,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '16.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 16';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v16';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '17.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 17';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v17';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -4522,7 +4712,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 16 (v16)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 17 (v17)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');

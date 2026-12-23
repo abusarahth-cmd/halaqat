@@ -136,6 +136,14 @@
     };
   }
 
+  function isBeforeClearCutoff(ts, cutoffA, cutoffB) {
+    const t = Date.parse(ts || 0) || 0;
+    const c1 = cutoffA ? (Date.parse(cutoffA) || 0) : 0;
+    const c2 = cutoffB ? (Date.parse(cutoffB) || 0) : 0;
+    const maxC = Math.max(c1, c2);
+    return maxC > 0 && t <= maxC;
+  }
+
   async function syncSupervisor(state) {
     const cfg = getConfig(state && state.center);
     if (!cfg.configured) {
@@ -146,6 +154,7 @@
     }
 
     const center = state.center;
+    const clearedAt = (center && center.clearedAt) || {};
     const encodedDaily = (state.dailyLogs || []).filter((l) => !isTeacherAttendanceLog(l)).map(encodeDailyLogForCloud);
     // إرسال بيانات المعلمين (الاسم والحلقات بدون الرقم السري) وسجل تحضيرهم لمشرفي الحلقات على الجوال
     const teachersMeta = (state.teachers || []).map((t) => ({
@@ -163,6 +172,8 @@
         organization: center.organization || '',
         gender: center.gender || 'boys',
         generalSupervisor: center.generalSupervisor || '',
+        hijriOffset: Number(center.hijriOffset) || 0,
+        clearedAt: clearedAt,
         pin: center.pin || '2129',
         logo: (center.logo && center.logo.length < 180000) ? center.logo : '',
         pointCriteria: state.pointCriteria || [],
@@ -190,9 +201,11 @@
       const remoteTeacherLogs = [];
       result.dailyLogs.forEach((rawLog) => {
         if (isTeacherAttendanceLog(rawLog)) {
+          if (isBeforeClearCutoff(rawLog.updatedAt, clearedAt.all, clearedAt.teacherLogs)) return;
           const decodedT = decodeTeacherAttendanceLog(rawLog);
           if (decodedT) remoteTeacherLogs.push(decodedT);
         } else {
+          if (isBeforeClearCutoff(rawLog.updatedAt, clearedAt.all, clearedAt.dailyLogs)) return;
           remoteStudentLogs.push(decodeDailyLogFromCloud(rawLog));
         }
       });
@@ -218,7 +231,8 @@
       state.dailyLogs = Array.from(dedup.values());
     }
     if (Array.isArray(result.pointLogs)) {
-      state.pointLogs = mergeByIdWithTimestamp(state.pointLogs, result.pointLogs, 'id');
+      const filteredRemotePts = result.pointLogs.filter((p) => !isBeforeClearCutoff(p && p.createdAt, clearedAt.all, clearedAt.pointLogs));
+      state.pointLogs = mergeByIdWithTimestamp(state.pointLogs, filteredRemotePts, 'id');
     }
 
     const nowIso = result.serverTime || new Date().toISOString();

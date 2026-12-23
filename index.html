@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 16)</title>
+    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 17)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
@@ -505,7 +505,7 @@
             <div style="text-align: center; margin-bottom: 1rem;">
                 <img src="icon.png" alt="كتاتيب" style="width: 68px; height: 68px; border-radius: 16px; border: 2px solid #fbbf24; margin-bottom: 0.6rem;">
                 <h2 style="font-size: 1.55rem; font-weight: 900; color: #fff;">مرحباً بكم في برنامج كتاتيب</h2>
-                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 16</p>
+                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 17</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
@@ -637,7 +637,7 @@
         <div class="sidebar-footer">
             <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: 800;">
                 <i class="fas fa-code-branch" style="color: #fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 16 (v16)</span>
+                <span id="sidebar-app-version">الإصدار 17 (v17)</span>
             </span>
             <button type="button" onclick="checkForAppUpdates(true)" style="background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(251,191,36,0.35); border-radius: 6px; padding: 3px 8px; font-size: 0.74rem; font-weight: 700; cursor: pointer;">
                 <i class="fas fa-sync-alt"></i> تحديث
@@ -659,6 +659,7 @@
                 </div>
             </div>
             <div class="topbar-right">
+                <span id="top-hijri-date-badge" class="badge badge-gold" style="cursor:pointer;" onclick="switchTab('settings')" title="التاريخ الهجري اليوم — اضغط لضبط الشهر الهجري من الإعدادات"><i class="fas fa-calendar-day"></i> ---</span>
                 <button type="button" id="btn-top-cloud-sync" class="badge badge-info" style="cursor: pointer;" onclick="triggerCloudSync(true)">
                     <i class="fas fa-cloud"></i> <span id="top-cloud-status-text">محلي</span>
                 </button>
@@ -704,6 +705,7 @@
                         <button type="button" class="btn btn-primary" onclick="switchTab('attendance')"><i class="fas fa-calendar-check"></i> حركة الحضور</button>
                         <button type="button" class="btn btn-gold-sm" onclick="switchTab('excellence')"><i class="fas fa-trophy"></i> لوحة التميز</button>
                         <button type="button" class="btn btn-outline" onclick="openTabPrintPreview('dashboard')"><i class="fas fa-print"></i> معاينة وطباعة التقرير</button>
+                        <button type="button" class="btn btn-danger btn-admin-wipe" onclick="wipeTabData('all')"><i class="fas fa-trash-alt"></i> مسح جميع البيانات</button>
                     </div>
                 </div>
 
@@ -825,6 +827,7 @@
             <section id="tab-circles" class="tab-section">
                 <div class="page-title">
                     <h1><i class="fas fa-chalkboard-teacher"></i> الحلقات والمعلمون</h1>
+                    <button type="button" class="btn btn-danger btn-admin-wipe" onclick="wipeTabData('circles')"><i class="fas fa-trash-alt"></i> مسح جميع البيانات</button>
                 </div>
 
                 <div class="segment-tabs">
@@ -921,6 +924,7 @@
                         </label>
                         <button type="button" class="btn btn-gold-sm" onclick="sendAllSupervisorsLoginWhatsApp()"><i class="fab fa-whatsapp"></i> إرسال رمز الدخول لجميع المشرفين</button>
                         <button type="button" class="btn btn-outline" onclick="openTabPrintPreview('supervisors')"><i class="fas fa-print"></i> معاينة وطباعة كشف المشرفين</button>
+                        <button type="button" class="btn btn-danger btn-admin-wipe" onclick="wipeTabData('supervisors')"><i class="fas fa-trash-alt"></i> مسح جميع البيانات</button>
                     </div>
                 </div>
 
@@ -967,6 +971,7 @@
                         <button type="button" class="btn btn-gold-sm" onclick="autoDistributeUnassigned()"><i class="fas fa-random"></i> توزيع تلقائي لغير المسندين</button>
                         <button type="button" class="btn btn-outline" onclick="openBulkWhatsAppModal()"><i class="fab fa-whatsapp" style="color: #16a34a;"></i> مراسلة جماعية</button>
                         <button type="button" class="btn btn-outline" onclick="openTabPrintPreview('students')"><i class="fas fa-print"></i> معاينة وطباعة كشف الطلاب</button>
+                        <button type="button" class="btn btn-danger btn-admin-wipe" onclick="wipeTabData('students')"><i class="fas fa-trash-alt"></i> مسح جميع البيانات</button>
                     </div>
                 </div>
 
@@ -1021,8 +1026,10 @@
                 <div class="page-title">
                     <h1><i class="fas fa-calendar-check"></i> حركة الحضور والانضباط</h1>
                     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+                        <span id="att-hijri-badge" class="badge badge-gold" style="font-size:0.86rem;padding:0.35rem 0.8rem;"><i class="fas fa-calendar-day"></i> ---</span>
                         <input type="date" id="att-date-input" class="form-control" onchange="renderAttendanceTab()">
                         <button type="button" class="btn btn-primary" onclick="saveAttendanceAndSync()"><i class="fas fa-cloud-upload-alt"></i> حفظ ومزامنة</button>
+                        <button type="button" class="btn btn-danger btn-admin-wipe" onclick="wipeTabData('attendance')"><i class="fas fa-trash-alt"></i> مسح جميع البيانات</button>
                     </div>
                 </div>
 
@@ -1135,6 +1142,7 @@
                     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
                         <input type="date" id="tatt-date-input" class="form-control" onchange="renderTeachersAttendanceTab()">
                         <button type="button" class="btn btn-primary" onclick="saveAttendanceAndSync()"><i class="fas fa-cloud-upload-alt"></i> حفظ ومزامنة</button>
+                        <button type="button" class="btn btn-danger btn-admin-wipe" onclick="wipeTabData('teachers_att')"><i class="fas fa-trash-alt"></i> مسح جميع البيانات</button>
                     </div>
                 </div>
 
@@ -1210,9 +1218,11 @@
                 <div class="page-title">
                     <h1><i class="fas fa-quran"></i> متابعة الحفظ اليومي (التقييم من 10 درجات)</h1>
                     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+                        <span id="hifz-hijri-badge" class="badge badge-gold" style="font-size:0.86rem;padding:0.35rem 0.8rem;"><i class="fas fa-calendar-day"></i> ---</span>
                         <select id="hifz-circle-select" class="form-control" style="min-width: 210px; font-weight: 700;" onchange="renderHifzTab()"></select>
                         <input type="date" id="hifz-date-input" class="form-control" onchange="renderHifzTab()">
                         <button type="button" class="btn btn-primary" onclick="saveAttendanceAndSync()"><i class="fas fa-cloud-upload-alt"></i> حفظ ومزامنة</button>
+                        <button type="button" class="btn btn-danger btn-admin-wipe" onclick="wipeTabData('hifz')"><i class="fas fa-trash-alt"></i> مسح جميع البيانات</button>
                     </div>
                 </div>
 
@@ -1271,6 +1281,7 @@
                         <select id="pts-circle-select" class="form-control" style="min-width: 215px; font-weight: 700;" onchange="renderPointsTab()"></select>
                         <button type="button" class="btn btn-outline" id="btn-manage-criteria" onclick="openCriteriaModal()"><i class="fas fa-sliders-h"></i> معايير التحفيز</button>
                         <button type="button" class="btn btn-gold-sm" onclick="openCustomPointsModal()"><i class="fas fa-plus-circle"></i> منح/خصم مخصص</button>
+                        <button type="button" class="btn btn-danger btn-admin-wipe" onclick="wipeTabData('points')"><i class="fas fa-trash-alt"></i> مسح جميع البيانات</button>
                     </div>
                 </div>
 
@@ -1338,6 +1349,7 @@
                         <select id="exc-circle-select" class="form-control" style="min-width: 220px; font-weight: 700;" onchange="renderExcellenceTab()"></select>
                         <button type="button" class="btn btn-outline" onclick="exportExcellenceExcel()"><i class="fas fa-file-excel" style="color: #16a34a;"></i> تصدير إكسل</button>
                         <button type="button" class="btn btn-primary" onclick="openTabPrintPreview('excellence')"><i class="fas fa-print"></i> معاينة وطباعة تقرير التميز</button>
+                        <button type="button" class="btn btn-danger btn-admin-wipe" onclick="wipeTabData('excellence')"><i class="fas fa-trash-alt"></i> مسح جميع البيانات</button>
                     </div>
                 </div>
 
@@ -1408,7 +1420,10 @@
             <!-- 9. الكشوف والشهادات                                        -->
             <!-- ========================================================== -->
             <section id="tab-reports" class="tab-section">
-                <div class="page-title"><h1><i class="fas fa-file-alt"></i> الكشوف والتقارير وشهادات التفوق</h1></div>
+                <div class="page-title">
+                    <h1><i class="fas fa-file-alt"></i> الكشوف والتقارير وشهادات التفوق</h1>
+                    <button type="button" class="btn btn-danger btn-admin-wipe" onclick="wipeTabData('all')"><i class="fas fa-trash-alt"></i> مسح جميع البيانات</button>
+                </div>
                 <div class="card">
                     <div class="form-grid">
                         <div class="form-group"><label>الحلقة:</label><select id="rep-circle-select" class="form-control"></select></div>
@@ -1450,7 +1465,10 @@
             <!-- 10. الإعدادات والسحابة والواتساب                           -->
             <!-- ========================================================== -->
             <section id="tab-settings" class="tab-section">
-                <div class="page-title"><h1><i class="fas fa-cog"></i> الإعدادات والسحابة وربط الواتساب</h1></div>
+                <div class="page-title">
+                    <h1><i class="fas fa-cog"></i> الإعدادات والسحابة وربط الواتساب</h1>
+                    <button type="button" class="btn btn-danger btn-admin-wipe" onclick="wipeTabData('all')"><i class="fas fa-trash-alt"></i> مسح جميع البيانات</button>
+                </div>
                 <div class="grid-2">
                     <div class="card">
                         <div class="card-title"><span><i class="fas fa-mosque"></i> بيانات البرنامج والحلقات والهوية</span></div>
@@ -1465,6 +1483,19 @@
                                     <option value="girls">دور التحفيظ النسائية (البنفسجي الملكي والذهبي)</option>
                                 </select>
                             </div>
+                        </div>
+                        <div style="background: #fffbeb; border: 1.5px solid #fde68a; border-radius: 0.85rem; padding: 0.75rem 0.95rem; margin-bottom: 0.9rem;">
+                            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;margin-bottom:0.45rem;">
+                                <label style="font-size:0.84rem;font-weight:800;color:#92400e;"><i class="fas fa-moon" style="color:#d97706;"></i> ضبط التاريخ الهجري الديناميكي (عند دخول أو نقص الشهر):</label>
+                                <span id="set-hijri-preview" class="badge badge-gold" style="font-size:0.84rem;">---</span>
+                            </div>
+                            <select id="set-hijri-offset" class="form-control" onchange="updateHijriOffsetLive(this.value)">
+                                <option value="-2">إنقاص يومين (-2)</option>
+                                <option value="-1">إنقاص يوم واحد (-1)</option>
+                                <option value="0">تلقائي — تقويم أم القرى (0)</option>
+                                <option value="1">زيادة يوم واحد (+1)</option>
+                                <option value="2">زيادة يومين (+2)</option>
+                            </select>
                         </div>
                         <div class="form-group" style="margin-bottom: 0.9rem;">
                             <label>رفع شعار المجمع / الحلقة:</label>
@@ -1569,9 +1600,9 @@
                     <div class="card" style="border-right: 4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color: #0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 16 (v16)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 17 (v17)</span>
                         </div>
-                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 16 (v16)</div>
+                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 17 (v17)</div>
                         <div id="updater-settings-progress-wrap" style="display: none; margin-bottom: 0.8rem;">
                             <div style="display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 700; color: #0369a1; margin-bottom: 0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>

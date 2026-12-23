@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION_LABEL = 'الإصدار 16 (v16)';
+  const APP_VERSION_LABEL = 'الإصدار 17 (v17)';
   const SESSION_KEY = 'katateeb_mobile_session_v1';
   const SAVED_CREDS_KEY = 'katateeb_mobile_saved_creds_v1';
   const PENDING_KEY = 'katateeb_mobile_pending_v1';
@@ -31,6 +31,41 @@
   function todayStr() {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function formatHijriDate(isoDateStr, includeWeekday) {
+    if (!isoDateStr) return '---';
+    const d = new Date(`${isoDateStr}T12:00:00`);
+    if (isNaN(d.getTime())) return isoDateStr;
+    const offset = Number((session && session.centerMeta && session.centerMeta.hijriOffset) || 0) || 0;
+    const shifted = new Date(d.getTime() + offset * 86400000);
+    const days = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+    const weekday = days[d.getDay()] || '';
+    let hStr = isoDateStr;
+    try {
+      const parts = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', {
+        day: 'numeric', month: 'numeric', year: 'numeric'
+      }).formatToParts(shifted);
+      const get = (t) => (parts.find((p) => p.type === t) || {}).value;
+      const hd = get('day'), hm = get('month'), hy = get('year');
+      if (hd && hm && hy) hStr = `${hd} / ${hm} / ${hy}هـ`;
+    } catch (e) {}
+    return includeWeekday !== false ? `${weekday} ${hStr}` : hStr;
+  }
+
+  function updateMobileHijriBar() {
+    const el = document.getElementById('m-hijri-date-text');
+    if (!el) return;
+    const date = getEffectiveMobileDate();
+    el.textContent = formatHijriDate(date, true);
+  }
+
+  function isBeforeClearCutoff(ts, cutoffA, cutoffB) {
+    const t = Date.parse(ts || 0) || 0;
+    const c1 = cutoffA ? (Date.parse(cutoffA) || 0) : 0;
+    const c2 = cutoffB ? (Date.parse(cutoffB) || 0) : 0;
+    const maxC = Math.max(c1, c2);
+    return maxC > 0 && t <= maxC;
   }
 
   function esc(s) {
@@ -161,18 +196,22 @@
   }
 
   function splitRemoteDailyAndTeacherLogs(rawDailyLogs, centerMeta) {
+    const clearedAt = (centerMeta && centerMeta.clearedAt) || {};
     const studentLogs = [];
     const fromDailyTeacherLogs = [];
     (rawDailyLogs || []).forEach((l) => {
       if (!l) return;
       if (isTeacherAttRow(l)) {
+        if (isBeforeClearCutoff(l.updatedAt, clearedAt.all, clearedAt.teacherLogs)) return;
         const dt = decodeTeacherAttRow(l);
         if (dt) fromDailyTeacherLogs.push(dt);
       } else {
+        if (isBeforeClearCutoff(l.updatedAt, clearedAt.all, clearedAt.dailyLogs)) return;
         studentLogs.push(l);
       }
     });
-    const fromMetaTeacherLogs = (centerMeta && Array.isArray(centerMeta.teacherLogs)) ? centerMeta.teacherLogs : [];
+    const fromMetaTeacherLogs = ((centerMeta && Array.isArray(centerMeta.teacherLogs)) ? centerMeta.teacherLogs : [])
+      .filter((tl) => !isBeforeClearCutoff(tl && tl.updatedAt, clearedAt.all, clearedAt.teacherLogs));
     const mergedTeachers = mergeTeacherLogsByTimestamp(fromMetaTeacherLogs, fromDailyTeacherLogs);
     return { studentLogs: deduplicateMobileDailyLogs(studentLogs), teacherLogs: mergedTeachers };
   }
@@ -389,7 +428,7 @@
         ],
         dailyLogs: split.studentLogs,
         teacherLogs: split.teacherLogs,
-        pointLogs: res.pointLogs || [],
+        pointLogs: (res.pointLogs || []).filter((p) => !isBeforeClearCutoff(p && p.createdAt, res.centerMeta && res.centerMeta.clearedAt && res.centerMeta.clearedAt.all, res.centerMeta && res.centerMeta.clearedAt && res.centerMeta.clearedAt.pointLogs)),
         lastSyncAt: res.serverTime || new Date().toISOString()
       };
       persistLocal();
@@ -637,6 +676,7 @@
 
   window.renderMobileActiveView = function () {
     if (!session) return;
+    updateMobileHijriBar();
     if (activeTab === 'teachers_att') renderMobileTeachersAttendance();
     else if (activeTab === 'attendance') renderMobileAttendance();
     else if (activeTab === 'points') renderMobilePoints();
@@ -655,7 +695,7 @@
     const banner = `
       <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:0.85rem;padding:0.65rem 0.85rem;margin-bottom:0.75rem;font-size:0.8rem;color:#1e3a8a;font-weight:700;">
         <i class="fas fa-user-tie" style="color:#1d4ed8;"></i>
-        تحضير معلمي الحلقات ليوم <strong>${esc(date)}</strong> — يُحفظ ويُرفع تلقائياً للمشرف العام كل 3 ثوانٍ.
+        تحضير معلمي الحلقات — <strong>${esc(formatHijriDate(date, true))}</strong> (يُحفظ ويُرفع تلقائياً للمشرف العام).
       </div>
     `;
 
@@ -687,7 +727,7 @@
 
           ${statusArabic ? `
             <div style="background:${status === 'absent' ? '#fef2f2' : '#eff6ff'};border:1px solid ${status === 'absent' ? '#fca5a5' : '#93c5fd'};border-radius:0.6rem;padding:0.35rem 0.65rem;margin-bottom:0.55rem;font-size:0.78rem;font-weight:800;color:${status === 'absent' ? '#991b1b' : '#1e40af'};">
-              الحالة المسجلة ليوم ${esc(date)}: ${statusArabic}
+              الحالة المسجلة (${esc(formatHijriDate(date, true))}): ${statusArabic}
             </div>
           ` : ''}
 
@@ -837,7 +877,7 @@
     const supNotice = isReadOnly ? `
       <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:0.85rem;padding:0.65rem 0.85rem;margin-bottom:0.75rem;font-size:0.8rem;color:#1e3a8a;font-weight:700;">
         <i class="fas fa-eye" style="color:#1d4ed8;"></i>
-        متابعة حركة حضور الطلاب ليوم <strong>${esc(date)}</strong> (للاطلاع فقط — لتحضير المعلمين اختر تبويب «تحضير المعلمين»).
+        متابعة حركة حضور الطلاب — <strong>${esc(formatHijriDate(date, true))}</strong> (للاطلاع فقط).
       </div>
     ` : '';
 
@@ -888,7 +928,7 @@
 
       const savedSummaryBanner = isSaved ? `
         <div style="background:${isAbsent ? '#fef2f2' : '#ecfdf5'};border:1px solid ${isAbsent ? '#fca5a5' : '#86efac'};border-radius:0.65rem;padding:0.42rem 0.65rem;margin-bottom:0.55rem;font-size:0.78rem;color:${isAbsent ? '#991b1b' : '#065f46'};font-weight:700;display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px;">
-          <span>✓ محفوظ ليوم ${esc(date)}: ${status === 'present' ? 'حاضر (+10)' : status === 'absent' ? 'غائب (0 — لا يُقبل حفظ أو تميز)' : status === 'late' ? 'متأخر (+7)' : status === 'excused' ? (score !== null && score > 5 ? 'مستأذن (+10)' : score !== null && score >= 1 ? 'مستأذن (+2)' : 'مستأذن (0)') : 'مسجل'}</span>
+          <span>✓ محفوظ (${esc(formatHijriDate(date, true))}): ${status === 'present' ? 'حاضر (+10)' : status === 'absent' ? 'غائب (0 — لا يُقبل حفظ أو تميز)' : status === 'late' ? 'متأخر (+7)' : status === 'excused' ? (score !== null && score > 5 ? 'مستأذن (+10)' : score !== null && score >= 1 ? 'مستأذن (+2)' : 'مستأذن (0)') : 'مسجل'}</span>
           <span>${!isAbsent && score !== null ? `الدرجة: ${score}/10` : ''}${!isAbsent && log.hifzSurah ? ` • ${esc(log.hifzSurah)}` : ''}</span>
         </div>
       ` : '';
@@ -1086,7 +1126,7 @@
     const ruleBanner = `
       <div style="background:#fffbeb;border:1.5px solid #fde68a;border-radius:0.85rem;padding:0.65rem 0.85rem;margin-bottom:0.75rem;font-size:0.8rem;color:#78350f;font-weight:700;">
         <i class="fas fa-star" style="color:#d97706;"></i>
-        نقاط التميز ليوم <strong>${esc(date)}</strong>: اختر صيغة التميز من القائمة (<strong>+5 نقاط</strong> — نقطة واحدة كحد أقصى يومياً، وتُمنع عن الغائب).
+        نقاط التميز — <strong>${esc(formatHijriDate(date, true))}</strong>: اختر صيغة التميز من القائمة (<strong>+5 نقاط</strong> — نقطة واحدة كحد أقصى يومياً، وتُمنع عن الغائب).
       </div>
     `;
 
@@ -1320,6 +1360,8 @@
       u: session.userName || '',
       n: (session.centerMeta && session.centerMeta.name) || '',
       o: (session.centerMeta && session.centerMeta.organization) || '',
+      ho: Number((session.centerMeta && session.centerMeta.hijriOffset) || 0),
+      cl: (session.centerMeta && session.centerMeta.clearedAt) || {},
       c: (session.circles || []).map((x) => `${x.id}:${x.name}`),
       t: (session.teachers || []).map((x) => `${x.id}:${x.name}:${(x.circleIds || []).join(',')}`),
       s: (session.students || []).map((x) => `${x.id}:${x.name}:${x.circleId}`),
@@ -1413,12 +1455,14 @@
         : split.teacherLogs;
 
       if (Array.isArray(res.pointLogs)) {
+        const cl = (session.centerMeta && session.centerMeta.clearedAt) || {};
+        const validRemotePts = res.pointLogs.filter((p) => !isBeforeClearCutoff(p && p.createdAt, cl.all, cl.pointLogs));
         if (pending.pointLogs.length > 0) {
-          const pMap = new Map(res.pointLogs.map((x) => [x.id, x]));
+          const pMap = new Map(validRemotePts.map((x) => [x.id, x]));
           pending.pointLogs.forEach((x) => pMap.set(x.id, x));
           session.pointLogs = Array.from(pMap.values());
         } else {
-          session.pointLogs = res.pointLogs.slice();
+          session.pointLogs = validRemotePts;
         }
       }
       session.lastSyncAt = res.serverTime || new Date().toISOString();

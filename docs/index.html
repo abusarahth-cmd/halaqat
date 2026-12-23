@@ -138,6 +138,14 @@
       box-shadow: 0 2px 6px rgba(0,0,0,0.12);
     }
     .header-date-wrap { display: flex; gap: 4px; align-items: center; min-width: 0; width: 100%; }
+    .header-hijri-bar {
+      margin-top: 0.48rem; padding: 0.34rem 0.7rem; border-radius: 0.65rem;
+      background: linear-gradient(135deg, rgba(217, 119, 6, 0.28), rgba(245, 158, 11, 0.14));
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      color: #fef3c7; font-size: 0.86rem; font-weight: 900;
+      display: flex; align-items: center; justify-content: center; gap: 6px; text-align: center;
+    }
+    .header-hijri-bar i { color: #fbbf24; }
 
     /* المحتوى والبطاقات */
     .container { padding: 0.75rem; width: 100%; max-width: 680px; margin: 0 auto; }
@@ -265,7 +273,7 @@
         إعدادات اتصال السحابة المتقدمة
       </div>
       <div style="margin-top:0.85rem;">
-        <span id="login-version-badge" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 16 (v16)</span>
+        <span id="login-version-badge" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 17 (v17)</span>
       </div>
     </div>
   </section>
@@ -293,7 +301,7 @@
 
       <div class="header-meta-strip">
         <span id="m-role-pill" class="role-tag-pill"><i class="fas fa-user"></i> المستخدم</span>
-        <span id="m-version-pill" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 16 (v16)</span>
+        <span id="m-version-pill" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 17 (v17)</span>
       </div>
 
       <div class="header-controls">
@@ -303,6 +311,11 @@
           <input type="date" id="m-date-input" onchange="onMobileDateChange()">
           <button type="button" id="btn-m-date-next" onclick="shiftMobileDate(1)" title="اليوم التالي" style="padding:0.42rem 0.5rem;border-radius:0.55rem;border:none;background:rgba(255,255,255,0.22);color:#fff;font-weight:900;cursor:pointer;flex-shrink:0;">▶</button>
         </div>
+      </div>
+
+      <div class="header-hijri-bar" id="m-hijri-date-bar">
+        <i class="fas fa-calendar-day"></i>
+        <span id="m-hijri-date-text">---</span>
       </div>
     </header>
 
@@ -358,6 +371,6 @@
   </section>
 
   <div id="m-toast"></div>
-  <script src="mobile-app.js?v=16"></script>
+  <script src="mobile-app.js?v=17"></script>
 </body>
 </html>
