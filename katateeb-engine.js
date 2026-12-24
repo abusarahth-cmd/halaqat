@@ -24,6 +24,9 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '22.0.0': [
+      'إضافة شرح واضح ومختصر داخل رسالة واتساب ولي الأمر لطريقة تثبيت تطبيق بوابة ولي الأمر على الشاشة الرئيسية لأجهزة الآيفون (Safari) وأجهزة الجالاكسي والأندرويد (Chrome) ليظهر كتطبيق مستقل.'
+    ],
     '21.0.0': [
       'تطوير تبويب «الأرشيف» ليصبح مستودعاً سنوياً غير محدود يُحفظ في ملف مستقل على القرص الصلب (archives_vault.json) معزول تماماً عن السحابة وعن بيانات السنة الحالية.',
       'إضافة زر «استيراد نسخة سنة إلى الأرشيف» لاستيراد ملفات النسخ الاحتياطية للسنوات السابقة مباشرة داخل الأرشيف دون المساس ببيانات السنة الحالية أو السحابة، مع زر «تصدير ملف السنة (JSON)» لكل سنة مؤرشفة.',
@@ -3803,7 +3806,7 @@
     }).join('\n');
     const url = buildMobilePortalUrl('', { role: 'parent' });
     const sonsHeader = sons.length > 1 ? `أبنائكم الكرام:\n${sonsLines}` : `ابنكم: *${sons[0] ? sons[0].name : ''}* (${(getCircleById(sons[0] && sons[0].circleId) || {}).name || 'الحلقة'})`;
-    const msg = `السلام عليكم ورحمة الله وبركاته\nولي الأمر الفاضل، تم تجهيز *تطبيق بوابة ولي الأمر* الخاص بكم في *${appData.center.name}* لمتابعة ${sonsHeader}.\n\n📊 يمكنكم عبر التطبيق الاطلاع يومياً على: الحضور والتأخر والغياب والاستئذان، ودرجات الحفظ، ونقاط التميز والمجموع الكلي (للاطلاع فقط).\n\n📱 *رابط تطبيق ولي الأمر:*\n${url}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *الرقم السري الخاص بولي الأمر:* ${acc.pin}\n\nبارك الله في أبنائكم ونفع بهم القرآن الكريم.`;
+    const msg = `السلام عليكم ورحمة الله وبركاته\nولي الأمر الفاضل، تم تجهيز *تطبيق بوابة ولي الأمر* الخاص بكم في *${appData.center.name}* لمتابعة ${sonsHeader}.\n\n📊 يمكنكم عبر التطبيق الاطلاع يومياً على: الحضور والتأخر والغياب والاستئذان، ودرجات الحفظ، ونقاط التميز والمجموع الكلي (للاطلاع فقط).\n\n📱 *رابط تطبيق ولي الأمر:*\n${url}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *الرقم السري الخاص بولي الأمر:* ${acc.pin}\n\n📲 *طريقة تثبيت التطبيق على الشاشة الرئيسية لجوالك (كتطبيق مستقل):*\n🍎 *لأجهزة الآيفون (iPhone):*\n1️⃣ افتح الرابط أعلاه عبر متصفح *سفاري (Safari)*.\n2️⃣ اضغط على زر *المشاركة* (المربع الذي يخرج منه سهم للأعلى ⬆️) أسفل الشاشة.\n3️⃣ مرّر للأسفل واختر *«إضافة إلى الشاشة الرئيسية»* ثم اضغط *«إضافة»*.\n\n🤖 *لأجهزة الجالاكسي والأندرويد (Galaxy / Android):*\n1️⃣ افتح الرابط أعلاه عبر متصفح *كروم (Chrome)*.\n2️⃣ اضغط على *النقاط الثلاث (⋮)* أعلى الشاشة.\n3️⃣ اختر *«تثبيت التطبيق»* أو *«الإضافة إلى الشاشة الرئيسية»* ثم اضغط *«تثبيت / إضافة»*.\n\nبارك الله في أبنائكم ونفع بهم القرآن الكريم.`;
     return { acc, sons, url, msg, phone: (sons[0] && sons[0].guardianPhone) || acc.phone || fallbackPhone };
   }
 
@@ -4743,7 +4746,7 @@
   window.exportFullBackup = function () {
     const pkg = {
       backupFormat: 'katateeb_full_backup_v2',
-      appVersion: '21.0.0',
+      appVersion: '22.0.0',
       exportedAt: new Date().toISOString(),
       hijriDate: formatHijriDate(todayStr(), true),
       counts: {
@@ -5071,9 +5074,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '21.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 21';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v21';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '22.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 22';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v22';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -5101,7 +5104,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 21 (v21)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 22 (v22)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
@@ -5779,7 +5782,7 @@
     if (!arch) return;
     const pkg = {
       backupFormat: 'katateeb_single_archive_v1',
-      appVersion: '21.0.0',
+      appVersion: '22.0.0',
       exportedAt: new Date().toISOString(),
       archive: arch
     };
