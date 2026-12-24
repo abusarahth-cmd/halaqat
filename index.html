@@ -3,10 +3,15 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 22)</title>
+    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 23)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
+    <script>
+        if ((!window.XLSX || typeof window.XLSX.read !== 'function') && typeof require === 'function') {
+            try { window.XLSX = require('xlsx'); } catch (e) {}
+        }
+    </script>
     <script src="license-guard.js"></script>
     <script src="cloud-sync.js"></script>
     <script>
@@ -555,7 +560,7 @@
             <div style="text-align: center; margin-bottom: 1rem;">
                 <img src="icon.png" alt="كتاتيب" style="width: 68px; height: 68px; border-radius: 16px; border: 2px solid #fbbf24; margin-bottom: 0.6rem;">
                 <h2 style="font-size: 1.55rem; font-weight: 900; color: #fff;">مرحباً بكم في برنامج كتاتيب</h2>
-                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 22</p>
+                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 23</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
@@ -690,7 +695,7 @@
         <div class="sidebar-footer">
             <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: 800;">
                 <i class="fas fa-code-branch" style="color: #fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 22 (v22)</span>
+                <span id="sidebar-app-version">الإصدار 23 (v23)</span>
             </span>
             <button type="button" onclick="checkForAppUpdates(true)" style="background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(251,191,36,0.35); border-radius: 6px; padding: 3px 8px; font-size: 0.74rem; font-weight: 700; cursor: pointer;">
                 <i class="fas fa-sync-alt"></i> تحديث
@@ -1683,9 +1688,9 @@
                     <div class="card" style="border-right: 4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color: #0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 22 (v22)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 23 (v23)</span>
                         </div>
-                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 22 (v22)</div>
+                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 23 (v23)</div>
                         <div id="updater-settings-progress-wrap" style="display: none; margin-bottom: 0.8rem;">
                             <div style="display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 700; color: #0369a1; margin-bottom: 0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>
@@ -1903,7 +1908,7 @@
                 <input type="hidden" id="tch-id">
                 <div class="form-grid">
                     <div class="form-group"><label>اسم المعلم *</label><input type="text" id="tch-name" class="form-control"></div>
-                    <div class="form-group"><label>رقم الجوال *</label><input type="text" id="tch-phone" class="form-control" dir="ltr" placeholder="05XXXXXXXX"></div>
+                    <div class="form-group"><label>رقم الجوال (10 أرقام) *</label><input type="text" id="tch-phone" class="form-control" dir="ltr" maxlength="10" inputmode="numeric" placeholder="05XXXXXXXX" oninput="enforceDigitsOnly(this, 10)"></div>
                     <div class="form-group"><label>الحلقة المسندة:</label><select id="tch-circle" class="form-control"></select></div>
                     <div class="form-group">
                         <label>الرقم السري (رمز الدخول) *</label>
@@ -1929,7 +1934,7 @@
                 <input type="hidden" id="sup-id">
                 <div class="form-grid">
                     <div class="form-group"><label>اسم المشرف *</label><input type="text" id="sup-name" class="form-control"></div>
-                    <div class="form-group"><label>رقم الجوال *</label><input type="text" id="sup-phone" class="form-control" dir="ltr" placeholder="05XXXXXXXX"></div>
+                    <div class="form-group"><label>رقم الجوال (10 أرقام) *</label><input type="text" id="sup-phone" class="form-control" dir="ltr" maxlength="10" inputmode="numeric" placeholder="05XXXXXXXX" oninput="enforceDigitsOnly(this, 10)"></div>
                     <div class="form-group">
                         <label>رمز الدخول السري *</label>
                         <div style="display: flex; gap: 6px;">
@@ -1958,8 +1963,8 @@
                 <input type="hidden" id="std-id">
                 <div class="form-grid">
                     <div class="form-group"><label>اسم الطالب *</label><input type="text" id="std-name" class="form-control"></div>
-                    <div class="form-group"><label>الهوية الوطنية:</label><input type="text" id="std-nid" class="form-control" dir="ltr"></div>
-                    <div class="form-group"><label>جوال ولي الأمر:</label><input type="text" id="std-phone" class="form-control" dir="ltr" placeholder="05XXXXXXXX"></div>
+                    <div class="form-group"><label>الهوية الوطنية (10 أرقام) *</label><input type="text" id="std-nid" class="form-control" dir="ltr" maxlength="10" inputmode="numeric" placeholder="10XXXXXXXX" oninput="enforceDigitsOnly(this, 10)"></div>
+                    <div class="form-group"><label>جوال ولي الأمر (10 أرقام) *</label><input type="text" id="std-phone" class="form-control" dir="ltr" maxlength="10" inputmode="numeric" placeholder="05XXXXXXXX" oninput="enforceDigitsOnly(this, 10)"></div>
                     <div class="form-group"><label>الحلقة المسندة:</label><select id="std-circle" class="form-control"></select></div>
                 </div>
                 <div class="form-group" style="margin-bottom:0.75rem;"><label>ملاحظات:</label><input type="text" id="std-notes" class="form-control"></div>

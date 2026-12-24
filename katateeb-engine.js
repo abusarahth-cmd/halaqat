@@ -24,6 +24,11 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '23.0.0': [
+      'إلزام أن يكون رقم الجوال ورقم الهوية الوطنية مكوناً من 10 أرقام بالضبط (لا يزيد ولا يقل) عند الإدخال أو التعديل للطلاب والمعلمين ومشرفي الحلقات.',
+      'إصلاح جذري لقراءة واستيراد ملفات إكسل (XLSX / XLS / CSV) في تبويب الطلاب والمعلمين ومشرفي الحلقات مع دعم عمود «الرقم» التلقائي وإعادة الصفر البادئ لأرقام الجوالات القادمة من إكسل.',
+      'تحديث قالب واستيراد المعلمين ليكون (اسم المعلم، رقم الجوال، الحلقة المسندة) وقالب واستيراد مشرفي الحلقات ليكون (اسم المشرف، رقم الجوال) مع التوليد التلقائي للرقم السري.'
+    ],
     '22.0.0': [
       'إضافة شرح واضح ومختصر داخل رسالة واتساب ولي الأمر لطريقة تثبيت تطبيق بوابة ولي الأمر على الشاشة الرئيسية لأجهزة الآيفون (Safari) وأجهزة الجالاكسي والأندرويد (Chrome) ليظهر كتطبيق مستقل.'
     ],
@@ -496,6 +501,142 @@
     }
   }
   window.copyTextQuick = copyTextQuick;
+
+  function getXlsxLib() {
+    if (typeof window !== 'undefined' && window.XLSX && typeof window.XLSX.read === 'function' && window.XLSX.utils) {
+      return window.XLSX;
+    }
+    try {
+      if (typeof require === 'function') {
+        const lib = require('xlsx');
+        if (lib && typeof lib.read === 'function') {
+          if (typeof window !== 'undefined') window.XLSX = lib;
+          return lib;
+        }
+      }
+    } catch (e) {}
+    return (typeof XLSX !== 'undefined' && XLSX && typeof XLSX.read === 'function') ? XLSX : null;
+  }
+
+  function downloadXlsxWorkbook(wb, filename) {
+    const xls = getXlsxLib();
+    if (!xls) return false;
+    const arr = xls.write(wb, { bookType: 'xlsx', type: 'array' });
+    const blob = new Blob([arr], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { try { document.body.removeChild(a); URL.revokeObjectURL(url); } catch (e) {} }, 1000);
+    return true;
+  }
+
+  function toAsciiDigits(raw) {
+    if (raw === null || raw === undefined) return '';
+    const ar = '٠١٢٣٤٥٦٧٨٩', fa = '۰۱۲۳۴۵۶۷۸۹';
+    const s = String(raw).trim();
+    let out = '';
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      const ai = ar.indexOf(ch);
+      if (ai >= 0) { out += String(ai); continue; }
+      const fi = fa.indexOf(ch);
+      if (fi >= 0) { out += String(fi); continue; }
+      if (ch >= '0' && ch <= '9') out += ch;
+    }
+    return out;
+  }
+
+  window.enforceDigitsOnly = function (inputEl, maxLen) {
+    if (!inputEl) return;
+    let digits = toAsciiDigits(inputEl.value);
+    if (maxLen && digits.length > maxLen) digits = digits.slice(0, maxLen);
+    if (inputEl.value !== digits) inputEl.value = digits;
+  };
+
+  function isExact10Digits(val) {
+    return /^\d{10}$/.test(String(val || ''));
+  }
+
+  function normalizeExcelPhone(raw) {
+    let d = toAsciiDigits(raw);
+    if (!d || /^0+$/.test(d)) return '';
+    if (d.startsWith('00966') && d.length === 14) d = '0' + d.slice(5);
+    else if (d.startsWith('966') && d.length === 12) d = '0' + d.slice(3);
+    else if (d.length === 9 && d.startsWith('5')) d = '0' + d;
+    return d;
+  }
+
+  function normalizeExcelNationalId(raw) {
+    const d = toAsciiDigits(raw);
+    if (!d || /^0+$/.test(d)) return '';
+    return d;
+  }
+
+  function normalizeArabicHeader(str) {
+    return String(str || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[أإآ]/g, 'ا')
+      .replace(/ة/g, 'ه')
+      .replace(/ى/g, 'ي')
+      .replace(/\s+/g, ' ');
+  }
+
+  function findExcelHeaderAndCols(rows, colDefs) {
+    const maxScan = Math.min(rows.length, 10);
+    let bestRowIdx = 0;
+    let bestScore = -1;
+    let bestMap = {};
+
+    for (let rIdx = 0; rIdx < maxScan; rIdx++) {
+      const row = Array.isArray(rows[rIdx]) ? rows[rIdx] : [];
+      const normCells = row.map((c) => normalizeArabicHeader(c));
+      const matched = {};
+      const usedCols = new Set();
+      let score = 0;
+
+      colDefs.forEach((def) => {
+        const kws = (def.keywords || []).map(normalizeArabicHeader);
+        const idx = normCells.findIndex((cell, ci) => {
+          if (!cell || usedCols.has(ci)) return false;
+          if (def.excludeExact && def.excludeExact.map(normalizeArabicHeader).includes(cell)) return false;
+          return kws.some((k) => cell.includes(k));
+        });
+        if (idx >= 0) {
+          matched[def.key] = idx;
+          usedCols.add(idx);
+          score += def.required ? 3 : 1;
+        }
+      });
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestRowIdx = rIdx;
+        bestMap = matched;
+      }
+    }
+
+    // تطبيق البديل (fallback) فقط إذا لم يُعثر على العمود ولم يكن العمود البديل محجوزاً لعمود آخر أو لعمود التسلسل
+    const headerRow = Array.isArray(rows[bestRowIdx]) ? rows[bestRowIdx].map(normalizeArabicHeader) : [];
+    const firstIsSerial = headerRow.length > 0 && ['الرقم', 'رقم', 'م', '#', 'ت', 'التسلسل', 'no', 'id'].includes(headerRow[0]);
+    const offset = firstIsSerial ? 1 : 0;
+    const used = new Set(Object.values(bestMap));
+
+    colDefs.forEach((def) => {
+      if (bestMap[def.key] === undefined && def.fallback !== undefined && def.fallback !== null) {
+        const fbIdx = def.fallback + offset;
+        if (!used.has(fbIdx)) {
+          bestMap[def.key] = fbIdx;
+          used.add(fbIdx);
+        }
+      }
+    });
+
+    return { headerRowIdx: bestRowIdx, cols: bestMap };
+  }
 
   function normalizeGuardianPhone(raw) {
     if (window.KatateebCloud && typeof window.KatateebCloud.normalizePhoneKey === 'function') {
@@ -1819,10 +1960,15 @@
   window.saveTeacher = function () {
     const id = document.getElementById('tch-id').value;
     const name = (document.getElementById('tch-name').value || '').trim();
-    const phone = (document.getElementById('tch-phone').value || '').trim();
+    const phoneEl = document.getElementById('tch-phone');
+    const phone = toAsciiDigits(phoneEl ? phoneEl.value : '');
     const circleId = document.getElementById('tch-circle').value || '';
     const pin = (document.getElementById('tch-pin').value || '').trim();
     if (!name || !pin) return showToast('أدخل اسم المعلم والرقم السري', 'warning');
+    if (!isExact10Digits(phone)) {
+      if (phoneEl) { phoneEl.value = phone; phoneEl.focus(); }
+      return showToast('رقم جوال المعلم إلزامي ويجب أن يتكون من 10 أرقام بالضبط (لا يزيد ولا يقل)', 'error');
+    }
 
     const dup = pin === String(appData.center.pin) ||
       appData.teachers.some((t) => t.id !== id && String(t.pin) === pin) ||
@@ -1851,40 +1997,52 @@
   };
 
   window.downloadTeachersTemplate = function () {
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
-      ['اسم المعلم', 'رقم الجوال', 'الحلقة المسندة', 'الرقم السري'],
-      ['الشيخ عبدالله بن محمد', '0551234567', 'حلقة أبي بكر الصديق', '4101'],
-      ['الأستاذ سعد بن خالد', '0557654321', 'حلقة عمر بن الخطاب', '4102']
+    const xls = getXlsxLib();
+    if (!xls) return showToast('تعذر تحميل مكتبة إكسل', 'error');
+    const wb = xls.utils.book_new();
+    xls.utils.book_append_sheet(wb, xls.utils.aoa_to_sheet([
+      ['الرقم', 'اسم المعلم', 'رقم الجوال', 'الحلقة المسندة'],
+      [1, 'الشيخ عبدالله بن محمد', '0551234567', 'حلقة أبي بكر الصديق'],
+      [2, 'الأستاذ سعد بن خالد', '0557654321', 'حلقة عمر بن الخطاب']
     ]), 'المعلمين');
-    XLSX.writeFile(wb, 'قالب_معلمين_كتاتيب.xlsx');
-    showToast('تم تحميل قالب إكسل للمعلمين', 'success');
+    downloadXlsxWorkbook(wb, 'قالب_معلمين_كتاتيب.xlsx');
+    showToast('تم تحميل قالب إكسل للمعلمين (الاسم، الجوال، الحلقة المسندة)', 'success');
   };
 
   window.importTeachersExcel = function (ev) {
     const file = ev.target.files && ev.target.files[0];
     if (!file) return;
+    const xls = getXlsxLib();
+    if (!xls) {
+      ev.target.value = '';
+      return showToast('تعذر تحميل مكتبة قراءة ملفات إكسل (XLSX)', 'error');
+    }
     const reader = new FileReader();
     reader.onload = function (e) {
       try {
-        const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
-        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+        const wb = xls.read(new Uint8Array(e.target.result), { type: 'array' });
+        const sheetName = wb.SheetNames && wb.SheetNames[0];
+        if (!sheetName) throw new Error('الملف لا يحتوي على أوراق عمل');
+        const rows = xls.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
         if (rows.length < 2) return showToast('الملف فارغ', 'warning');
-        const headers = rows[0].map((h) => String(h || '').trim());
-        const findCol = (kws, fb) => { const idx = headers.findIndex((h) => kws.some((k) => h.includes(k))); return idx >= 0 ? idx : fb; };
-        const cName = findCol(['اسم', 'معلم', 'name'], 0);
-        const cPhone = findCol(['جوال', 'هاتف', 'phone'], 1);
-        const cCircle = findCol(['حلق', 'circle'], 2);
-        const cPin = findCol(['سري', 'رمز', 'pin'], 3);
+
+        const { headerRowIdx, cols } = findExcelHeaderAndCols(rows, [
+          { key: 'name', keywords: ['اسم المعلم', 'اسم', 'معلم', 'name'], excludeExact: ['الرقم', 'رقم'], required: true, fallback: 0 },
+          { key: 'phone', keywords: ['رقم الجوال', 'الجوال', 'جوال', 'هاتف', 'phone'], required: true, fallback: 1 },
+          { key: 'circle', keywords: ['الحلقة المسندة', 'الحلقة', 'حلق', 'circle'], required: false, fallback: 2 },
+          { key: 'pin', keywords: ['الرقم السري', 'سري', 'رمز الدخول', 'pin'], required: false, fallback: null }
+        ]);
 
         let added = 0;
-        for (let i = 1; i < rows.length; i++) {
-          const r = rows[i];
-          const name = String(r[cName] || '').trim();
+        let incompletePhone = 0;
+        for (let i = headerRowIdx + 1; i < rows.length; i++) {
+          const r = rows[i] || [];
+          const name = cols.name !== undefined ? String(r[cols.name] || '').trim() : '';
           if (!name) continue;
-          const phone = String(r[cPhone] || '').trim();
-          const cNameStr = String(r[cCircle] || '').trim();
-          let pin = String(r[cPin] || '').trim();
+          const phone = cols.phone !== undefined ? normalizeExcelPhone(r[cols.phone]) : '';
+          if (!isExact10Digits(phone)) incompletePhone++;
+          const cNameStr = cols.circle !== undefined ? String(r[cols.circle] || '').trim() : '';
+          let pin = cols.pin !== undefined ? String(r[cols.pin] || '').trim() : '';
           if (!pin || pin === String(appData.center.pin) || appData.teachers.some((t) => String(t.pin) === pin) || appData.supervisors.some((s) => String(s.pin) === pin)) {
             pin = generateUniquePin();
           }
@@ -1900,9 +2058,11 @@
           appData.teachers.push({ id: generateId('tch'), name, phone, pin, circleIds: circleId ? [circleId] : [], active: true, updatedAt: new Date().toISOString() });
           added++;
         }
+        if (added === 0) return showToast('لم يُعثر على أسماء معلمين صالحة داخل الملف', 'warning');
         saveData();
         refreshAllUI();
-        showToast(`تم استيراد ${added} معلماً بنجاح`, 'success');
+        const warn = incompletePhone > 0 ? ` — تنبيه: ${incompletePhone} معلم رقم جواله غير مكتمل (10 أرقام)` : '';
+        showToast(`تم استيراد ${added} معلماً بنجاح ✓${warn}`, incompletePhone > 0 ? 'warning' : 'success');
       } catch (err) {
         showToast('تعذر قراءة الملف: ' + err.message, 'error');
       }
@@ -1968,9 +2128,14 @@
   window.saveSupervisor = function () {
     const id = document.getElementById('sup-id').value;
     const name = (document.getElementById('sup-name').value || '').trim();
-    const phone = (document.getElementById('sup-phone').value || '').trim();
+    const phoneEl = document.getElementById('sup-phone');
+    const phone = toAsciiDigits(phoneEl ? phoneEl.value : '');
     const pin = (document.getElementById('sup-pin').value || '').trim();
     if (!name || !pin) return showToast('أدخل اسم المشرف ورمز الدخول', 'warning');
+    if (!isExact10Digits(phone)) {
+      if (phoneEl) { phoneEl.value = phone; phoneEl.focus(); }
+      return showToast('رقم جوال المشرف إلزامي ويجب أن يتكون من 10 أرقام بالضبط (لا يزيد ولا يقل)', 'error');
+    }
 
     const dup = pin === String(appData.center.pin) ||
       appData.teachers.some((t) => String(t.pin) === pin) ||
@@ -2002,40 +2167,52 @@
   };
 
   window.downloadSupervisorsTemplate = function () {
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
-      ['اسم المشرف', 'رقم الجوال', 'الحلقات المسندة (افصل بينها بفاصلة)', 'الرقم السري'],
-      ['الأستاذ فهد بن ناصر', '0553334455', 'حلقة أبي بكر الصديق، حلقة عمر بن الخطاب', '5101'],
-      ['الأستاذ إبراهيم بن صالح', '0556667788', 'الكل', '5102']
+    const xls = getXlsxLib();
+    if (!xls) return showToast('تعذر تحميل مكتبة إكسل', 'error');
+    const wb = xls.utils.book_new();
+    xls.utils.book_append_sheet(wb, xls.utils.aoa_to_sheet([
+      ['الرقم', 'اسم المشرف', 'رقم الجوال'],
+      [1, 'الأستاذ فهد بن ناصر', '0553334455'],
+      [2, 'الأستاذ إبراهيم بن صالح', '0556667788']
     ]), 'مشرفو الحلقات');
-    XLSX.writeFile(wb, 'قالب_مشرفي_الحلقات_كتاتيب.xlsx');
-    showToast('تم تحميل قالب إكسل لمشرفي الحلقات', 'success');
+    downloadXlsxWorkbook(wb, 'قالب_مشرفي_الحلقات_كتاتيب.xlsx');
+    showToast('تم تحميل قالب إكسل لمشرفي الحلقات (الاسم، رقم الجوال)', 'success');
   };
 
   window.importSupervisorsExcel = function (ev) {
     const file = ev.target.files && ev.target.files[0];
     if (!file) return;
+    const xls = getXlsxLib();
+    if (!xls) {
+      ev.target.value = '';
+      return showToast('تعذر تحميل مكتبة قراءة ملفات إكسل (XLSX)', 'error');
+    }
     const reader = new FileReader();
     reader.onload = function (e) {
       try {
-        const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
-        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+        const wb = xls.read(new Uint8Array(e.target.result), { type: 'array' });
+        const sheetName = wb.SheetNames && wb.SheetNames[0];
+        if (!sheetName) throw new Error('الملف لا يحتوي على أوراق عمل');
+        const rows = xls.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
         if (rows.length < 2) return showToast('الملف فارغ', 'warning');
-        const headers = rows[0].map((h) => String(h || '').trim());
-        const findCol = (kws, fb) => { const idx = headers.findIndex((h) => kws.some((k) => h.includes(k))); return idx >= 0 ? idx : fb; };
-        const cName = findCol(['اسم', 'مشرف', 'name'], 0);
-        const cPhone = findCol(['جوال', 'هاتف', 'phone'], 1);
-        const cCircles = findCol(['حلق', 'circle'], 2);
-        const cPin = findCol(['سري', 'رمز', 'pin'], 3);
+
+        const { headerRowIdx, cols } = findExcelHeaderAndCols(rows, [
+          { key: 'name', keywords: ['اسم المشرف', 'اسم', 'مشرف', 'name'], excludeExact: ['الرقم', 'رقم'], required: true, fallback: 0 },
+          { key: 'phone', keywords: ['رقم الجوال', 'الجوال', 'جوال', 'هاتف', 'phone'], required: true, fallback: 1 },
+          { key: 'circles', keywords: ['الحلقات المسندة', 'الحلقات', 'حلق', 'circle'], required: false, fallback: null },
+          { key: 'pin', keywords: ['الرقم السري', 'سري', 'رمز الدخول', 'pin'], required: false, fallback: null }
+        ]);
 
         let added = 0;
-        for (let i = 1; i < rows.length; i++) {
-          const r = rows[i];
-          const name = String(r[cName] || '').trim();
+        let incompletePhone = 0;
+        for (let i = headerRowIdx + 1; i < rows.length; i++) {
+          const r = rows[i] || [];
+          const name = cols.name !== undefined ? String(r[cols.name] || '').trim() : '';
           if (!name) continue;
-          const phone = String(r[cPhone] || '').trim();
-          const circlesRaw = String(r[cCircles] || '').trim();
-          let pin = String(r[cPin] || '').trim();
+          const phone = cols.phone !== undefined ? normalizeExcelPhone(r[cols.phone]) : '';
+          if (!isExact10Digits(phone)) incompletePhone++;
+          const circlesRaw = cols.circles !== undefined ? String(r[cols.circles] || '').trim() : '';
+          let pin = cols.pin !== undefined ? String(r[cols.pin] || '').trim() : '';
           if (!pin || pin === String(appData.center.pin) || appData.teachers.some((t) => String(t.pin) === pin) || appData.supervisors.some((s) => String(s.pin) === pin)) {
             pin = generateUniquePin();
           }
@@ -2052,9 +2229,11 @@
           appData.supervisors.push({ id: generateId('sup'), name, phone, pin, circleIds, active: true, updatedAt: new Date().toISOString() });
           added++;
         }
+        if (added === 0) return showToast('لم يُعثر على أسماء مشرفين صالحة داخل الملف', 'warning');
         saveData();
         refreshAllUI();
-        showToast(`تم استيراد ${added} مشرفاً بنجاح`, 'success');
+        const warn = incompletePhone > 0 ? ` — تنبيه: ${incompletePhone} مشرف رقم جواله غير مكتمل (10 أرقام)` : '';
+        showToast(`تم استيراد ${added} مشرفاً بنجاح ✓${warn}`, incompletePhone > 0 ? 'warning' : 'success');
       } catch (err) {
         showToast('تعذر قراءة ملف إكسل: ' + err.message, 'error');
       }
@@ -2236,12 +2415,24 @@
   window.saveStudent = function () {
     const id = document.getElementById('std-id').value;
     const name = (document.getElementById('std-name').value || '').trim();
+    const nidEl = document.getElementById('std-nid');
+    const phoneEl = document.getElementById('std-phone');
+    const nationalId = toAsciiDigits(nidEl ? nidEl.value : '');
+    const guardianPhone = toAsciiDigits(phoneEl ? phoneEl.value : '');
     if (!name) return showToast('أدخل اسم الطالب', 'warning');
+    if (!isExact10Digits(nationalId)) {
+      if (nidEl) { nidEl.value = nationalId; nidEl.focus(); }
+      return showToast('رقم الهوية الوطنية إلزامي ويجب أن يتكون من 10 أرقام بالضبط (لا يزيد ولا يقل)', 'error');
+    }
+    if (!isExact10Digits(guardianPhone)) {
+      if (phoneEl) { phoneEl.value = guardianPhone; phoneEl.focus(); }
+      return showToast('رقم جوال ولي الأمر إلزامي ويجب أن يتكون من 10 أرقام بالضبط (لا يزيد ولا يقل)', 'error');
+    }
     const obj = {
       id: id || generateId('std'),
       name,
-      nationalId: (document.getElementById('std-nid').value || '').trim(),
-      guardianPhone: (document.getElementById('std-phone').value || '').trim(),
+      nationalId,
+      guardianPhone,
       circleId: document.getElementById('std-circle').value || '',
       notes: (document.getElementById('std-notes').value || '').trim(),
       active: true,
@@ -2277,38 +2468,49 @@
   };
 
   window.downloadStudentsTemplate = function () {
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
-      ['اسم الطالب', 'الهوية الوطنية', 'رقم جوال ولي الأمر', 'الحلقة المسندة'],
-      ['أحمد بن سعد العتيبي', '1122334455', '0551112233', 'حلقة أبي بكر الصديق'],
-      ['عمر بن خالد القحطاني', '1133445566', '0552223344', 'حلقة عمر بن الخطاب']
+    const xls = getXlsxLib();
+    if (!xls) return showToast('تعذر تحميل مكتبة إكسل', 'error');
+    const wb = xls.utils.book_new();
+    xls.utils.book_append_sheet(wb, xls.utils.aoa_to_sheet([
+      ['الرقم', 'اسم الطالب', 'رقم الهوية الوطنية', 'رقم جوال ولي الأمر', 'الحلقة المسندة'],
+      [1, 'أحمد بن سعد العتيبي', '1122334455', '0551112233', 'حلقة أبي بكر الصديق'],
+      [2, 'عمر بن خالد القحطاني', '1133445566', '0552223344', 'حلقة عمر بن الخطاب']
     ]), 'الطلاب');
-    XLSX.writeFile(wb, 'قالب_طلاب_كتاتيب.xlsx');
+    downloadXlsxWorkbook(wb, 'قالب_طلاب_كتاتيب.xlsx');
     showToast('تم تحميل قالب إكسل للطلاب', 'success');
   };
 
   window.importStudentsExcel = function (ev) {
     const file = ev.target.files && ev.target.files[0];
     if (!file) return;
+    const xls = getXlsxLib();
+    if (!xls) {
+      ev.target.value = '';
+      return showToast('تعذر تحميل مكتبة قراءة ملفات إكسل (XLSX)', 'error');
+    }
     const reader = new FileReader();
     reader.onload = function (e) {
       try {
-        const wb = XLSX.read(new Uint8Array(e.target.result), { type: 'array' });
-        const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+        const wb = xls.read(new Uint8Array(e.target.result), { type: 'array' });
+        const sheetName = wb.SheetNames && wb.SheetNames[0];
+        if (!sheetName) throw new Error('الملف لا يحتوي على أوراق عمل');
+        const rows = xls.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
         if (rows.length < 2) return showToast('الملف فارغ', 'warning');
-        const headers = rows[0].map((h) => String(h || '').trim());
-        const findCol = (kws, fb) => { const idx = headers.findIndex((h) => kws.some((k) => h.includes(k))); return idx >= 0 ? idx : fb; };
-        const cName = findCol(['اسم', 'طالب', 'name'], 0);
-        const cNid = findCol(['هوية', 'سجل', 'إقامة', 'id'], 1);
-        const cPhone = findCol(['جوال', 'هاتف', 'ولي', 'phone'], 2);
-        const cCircle = findCol(['حلق', 'صف', 'circle'], 3);
+
+        const { headerRowIdx, cols } = findExcelHeaderAndCols(rows, [
+          { key: 'name', keywords: ['اسم الطالب', 'اسم', 'طالب', 'name'], excludeExact: ['الرقم', 'رقم'], required: true, fallback: 0 },
+          { key: 'nid', keywords: ['الهوية الوطنية', 'رقم الهوية', 'هوية', 'سجل', 'اقامة', 'id'], excludeExact: ['الرقم', 'رقم'], required: false, fallback: 1 },
+          { key: 'phone', keywords: ['جوال ولي الامر', 'رقم الجوال', 'جوال', 'هاتف', 'ولي الامر', 'phone'], required: false, fallback: 2 },
+          { key: 'circle', keywords: ['الحلقة المسندة', 'الحلقة', 'حلق', 'صف', 'circle'], required: false, fallback: 3 }
+        ]);
 
         let added = 0;
-        for (let i = 1; i < rows.length; i++) {
-          const r = rows[i];
-          const name = String(r[cName] || '').trim();
+        let incompleteCount = 0;
+        for (let i = headerRowIdx + 1; i < rows.length; i++) {
+          const r = rows[i] || [];
+          const name = cols.name !== undefined ? String(r[cols.name] || '').trim() : '';
           if (!name) continue;
-          const circleName = String(r[cCircle] || '').trim();
+          const circleName = cols.circle !== undefined ? String(r[cols.circle] || '').trim() : '';
           let circleId = '';
           if (circleName) {
             let cir = appData.circles.find((c) => c.name.trim() === circleName);
@@ -2318,12 +2520,14 @@
             }
             circleId = cir.id;
           }
-          const phoneVal = String(r[cPhone] || '').trim();
+          const nidVal = cols.nid !== undefined ? normalizeExcelNationalId(r[cols.nid]) : '';
+          const phoneVal = cols.phone !== undefined ? normalizeExcelPhone(r[cols.phone]) : '';
+          if (!isExact10Digits(nidVal) || !isExact10Digits(phoneVal)) incompleteCount++;
           if (phoneVal) ensureGuardianAccount(phoneVal);
           appData.students.push({
             id: generateId('std'),
             name,
-            nationalId: String(r[cNid] || '').trim(),
+            nationalId: nidVal,
             guardianPhone: phoneVal,
             circleId,
             joinDate: todayStr(),
@@ -2333,9 +2537,11 @@
           });
           added++;
         }
+        if (added === 0) return showToast('لم يُعثر على أسماء طلاب صالحة داخل الملف', 'warning');
         saveData();
         refreshAllUI();
-        showToast(`تم استيراد ${added} طالباً بنجاح`, 'success');
+        const warn = incompleteCount > 0 ? ` — تنبيه: ${incompleteCount} طالب لديهم هوية أو جوال غير مكتمل (10 أرقام)` : '';
+        showToast(`تم استيراد ${added} طالباً بنجاح ✓${warn}`, incompleteCount > 0 ? 'warning' : 'success');
       } catch (err) {
         showToast('تعذر قراءة الملف: ' + err.message, 'error');
       }
@@ -4501,11 +4707,13 @@
     }
 
     if (format === 'excel') {
+      const xls = getXlsxLib();
+      if (!xls) return showToast('تعذر تحميل مكتبة إكسل', 'error');
       const aoa = [['المركز', 'الطالب', 'الحلقة', 'أيام الحضور', 'نقاط الحضور', 'نقاط الحفظ (من 10)', 'نقاط التميز', 'التميز الكلي', 'الغياب'],
         ...ranked.map((r, i) => [i + 1, r.student.name, r.circle, r.exc.attendedDays, r.exc.attendancePoints, r.exc.hifzPoints, r.exc.motivationPoints, r.exc.grandTotal, r.exc.absentDays])];
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'كشف كتاتيب');
-      XLSX.writeFile(wb, `تقرير_كتاتيب_${todayStr()}.xlsx`);
+      const wb = xls.utils.book_new();
+      xls.utils.book_append_sheet(wb, xls.utils.aoa_to_sheet(aoa), 'كشف كتاتيب');
+      downloadXlsxWorkbook(wb, `تقرير_كتاتيب_${todayStr()}.xlsx`);
       return showToast('تم التصدير إلى إكسل بنجاح ✓', 'success');
     }
 
@@ -4746,7 +4954,7 @@
   window.exportFullBackup = function () {
     const pkg = {
       backupFormat: 'katateeb_full_backup_v2',
-      appVersion: '22.0.0',
+      appVersion: '23.0.0',
       exportedAt: new Date().toISOString(),
       hijriDate: formatHijriDate(todayStr(), true),
       counts: {
@@ -5074,9 +5282,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '22.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 22';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v22';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '23.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 23';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v23';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -5104,7 +5312,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 22 (v22)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 23 (v23)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
@@ -5782,7 +5990,7 @@
     if (!arch) return;
     const pkg = {
       backupFormat: 'katateeb_single_archive_v1',
-      appVersion: '22.0.0',
+      appVersion: '23.0.0',
       exportedAt: new Date().toISOString(),
       archive: arch
     };
