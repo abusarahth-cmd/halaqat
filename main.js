@@ -54,6 +54,7 @@ try {
 }
 
 const backupFilePath = path.join(dataDir, 'backup_data.json');
+const archivesVaultFilePath = path.join(dataDir, 'archives_vault.json');
 const updateNotesFilePath = path.join(dataDir, 'last_update_notes.json');
 
 let mainWindow;
@@ -1279,6 +1280,45 @@ if (ipcMain) {
         event.returnValue = { success: true, data: JSON.parse(raw) };
       } else {
         event.returnValue = { success: false, notFound: true };
+      }
+    } catch (err) {
+      event.returnValue = { success: false, error: err.message };
+    }
+  });
+
+  // معالجات حفظ واسترجاع مستودع الأرشيف السنوي غير المحدود على القرص (archives_vault.json)
+  ipcMain.handle('save-archives-vault', async (event, archivesList) => {
+    try {
+      const content = typeof archivesList === 'string' ? archivesList : JSON.stringify(archivesList || [], null, 2);
+      const tmpPath = `${archivesVaultFilePath}.tmp`;
+      fs.writeFileSync(tmpPath, content, 'utf8');
+      fs.renameSync(tmpPath, archivesVaultFilePath);
+      return { success: true, path: archivesVaultFilePath };
+    } catch (err) {
+      console.error('Error saving archives_vault.json:', err);
+      return { success: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('get-archives-vault', async () => {
+    try {
+      if (fs.existsSync(archivesVaultFilePath)) {
+        const raw = fs.readFileSync(archivesVaultFilePath, 'utf8');
+        return { success: true, data: JSON.parse(raw), path: archivesVaultFilePath };
+      }
+      return { success: false, notFound: true, path: archivesVaultFilePath };
+    } catch (err) {
+      return { success: false, error: err.message };
+    }
+  });
+
+  ipcMain.on('get-archives-vault-sync', (event) => {
+    try {
+      if (fs.existsSync(archivesVaultFilePath)) {
+        const raw = fs.readFileSync(archivesVaultFilePath, 'utf8');
+        event.returnValue = { success: true, data: JSON.parse(raw), path: archivesVaultFilePath };
+      } else {
+        event.returnValue = { success: false, notFound: true, path: archivesVaultFilePath };
       }
     } catch (err) {
       event.returnValue = { success: false, error: err.message };

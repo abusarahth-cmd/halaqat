@@ -24,6 +24,11 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '21.0.0': [
+      'تطوير تبويب «الأرشيف» ليصبح مستودعاً سنوياً غير محدود يُحفظ في ملف مستقل على القرص الصلب (archives_vault.json) معزول تماماً عن السحابة وعن بيانات السنة الحالية.',
+      'إضافة زر «استيراد نسخة سنة إلى الأرشيف» لاستيراد ملفات النسخ الاحتياطية للسنوات السابقة مباشرة داخل الأرشيف دون المساس ببيانات السنة الحالية أو السحابة، مع زر «تصدير ملف السنة (JSON)» لكل سنة مؤرشفة.',
+      'إضافة زر «آلية عمل الأرشيف (الشرح المفصل)» داخل تبويب الأرشيف مع إمكانية طباعة الدليل أو حفظه PDF.'
+    ],
     '20.0.0': [
       'إضافة زر «إعداد سحابة خاصة (الشرح المفصل + SQL)» في الإعدادات يعرض الخطوات التفصيلية لإنشاء سحابة Supabase مجانية وربطها بالبرنامج مع إمكانية طباعة الشرح أو حفظه PDF ونسخ كود SQL بضغطة زر.',
       'قفل وتعطيل خانة «رابط تطبيق الجوال (PWA)» في الإعدادات حتى لا يخطئ أي مستخدم ويحذفها أو يعدّلها.'
@@ -274,11 +279,57 @@
     return Array.from(byKey.values());
   }
 
+  function loadArchivesVaultFromDisk() {
+    let diskArchives = [];
+    try {
+      if (typeof require === 'function') {
+        const { ipcRenderer } = require('electron');
+        const res = ipcRenderer.sendSync('get-archives-vault-sync');
+        if (res && res.success && Array.isArray(res.data)) {
+          diskArchives = res.data;
+        }
+      }
+    } catch (e) {}
+
+    // دمج وترحيل أي أرشيفات قديمة كانت داخل appData.archives مع ملف القرص المستقل بدون تكرار
+    const mergedMap = new Map();
+    diskArchives.forEach((a) => { if (a && a.id) mergedMap.set(a.id, a); });
+    let migrated = false;
+    (appData.archives || []).forEach((a) => {
+      if (a && a.id && !mergedMap.has(a.id)) {
+        mergedMap.set(a.id, a);
+        migrated = true;
+      }
+    });
+    appData.archives = Array.from(mergedMap.values()).sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
+    if (migrated) saveArchivesVaultToDisk();
+  }
+
+  function saveArchivesVaultToDisk() {
+    const list = Array.isArray(appData.archives) ? appData.archives : [];
+    try {
+      if (window.electronAPI && window.electronAPI.saveArchivesVault) {
+        window.electronAPI.saveArchivesVault(list);
+        return;
+      }
+    } catch (e) {}
+    try {
+      localStorage.setItem('katateeb_archives_vault_fallback_v1', JSON.stringify(list));
+    } catch (e) {}
+  }
+
+  function writeActiveDataToLocalStorage() {
+    // حفظ البيانات النشطة في localStorage بدون مصفوفة الأرشيف الضخمة حتى لا تمتلئ ذاكرة المتصفح أبداً مع تعدد السنوات
+    const lightCopy = Object.assign({}, appData, { archives: [] });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(lightCopy));
+  }
+
   function loadData() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         appData = mergeDefaults(JSON.parse(raw));
+        loadArchivesVaultFromDisk();
         syncGuardianAccountsFromStudents(true);
         return;
       }
@@ -290,27 +341,30 @@
         const res = ipcRenderer.sendSync('get-backup-json-sync');
         if (res && res.success && res.data && res.data.center) {
           appData = mergeDefaults(res.data);
+          loadArchivesVaultFromDisk();
           syncGuardianAccountsFromStudents(true);
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+          writeActiveDataToLocalStorage();
           return;
         }
       }
     } catch (e) {}
 
     appData = createDefaultData();
+    loadArchivesVaultFromDisk();
     saveData(true);
   }
 
   function saveData(skipAutoSync) {
     appData.updatedAt = new Date().toISOString();
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+      writeActiveDataToLocalStorage();
     } catch (e) {
       showToast('تنبيه: اقتربت مساحة التخزين المحلي من الامتلاء.', 'warning');
     }
     try {
       if (window.electronAPI && window.electronAPI.saveBackupJson) {
-        window.electronAPI.saveBackupJson(appData);
+        const activeCopy = Object.assign({}, appData, { archives: [] });
+        window.electronAPI.saveBackupJson(activeCopy);
       }
     } catch (e) {}
     if (!skipAutoSync && appData.center.autoSync) {
@@ -4689,7 +4743,7 @@
   window.exportFullBackup = function () {
     const pkg = {
       backupFormat: 'katateeb_full_backup_v2',
-      appVersion: '20.0.0',
+      appVersion: '21.0.0',
       exportedAt: new Date().toISOString(),
       hijriDate: formatHijriDate(todayStr(), true),
       counts: {
@@ -4733,7 +4787,14 @@
           ev.target.value = '';
           return;
         }
+        const existingArchives = Array.isArray(appData.archives) ? appData.archives.slice() : [];
         appData = mergeDefaults(payload);
+        // الحفاظ على جميع السنوات الموجودة في مستودع الأرشيف ودمج أي أرشيفات قادمة من ملف النسخة
+        const archMap = new Map();
+        existingArchives.forEach((a) => { if (a && a.id) archMap.set(a.id, a); });
+        (appData.archives || []).forEach((a) => { if (a && a.id && !archMap.has(a.id)) archMap.set(a.id, a); });
+        appData.archives = Array.from(archMap.values()).sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
+        saveArchivesVaultToDisk();
         // إعادة ضبط طوابع المسح حتى لا تُحجب السجلات المستعادة عند المزامنة
         appData.center.clearedAt = {};
         saveData(true);
@@ -4919,7 +4980,7 @@
         if (hasChanges || showUserToast) {
           saveData(true);
         } else {
-          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(appData)); } catch (e) {}
+          try { writeActiveDataToLocalStorage(); } catch (e) {}
         }
         // تحديث فوري وسريع للتبويب النشط عند أي تغيير وارد من المعلمين أو مشرفي الحلقات دون مقاطعة الكتابة
         if (hasChanges || showUserToast) {
@@ -5010,9 +5071,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '20.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 20';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v20';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '21.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 21';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v21';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -5040,7 +5101,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 20 (v20)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 21 (v21)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
@@ -5322,20 +5383,22 @@
 
     if (!Array.isArray(appData.archives)) appData.archives = [];
     appData.archives.unshift(archiveEntry);
+    saveArchivesVaultToDisk();
 
     if (shouldClearRange) {
       appData.dailyLogs = (appData.dailyLogs || []).filter((l) => !l || !l.date || l.date < fromDate || l.date > toDate);
       appData.teacherLogs = (appData.teacherLogs || []).filter((l) => !l || !l.date || l.date < fromDate || l.date > toDate);
       appData.pointLogs = (appData.pointLogs || []).filter((p) => !p || !p.date || p.date < fromDate || p.date > toDate);
+      saveData();
+    } else {
+      saveData(true);
     }
-
-    saveData();
     closeModal('modal-archive-create');
     activeArchiveId = archiveEntry.id;
     activeArchiveSubTab = 'dashboard';
     refreshAllUI();
     switchTab('archive');
-    showToast(`تم حفظ «${title}» في الأرشيف بنجاح ✓`, 'success');
+    showToast(`تم حفظ «${title}» في الأرشيف المحلي بنجاح ✓`, 'success');
   };
 
   function calcArchiveStudentStats(arch, studentId) {
@@ -5431,6 +5494,7 @@
           <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;">
             <button type="button" class="btn btn-sm btn-primary" onclick="viewArchive('${escapeHtml(a.id)}')"><i class="fas fa-eye"></i> استعراض</button>
             <button type="button" class="btn btn-sm btn-outline" onclick="viewArchive('${escapeHtml(a.id)}'); printActiveArchiveView('full');"><i class="fas fa-print"></i> طباعة</button>
+            <button type="button" class="btn btn-sm btn-outline" onclick="exportSingleArchiveJson('${escapeHtml(a.id)}')" title="تصدير ملف هذه السنة (JSON)"><i class="fas fa-file-export"></i> تصدير ملف السنة</button>
             <button type="button" class="btn btn-sm btn-success" onclick="restoreArchiveToProgram('${escapeHtml(a.id)}')"><i class="fas fa-undo"></i> إعادة للبرنامج</button>
             <button type="button" class="btn btn-sm btn-danger" onclick="deleteArchive('${escapeHtml(a.id)}')"><i class="fas fa-trash"></i></button>
           </div>
@@ -5705,9 +5769,122 @@
     if (!(await appConfirm(`هل تريد حذف الأرشيف «${arch.title}» من قائمة الأرشيف فقط؟ (لن تتأثر بيانات البرنامج النشطة)`, 'حذف من الأرشيف'))) return;
     appData.archives = (appData.archives || []).filter((a) => a.id !== archId);
     if (activeArchiveId === archId) activeArchiveId = null;
-    saveData(true);
+    saveArchivesVaultToDisk();
     renderArchiveTab();
     showToast('تم حذف الأرشيف بنجاح', 'info');
+  };
+
+  window.exportSingleArchiveJson = function (archId) {
+    const arch = (appData.archives || []).find((a) => a.id === archId);
+    if (!arch) return;
+    const pkg = {
+      backupFormat: 'katateeb_single_archive_v1',
+      appVersion: '21.0.0',
+      exportedAt: new Date().toISOString(),
+      archive: arch
+    };
+    const safeName = String(arch.title || 'أرشيف').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 60);
+    const blob = new Blob([JSON.stringify(pkg, null, 2)], { type: 'application/json;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `أرشيف_${safeName}_${arch.fromDate || todayStr()}.json`;
+    a.click();
+    showToast(`تم تصدير ملف السنة «${arch.title}» بنجاح ✓`, 'success');
+  };
+
+  window.importBackupIntoArchive = function (ev) {
+    if (currentSession.role !== 'admin') {
+      ev.target.value = '';
+      return showToast('استيراد الأرشيف متاح للمشرف العام فقط', 'warning');
+    }
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async function (e) {
+      try {
+        const parsed = JSON.parse(e.target.result);
+        let newArch = null;
+
+        if (parsed && parsed.backupFormat === 'katateeb_single_archive_v1' && parsed.archive) {
+          newArch = deepCloneJson(parsed.archive);
+          newArch.id = generateId('arch');
+          newArch.savedAt = new Date().toISOString();
+        } else {
+          const payload = (parsed && parsed.backupFormat && parsed.appData && parsed.appData.center) ? parsed.appData : parsed;
+          if (!payload || !payload.center) throw new Error('الملف المختار ليس نسخة احتياطية أو ملف أرشيف صالح لبرنامج كتاتيب');
+
+          const daily = Array.isArray(payload.dailyLogs) ? payload.dailyLogs : [];
+          const teacher = Array.isArray(payload.teacherLogs) ? payload.teacherLogs : [];
+          const points = Array.isArray(payload.pointLogs) ? payload.pointLogs : [];
+          const dates = [];
+          daily.forEach((l) => { if (l && l.date) dates.push(l.date); });
+          teacher.forEach((l) => { if (l && l.date) dates.push(l.date); });
+          points.forEach((p) => { if (p && p.date) dates.push(p.date); });
+          dates.sort();
+          const fromDate = dates.length > 0 ? dates[0] : todayStr();
+          const toDate = dates.length > 0 ? dates[dates.length - 1] : todayStr();
+
+          newArch = {
+            id: generateId('arch'),
+            title: `أرشيف مستورد (${formatHijriDate(fromDate, false)} إلى ${formatHijriDate(toDate, false)})`,
+            fromDate,
+            toDate,
+            savedAt: new Date().toISOString(),
+            centerSnapshot: {
+              name: (payload.center && payload.center.name) || '',
+              organization: (payload.center && payload.center.organization) || '',
+              generalSupervisor: (payload.center && payload.center.generalSupervisor) || ''
+            },
+            circles: deepCloneJson(payload.circles || []),
+            teachers: deepCloneJson(payload.teachers || []),
+            supervisors: deepCloneJson(payload.supervisors || []),
+            students: deepCloneJson(payload.students || []),
+            pointCriteria: deepCloneJson(payload.pointCriteria || []),
+            dailyLogs: deepCloneJson(daily),
+            teacherLogs: deepCloneJson(teacher),
+            pointLogs: deepCloneJson(points)
+          };
+        }
+
+        const customTitle = await appPrompt(
+          `أدخل اسماً مميزاً لهذه السنة / الفترة داخل الأرشيف (لن تتأثر بيانات السنة الحالية أو السحابة أبداً):`,
+          newArch.title,
+          'استيراد نسخة إلى الأرشيف فقط'
+        );
+        if (customTitle === null) {
+          ev.target.value = '';
+          return;
+        }
+        if (String(customTitle).trim()) newArch.title = String(customTitle).trim();
+
+        if (!Array.isArray(appData.archives)) appData.archives = [];
+        appData.archives.unshift(newArch);
+        saveArchivesVaultToDisk();
+        activeArchiveId = newArch.id;
+        activeArchiveSubTab = 'dashboard';
+        renderArchiveTab();
+        showToast(`تم استيراد «${newArch.title}» إلى الأرشيف المحلي بنجاح دون المساس ببيانات البرنامج الحالية أو السحابة ✓`, 'success');
+      } catch (err) {
+        showToast('تعذر استيراد الملف إلى الأرشيف: ' + err.message, 'error');
+      }
+      ev.target.value = '';
+    };
+    reader.readAsText(file, 'utf8');
+  };
+
+  window.openArchiveGuideModal = function () {
+    openModal('modal-archive-guide');
+  };
+
+  window.printArchiveGuide = function () {
+    const el = document.getElementById('archive-guide-printable-content');
+    if (!el) return;
+    openPrintPreview(
+      'دليل آلية عمل الحفظ في الأرشيف والمستودع السنوي — برنامج كتاتيب',
+      `<div style="line-height:1.95;font-size:13.5px;">${el.innerHTML}</div>`,
+      `دليل_آلية_عمل_الأرشيف_كتاتيب`,
+      false
+    );
   };
 
   document.addEventListener('DOMContentLoaded', () => {

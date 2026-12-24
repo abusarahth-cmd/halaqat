@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 20)</title>
+    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 21)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
@@ -555,7 +555,7 @@
             <div style="text-align: center; margin-bottom: 1rem;">
                 <img src="icon.png" alt="كتاتيب" style="width: 68px; height: 68px; border-radius: 16px; border: 2px solid #fbbf24; margin-bottom: 0.6rem;">
                 <h2 style="font-size: 1.55rem; font-weight: 900; color: #fff;">مرحباً بكم في برنامج كتاتيب</h2>
-                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 20</p>
+                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 21</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
@@ -690,7 +690,7 @@
         <div class="sidebar-footer">
             <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: 800;">
                 <i class="fas fa-code-branch" style="color: #fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 20 (v20)</span>
+                <span id="sidebar-app-version">الإصدار 21 (v21)</span>
             </span>
             <button type="button" onclick="checkForAppUpdates(true)" style="background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(251,191,36,0.35); border-radius: 6px; padding: 3px 8px; font-size: 0.74rem; font-weight: 700; cursor: pointer;">
                 <i class="fas fa-sync-alt"></i> تحديث
@@ -1683,9 +1683,9 @@
                     <div class="card" style="border-right: 4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color: #0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 20 (v20)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 21 (v21)</span>
                         </div>
-                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 20 (v20)</div>
+                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 21 (v21)</div>
                         <div id="updater-settings-progress-wrap" style="display: none; margin-bottom: 0.8rem;">
                             <div style="display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 700; color: #0369a1; margin-bottom: 0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>
@@ -1800,10 +1800,27 @@
             <!-- ========================================================== -->
             <section id="tab-archive" class="tab-section">
                 <div class="page-title">
-                    <h1><i class="fas fa-archive"></i> الأرشيف (استعراض وطباعة وإعادة الفترات المحفوظة)</h1>
-                    <button type="button" class="btn btn-gold-sm" onclick="openCreateArchiveModal()">
-                        <i class="fas fa-box-archive"></i> حفظ فترة جديدة في الأرشيف
-                    </button>
+                    <h1><i class="fas fa-archive"></i> الأرشيف والمستودع السنوي (اطلاع، طباعة، استيراد وإعادة)</h1>
+                    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;align-items:center;">
+                        <button type="button" class="btn btn-gold-sm" onclick="openCreateArchiveModal()">
+                            <i class="fas fa-box-archive"></i> حفظ فترة جديدة في الأرشيف
+                        </button>
+                        <label class="btn btn-primary" style="cursor:pointer;">
+                            <i class="fas fa-file-import"></i> استيراد نسخة سنة إلى الأرشيف
+                            <input type="file" accept=".json" style="display:none;" onchange="importBackupIntoArchive(event)">
+                        </label>
+                        <button type="button" class="btn btn-outline" onclick="openArchiveGuideModal()">
+                            <i class="fas fa-book-open" style="color:var(--primary);"></i> آلية عمل الأرشيف (الشرح المفصل)
+                        </button>
+                    </div>
+                </div>
+
+                <div style="background:#f0fdf4;border:1.5px solid #86efac;border-radius:0.85rem;padding:0.75rem 1rem;margin-bottom:1rem;display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;">
+                    <div style="font-size:0.83rem;color:#065f46;font-weight:700;line-height:1.65;">
+                        <i class="fas fa-hdd" style="color:#059669;"></i>
+                        <strong>مستودع محلي غير محدود على الكمبيوتر:</strong> تُحفظ جميع السنوات والفترات المؤرشفة في ملف مستقل على القرص الصلب داخل مجلد بيانات البرنامج، <strong>معزولة تماماً عن السحابة وعن بيانات السنة الحالية</strong> (لا تستهلك شيئاً من مساحة السحابة ولا تتأثر عند مسح البيانات لبدء سنة جديدة).
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline" onclick="openArchiveGuideModal()"><i class="fas fa-print"></i> عرض / طباعة الدليل</button>
                 </div>
 
                 <div class="card" style="border-right: 4px solid var(--gold);">
@@ -2285,6 +2302,67 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-gold-sm" onclick="printCloudSetupGuide()"><i class="fas fa-print"></i> طباعة الشرح</button>
                 <button type="button" class="btn btn-primary" onclick="closeModal('modal-cloud-guide')">إغلاق</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة شرح آلية عمل الأرشيف والمستودع السنوي (قابلة للطباعة) -->
+    <div id="modal-archive-guide" class="modal-backdrop">
+        <div class="modal-box" style="max-width: 780px;">
+            <div class="modal-header" style="background: linear-gradient(135deg, #064e3b, #047857);">
+                <h3><i class="fas fa-archive" style="color:#fbbf24;"></i> دليل آلية عمل الحفظ في الأرشيف والمستودع السنوي</h3>
+                <button type="button" class="modal-close" onclick="closeModal('modal-archive-guide')">✕</button>
+            </div>
+            <div class="modal-body" style="line-height:1.85;font-size:0.88rem;">
+                <div id="archive-guide-printable-content">
+                    <div style="background:#f0fdf4;border:1.5px solid #86efac;border-radius:0.85rem;padding:0.9rem 1.05rem;margin-bottom:0.95rem;color:#065f46;font-weight:700;">
+                        صُمّم نظام <strong>«الأرشيف والمستودع السنوي»</strong> في برنامج كتاتيب ليكون خزينة دائمة على جهاز الكمبيوتر لحفظ بيانات جميع السنوات والفصول الدراسية السابقة والرجوع إليها وطباعتها في أي وقت، <strong>دون أن تستهلك شيئاً من مساحة السحابة أو تختلط ببيانات السنة الحالية</strong>.
+                    </div>
+
+                    <h4 style="font-size:0.95rem;font-weight:900;color:var(--secondary);margin-bottom:0.5rem;"><i class="fas fa-shield-alt" style="color:var(--primary);"></i> أولاً: أين تُحفظ بيانات الأرشيف؟ وهل تؤثر على السحابة؟</h4>
+                    <ul style="padding-right:1.3rem;margin-bottom:1rem;font-weight:600;color:#1f2937;">
+                        <li style="margin-bottom:0.35rem;">تُحفظ جميع السنوات والفترات المؤرشفة في <strong>ملف مستقل على القرص الصلب</strong> داخل مجلد بيانات البرنامج (<code>Katateeb_Data/archives_vault.json</code>)، مما يتيح تخزين <strong>عشرات السنوات بآلاف الطلاب</strong> بسعة غير محدودة دون إثقال البرنامج.</li>
+                        <li style="margin-bottom:0.35rem;">بيانات الأرشيف <strong>لا تُرفع إلى السحابة نهائياً</strong>؛ فتبقى السحابة خفيفة وسريعة مخصصة فقط لبيانات السنة الحالية.</li>
+                        <li>عند استخدام زر <strong>«مسح جميع البيانات»</strong> لبدء سنة دراسية جديدة، تُمسح البيانات النشطة والسحابة فقط، بينما <strong>تبقى كل السنوات المحفوظة داخل الأرشيف سليمة 100%</strong>.</li>
+                    </ul>
+
+                    <h4 style="font-size:0.95rem;font-weight:900;color:var(--secondary);margin-bottom:0.5rem;"><i class="fas fa-list-ol" style="color:var(--gold);"></i> ثانياً: طرق الحفظ والاستخدام داخل الأرشيف</h4>
+                    <ol style="padding-right:1.35rem;margin-bottom:1rem;font-weight:600;color:#1f2937;">
+                        <li style="margin-bottom:0.5rem;">
+                            <strong>حفظ فترة أو سنة كاملة من الهيدر العلوي:</strong><br>
+                            اضغط زر <strong>«حفظ في الأرشيف»</strong> في أعلى البرنامج (أو من داخل تبويب الأرشيف)، واكتب اسم الفترة أو السنة (مثال: <em>العام الدراسي 1448هـ</em>)، وحدّد التاريخ <strong>من — إلى</strong>. سيحفظ البرنامج تلقائياً جميع التبويبات (لوحة المؤشرات، الحلقات والمعلمين، المشرفين، الطلاب، حضور الطلاب، حضور المعلمين، الحفظ، نقاط التميز، والتميز الشامل).
+                        </li>
+                        <li style="margin-bottom:0.5rem;">
+                            <strong>استيراد ملف نسخة احتياطية لسنة سابقة مباشرةً إلى الأرشيف:</strong><br>
+                            من داخل تبويب الأرشيف اضغط زر <strong>«استيراد نسخة سنة إلى الأرشيف»</strong> واختر أي ملف نسخة احتياطية (<code>.json</code>) محفوظ لديك من سنة سابقة، ثم اكتب اسم السنة — وستُضاف مباشرةً كسنة مستقلة داخل الأرشيف <strong>دون أي تعديل على بيانات السنة الحالية أو السحابة</strong>.
+                        </li>
+                        <li style="margin-bottom:0.5rem;">
+                            <strong>استعراض وطباعة أي سنة محفوظة (اطلاع فقط):</strong><br>
+                            اضغط زر <strong>«استعراض»</strong> على أي سنة في القائمة للتنقل بين جميع تبويباتها التسعة كاملةً للاطلاع فقط دون أي إمكانية للتعديل، مع إمكانية طباعة التبويب الحالي أو طباعة الأرشيف كاملاً أو حفظه بصيغة <strong>PDF</strong> أو <strong>Word</strong>.
+                        </li>
+                        <li style="margin-bottom:0.5rem;">
+                            <strong>تصدير سنة مستقلة كملف (JSON):</strong><br>
+                            يمكنك الضغط على زر <strong>«تصدير ملف السنة»</strong> لحفظ أي سنة مؤرشفة في ملف مستقل على جهازك أو فلاش ميموري أو نقلها واستيرادها في جهاز كمبيوتر آخر.
+                        </li>
+                        <li>
+                            <strong>إعادة بيانات فترة من الأرشيف إلى البرنامج بأمان:</strong><br>
+                            عند الضغط على زر <strong>«إعادة للبرنامج»</strong>، تُعاد سجلات الفترة المؤرشفة (من تاريخ البداية إلى تاريخ النهاية) إلى التبويبات النشطة والسحابة، <strong>دون أن تتأثر أبداً البيانات المسجلة قبل تاريخ البداية أو البيانات المسجلة بعد تاريخ النهاية</strong>.
+                        </li>
+                    </ol>
+
+                    <div style="background:#fffbeb;border:1.5px solid #fde68a;border-radius:0.85rem;padding:0.85rem 1rem;color:#78350f;">
+                        <h4 style="font-size:0.9rem;font-weight:900;color:#92400e;margin-bottom:0.35rem;"><i class="fas fa-lightbulb" style="color:#d97706;"></i> الخطوات الذهبية عند انتهاء العام الدراسي وبداية عام جديد:</h4>
+                        <ol style="padding-right:1.25rem;font-size:0.83rem;font-weight:700;line-height:1.85;margin:0;">
+                            <li>اضغط <strong>«حفظ في الأرشيف»</strong> واكتب اسم العام المنتهي (مثلاً: العام 1448هـ) وحدد كامل الفترة من بداية العام حتى نهايته.</li>
+                            <li>احتفظ بنسخة إضافية بالضغط على <strong>«تصدير ملف السنة»</strong> وحفظها على فلاش ميموري أو Google Drive للأمان الإضافي.</li>
+                            <li>امسح بيانات العام المنتهي من البرنامج والسحابة لبدء العام الجديد بسحابة نظيفة وسريعة، مع بقاء العام المنتهي متاحاً للاستعراض والطباعة داخل الأرشيف في أي وقت.</li>
+                        </ol>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-gold-sm" onclick="printArchiveGuide()"><i class="fas fa-print"></i> طباعة الشرح المفصل / حفظ PDF</button>
+                <button type="button" class="btn btn-primary" onclick="closeModal('modal-archive-guide')">إغلاق</button>
             </div>
         </div>
     </div>

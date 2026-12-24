@@ -14,6 +14,8 @@ window.electronAPI.renderHtmlToPdfBase64 = (payload) => ipcRenderer.invoke('rend
 window.electronAPI.saveWord = (payload) => ipcRenderer.invoke('save-word', payload);
 window.electronAPI.saveBackupJson = (data) => ipcRenderer.invoke('save-backup-json', data);
 window.electronAPI.getBackupJson = () => ipcRenderer.invoke('get-backup-json');
+window.electronAPI.saveArchivesVault = (archives) => ipcRenderer.invoke('save-archives-vault', archives);
+window.electronAPI.getArchivesVault = () => ipcRenderer.invoke('get-archives-vault');
 window.electronAPI.quitApp = () => ipcRenderer.send('app-quit');
 
 window.whatsappAPI = {
