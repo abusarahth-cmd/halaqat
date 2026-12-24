@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 19)</title>
+    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 20)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
@@ -555,7 +555,7 @@
             <div style="text-align: center; margin-bottom: 1rem;">
                 <img src="icon.png" alt="كتاتيب" style="width: 68px; height: 68px; border-radius: 16px; border: 2px solid #fbbf24; margin-bottom: 0.6rem;">
                 <h2 style="font-size: 1.55rem; font-weight: 900; color: #fff;">مرحباً بكم في برنامج كتاتيب</h2>
-                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 19</p>
+                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 20</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
@@ -690,7 +690,7 @@
         <div class="sidebar-footer">
             <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: 800;">
                 <i class="fas fa-code-branch" style="color: #fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 19 (v19)</span>
+                <span id="sidebar-app-version">الإصدار 20 (v20)</span>
             </span>
             <button type="button" onclick="checkForAppUpdates(true)" style="background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(251,191,36,0.35); border-radius: 6px; padding: 3px 8px; font-size: 0.74rem; font-weight: 700; cursor: pointer;">
                 <i class="fas fa-sync-alt"></i> تحديث
@@ -1617,7 +1617,7 @@
                             <i class="fas fa-server" style="color:#1d4ed8;"></i>
                             <strong>سحابة خاصة مجانية لكل حلقات:</strong> يمكن لأي مجمع أو حلقات إنشاء سحابة مجانية خاصة بهم على <strong>Supabase</strong> وإضافة رابطها ومفتاحها هنا ليعمل البرنامج وتطبيق المعلمين والمشرفين وأولياء الأمور بالكامل على سحابتهم الخاصة دون امتلاء السحابة المشتركة.
                         </div>
-                        <button type="button" class="btn btn-sm btn-primary" onclick="openCloudSetupGuideModal()"><i class="fas fa-book-open"></i> شرح إنشاء سحابة مجانية ونسخ كود SQL</button>
+                        <button type="button" class="btn btn-sm btn-primary" onclick="openCloudSetupGuideModal()"><i class="fas fa-book-open"></i> إعداد سحابة خاصة (الشرح المفصل + SQL)</button>
                     </div>
                     <div class="grid-2" style="margin-bottom: 0;">
                         <div>
@@ -1629,8 +1629,9 @@
                                 </div>
                             </div>
                             <div class="form-group" style="margin-bottom: 0.65rem;">
-                                <label>رابط تطبيق الجوال (PWA):</label>
-                                <input type="text" id="set-mobile-url" class="form-control" dir="ltr">
+                                <label><i class="fas fa-lock" style="color:#64748b;"></i> رابط تطبيق الجوال (PWA) <span style="font-size:0.74rem;color:#64748b;font-weight:700;">(ثابت ولا يُعدّل)</span>:</label>
+                                <input type="text" id="set-mobile-url" class="form-control" dir="ltr" value="https://abusarahth-cmd.github.io/halaqat/" disabled readonly style="background:#f1f5f9;color:#475569;cursor:not-allowed;border-color:#cbd5e1;font-weight:700;">
+                                <small style="display:block;font-size:0.75rem;color:#475569;margin-top:3px;font-weight:600;">هذه الخانة ثابتة ومقفلة لحمايتها من الحذف؛ لأن تطبيق الجوال يقرأ تلقائياً رابط ومفتاح سحابتكم الخاصة من الرابط أو الباركود.</small>
                             </div>
                             <div class="form-group" style="margin-bottom: 0.65rem;">
                                 <label>رابط السحابة الخاصة (Supabase Project URL):</label>
@@ -1682,9 +1683,9 @@
                     <div class="card" style="border-right: 4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color: #0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 19 (v19)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 20 (v20)</span>
                         </div>
-                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 19 (v19)</div>
+                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 20 (v20)</div>
                         <div id="updater-settings-progress-wrap" style="display: none; margin-bottom: 0.8rem;">
                             <div style="display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 700; color: #0369a1; margin-bottom: 0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>
@@ -2218,29 +2219,71 @@
 
     <!-- نافذة دليل إنشاء سحابة خاصة مجانية (Supabase) -->
     <div id="modal-cloud-guide" class="modal-backdrop">
-        <div class="modal-box" style="max-width: 720px;">
+        <div class="modal-box" style="max-width: 780px;">
             <div class="modal-header" style="background: linear-gradient(135deg, #1e3a8a, #1d4ed8);">
-                <h3><i class="fas fa-cloud"></i> دليل إنشاء سحابة مجانية خاصة بحلقاتك (Supabase)</h3>
+                <h3><i class="fas fa-cloud"></i> دليل إعداد سحابة خاصة مجانية لحلقاتك (Supabase)</h3>
                 <button type="button" class="modal-close" onclick="closeModal('modal-cloud-guide')">✕</button>
             </div>
             <div class="modal-body" style="line-height:1.85;font-size:0.88rem;">
-                <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:0.85rem;padding:0.9rem 1.05rem;margin-bottom:0.95rem;color:#1e3a8a;font-weight:700;">
-                    تتيح منصة <strong>Supabase</strong> قاعدة بيانات سحابية مجانية بسعة 500MB تكفي لآلاف الطلاب لسنوات طويلة، ويمكنك ربط برنامجك بها في 4 خطوات بسيطة:
+                <div id="cloud-guide-printable-content">
+                    <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:0.85rem;padding:0.9rem 1.05rem;margin-bottom:0.95rem;color:#1e3a8a;font-weight:700;">
+                        تتم الطريقة في <strong>5 خطوات سهلة ومجانية تماماً</strong> (تستغرق حوالي 5 دقائق فقط، لمرة واحدة)، وتمنحكم سحابة خاصة مستقلة بسعة <strong>500MB مجانية</strong> تكفي لآلاف الطلاب لسنوات طويلة دون امتلاء السحابة المشتركة.
+                    </div>
+
+                    <div style="background:#fffbeb;border:1.5px solid #fde68a;border-radius:0.85rem;padding:0.85rem 1rem;margin-bottom:1rem;color:#78350f;">
+                        <h4 style="font-size:0.92rem;font-weight:900;color:#92400e;margin-bottom:0.35rem;"><i class="fas fa-lock" style="color:#d97706;"></i> أولاً: ملاحظة مهمة عن «رابط تطبيق الجوال (PWA)»</h4>
+                        <p style="font-weight:700;font-size:0.84rem;margin:0;">
+                            خانة رابط تطبيق الجوال (<strong dir="ltr">https://abusarahth-cmd.github.io/halaqat/</strong>) <strong>ثابتة ومقفلة ولا تُغيّر أبداً</strong>؛ لأن تطبيق الجوال يقرأ تلقائياً رابط ومفتاح السحابة الخاصة للحلقة من الرابط أو الباركود الذي يرسله المشرف.
+                        </p>
+                    </div>
+
+                    <h4 style="font-size:0.95rem;font-weight:900;color:var(--secondary);margin-bottom:0.55rem;"><i class="fas fa-list-ol" style="color:var(--primary);"></i> خطوات إنشاء وربط السحابة الخاصة للحلقة (Supabase المجانية):</h4>
+                    <ol style="padding-right:1.35rem;margin-bottom:1rem;font-weight:600;color:#1f2937;">
+                        <li style="margin-bottom:0.55rem;">
+                            <strong>إنشاء حساب مجاني على Supabase:</strong><br>
+                            الدخول إلى موقع <strong dir="ltr">https://supabase.com</strong> ثم الضغط على <strong>Start your project</strong> والتسجيل بالبريد الإلكتروني أو حساب GitHub (الخطة المجانية تعطي 500MB وهي مساحة ضخمة تكفي لآلاف الطلاب لسنوات).
+                        </li>
+                        <li style="margin-bottom:0.55rem;">
+                            <strong>إنشاء مشروع خاص بالحلقات:</strong><br>
+                            الضغط على <strong>New Project</strong>، كتابة اسم المشروع (مثلاً: <code dir="ltr">halaqat-alrajhi</code>)، تعيين كلمة مرور لقاعدة البيانات، واختيار أقرب خادم (Region)، ثم الضغط على <strong>Create new project</strong> والانتظار قرابة دقيقة حتى يجهز المشروع.
+                        </li>
+                        <li style="margin-bottom:0.55rem;">
+                            <strong>تأسيس جداول ودوال البرنامج (مرة واحدة فقط):</strong><br>
+                            اضغط زر <strong>«نسخ كود التأسيس (SQL) بالكامل»</strong> بالأسفل، ثم في موقع Supabase افتح من القائمة اليسرى <strong>SQL Editor</strong> ← اضغط <strong>New query</strong> ← الصق الكود كاملاً ← اضغط <strong>Run</strong> حتى تظهر عبارة <strong>Success</strong>.
+                        </li>
+                        <li style="margin-bottom:0.55rem;">
+                            <strong>نسخ رابط ومفتاح السحابة الخاصة:</strong><br>
+                            من القائمة اليسرى في Supabase افتح <strong>Project Settings</strong> (أيقونة الترس) ← ثم <strong>API</strong> (أو <strong>Data API</strong> و <strong>API Keys</strong>):<br>
+                            • انسخ <strong>Project URL</strong> (مثال: <code dir="ltr">https://abcdefghijk.supabase.co</code>).<br>
+                            • انسخ مفتاح <strong>anon public</strong> (يبدأ عادةً بـ <code dir="ltr">eyJhbGci...</code>).
+                        </li>
+                        <li>
+                            <strong>حفظها وتفعيلها في برنامج كتاتيب:</strong><br>
+                            في تبويب «الإعدادات والسحابة والواتساب» داخل البرنامج: اترك خانة رابط تطبيق الجوال كما هي، والصق <strong>رابط السحابة الخاصة</strong> و<strong>مفتاح السحابة الخاصة</strong> لمشروع الحلقة الجديد، ثم اضغط زر <strong>«اختبار وحفظ السحابة»</strong>.
+                        </li>
+                    </ol>
+
+                    <div style="background:#f0fdf4;border:1.5px solid #86efac;border-radius:0.85rem;padding:0.85rem 1rem;margin-bottom:1rem;color:#065f46;">
+                        <h4 style="font-size:0.9rem;font-weight:900;margin-bottom:0.4rem;"><i class="fas fa-check-circle" style="color:#059669;"></i> ماذا يحدث فور الحفظ؟</h4>
+                        <ul style="padding-right:1.2rem;font-size:0.83rem;font-weight:700;line-height:1.8;margin:0;">
+                            <li>يتحقق البرنامج فوراً من صحة الاتصال ومن تنفيذ كود SQL، وتظهر شارة <strong>«سحابة خاصة مستقلة ✓»</strong>.</li>
+                            <li>تُرفع بيانات الحلقات والمعلمين والمشرفين والطلاب تلقائياً إلى سحابتهم الجديدة.</li>
+                            <li>يصبح كل رابط واتساب أو باركود (QR) يُرسل للمعلمين أو مشرفي الحلقات أو أولياء الأمور مربوطاً تلقائياً بسحابتهم الخاصة فقط.</li>
+                            <li><strong>ملاحظة:</strong> إذا كان هناك معلمون أو مشرفون قد سجّلوا دخولهم سابقاً على السحابة المشتركة القديمة، يكفي إرسال رابط الدخول الجديد لهم عبر الواتساب مرة واحدة فقط لينتقل جوالهم تلقائياً إلى السحابة الجديدة.</li>
+                        </ul>
+                    </div>
                 </div>
-                <ol style="padding-right:1.35rem;margin-bottom:1rem;font-weight:600;color:#1f2937;">
-                    <li style="margin-bottom:0.45rem;">ادخل إلى موقع <strong dir="ltr">https://supabase.com</strong> وأنشئ حساباً مجانياً ثم اضغط <strong>New Project</strong> واختر اسماً لمشروع حلقاتك.</li>
-                    <li style="margin-bottom:0.45rem;">من القائمة اليسرى في مشروعك افتح <strong>SQL Editor</strong> ثم اضغط <strong>New query</strong> والصق كود التأسيس (اضغط زر النسخ أدناه) ثم اضغط <strong>Run</strong>.</li>
-                    <li style="margin-bottom:0.45rem;">افتح <strong>Project Settings ← API</strong> وانسخ كل من: <strong>Project URL</strong> و <strong>anon public key</strong>.</li>
-                    <li>الصق الرابط والمفتاح في قسم «المزامنة السحابية» داخل إعدادات البرنامج واضغط <strong>اختبار وحفظ السحابة</strong> — وسينتقل البرنامج وروابط المعلمين والمشرفين وأولياء الأمور تلقائياً للعمل على سحابتكم الخاصة!</li>
-                </ol>
+
                 <div style="display:flex;gap:0.55rem;flex-wrap:wrap;margin-bottom:0.65rem;">
                     <button type="button" class="btn btn-primary" onclick="copyCloudSchemaSql()"><i class="fas fa-copy"></i> نسخ كود التأسيس (SQL) بالكامل</button>
-                    <button type="button" class="btn btn-outline" onclick="downloadCloudSchemaSql()"><i class="fas fa-download"></i> تحميل ملف supabase-schema.sql</button>
+                    <button type="button" class="btn btn-gold-sm" onclick="printCloudSetupGuide()"><i class="fas fa-print"></i> طباعة الشرح المفصل / حفظ PDF</button>
+                    <button type="button" class="btn btn-outline" onclick="downloadCloudSchemaSql()"><i class="fas fa-download"></i> تحميل ملف SQL</button>
                     <button type="button" class="btn btn-sm btn-outline" onclick="window.electronAPI && window.electronAPI.openExternal ? window.electronAPI.openExternal('https://supabase.com/dashboard') : window.open('https://supabase.com/dashboard','_blank')"><i class="fas fa-external-link-alt"></i> فتح موقع Supabase</button>
                 </div>
-                <textarea id="cloud-schema-sql-box" class="form-control" rows="7" dir="ltr" readonly style="font-family:monospace;font-size:0.76rem;background:#0f172a;color:#e2e8f0;padding:0.75rem;"></textarea>
+                <textarea id="cloud-schema-sql-box" class="form-control" rows="6" dir="ltr" readonly style="font-family:monospace;font-size:0.76rem;background:#0f172a;color:#e2e8f0;padding:0.75rem;"></textarea>
             </div>
             <div class="modal-footer">
+                <button type="button" class="btn btn-gold-sm" onclick="printCloudSetupGuide()"><i class="fas fa-print"></i> طباعة الشرح</button>
                 <button type="button" class="btn btn-primary" onclick="closeModal('modal-cloud-guide')">إغلاق</button>
             </div>
         </div>

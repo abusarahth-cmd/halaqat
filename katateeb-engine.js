@@ -24,6 +24,10 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '20.0.0': [
+      'إضافة زر «إعداد سحابة خاصة (الشرح المفصل + SQL)» في الإعدادات يعرض الخطوات التفصيلية لإنشاء سحابة Supabase مجانية وربطها بالبرنامج مع إمكانية طباعة الشرح أو حفظه PDF ونسخ كود SQL بضغطة زر.',
+      'قفل وتعطيل خانة «رابط تطبيق الجوال (PWA)» في الإعدادات حتى لا يخطئ أي مستخدم ويحذفها أو يعدّلها.'
+    ],
     '19.0.0': [
       'فتح البرنامج بالكامل للجميع بدون تفعيل، وحذف رقم الحساب البنكي، واستبدال شارة الفترة التجريبية بعبارة «لا تنسونا من دعائكم» مع تنظيم الهيدر بشكل احترافي.',
       'استبدال تبويب الاشتراك بتبويب «قواعد التميز» لتحديد مسميات ونقاط التميز لكل حلقات (مثل تميز 1 = 10 نقاط، تميز 2 = 20 نقطة...) وانعكاسها الفوري لدى المعلمين وفي حساب المجموع الكلي مع الحضور والحفظ.',
@@ -4482,7 +4486,14 @@
     const hpEl = document.getElementById('set-hijri-preview');
     if (hpEl) hpEl.textContent = formatHijriDate(todayStr(), true);
     document.getElementById('set-center-code-display').textContent = appData.center.centerCode;
-    document.getElementById('set-mobile-url').value = appData.center.mobileUrl || 'https://abusarahth-cmd.github.io/halaqat/';
+    const FIXED_MOBILE_URL = 'https://abusarahth-cmd.github.io/halaqat/';
+    appData.center.mobileUrl = FIXED_MOBILE_URL;
+    const mobInp = document.getElementById('set-mobile-url');
+    if (mobInp) {
+      mobInp.value = FIXED_MOBILE_URL;
+      mobInp.disabled = true;
+      mobInp.readOnly = true;
+    }
     document.getElementById('set-cloud-url').value = appData.center.cloudUrl || '';
     document.getElementById('set-cloud-key').value = appData.center.cloudAnonKey || '';
     const modeBadge = document.getElementById('settings-cloud-mode-badge');
@@ -4546,7 +4557,7 @@
   window.saveCloudSettings = function () {
     const prevUrl = appData.center.cloudUrl || '';
     const prevKey = appData.center.cloudAnonKey || '';
-    appData.center.mobileUrl = (document.getElementById('set-mobile-url').value || '').trim() || 'https://abusarahth-cmd.github.io/halaqat/';
+    appData.center.mobileUrl = 'https://abusarahth-cmd.github.io/halaqat/';
     appData.center.cloudUrl = (document.getElementById('set-cloud-url').value || '').trim();
     appData.center.cloudAnonKey = (document.getElementById('set-cloud-key').value || '').trim();
     if (appData.center.cloudUrl !== prevUrl || appData.center.cloudAnonKey !== prevKey) {
@@ -4649,6 +4660,17 @@
     showToast('تم تحميل ملف تأسيس السحابة (SQL) ✓', 'success');
   };
 
+  window.printCloudSetupGuide = function () {
+    const el = document.getElementById('cloud-guide-printable-content');
+    if (!el) return;
+    openPrintPreview(
+      'دليل إعداد وربط السحابة الخاصة المجانية لحلقات التحفيظ (Supabase)',
+      `<div style="line-height:1.95;font-size:13.5px;">${el.innerHTML}</div>`,
+      `دليل_إعداد_السحابة_الخاصة_كتاتيب`,
+      false
+    );
+  };
+
   window.copyMobilePortalLink = () => copyTextQuick(buildMobilePortalUrl(), 'تم نسخ رابط الجوال المربوط برمز المجمع');
 
   window.changeAdminPin = function () {
@@ -4667,7 +4689,7 @@
   window.exportFullBackup = function () {
     const pkg = {
       backupFormat: 'katateeb_full_backup_v2',
-      appVersion: '19.0.0',
+      appVersion: '20.0.0',
       exportedAt: new Date().toISOString(),
       hijriDate: formatHijriDate(todayStr(), true),
       counts: {
@@ -4988,9 +5010,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '19.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 19';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v19';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '20.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 20';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v20';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -5018,7 +5040,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 19 (v19)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 20 (v20)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
