@@ -1,8 +1,8 @@
-const CACHE_NAME = 'katateeb-pwa-v24';
+const CACHE_NAME = 'katateeb-pwa-v25';
 const ASSETS = [
   './',
   './index.html',
-  './mobile-app.js?v=24',
+  './mobile-app.js?v=25',
   './mobile-app.js',
   './manifest.json',
   './icon.png'

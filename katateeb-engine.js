@@ -24,6 +24,9 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '25.0.0': [
+      'إضافة تبويب مستقل «آلية الاستخدام» يشرح بشكل مفصل هيكلة الأدوار الأربعة، خطوات التأسيس، معادلة احتساب النقاط، بوابة الجوال وولي الأمر، الشهادات، السحابة الخاصة، والأرشيف السنوي مع إمكانية المعاينة والطباعة وحفظ الدليل PDF أو Word.'
+    ],
     '24.0.0': [
       'جعل رقم الهوية الوطنية للطالب اختيارياً (غير إلزامي) مع بقاء التحقق من 10 أرقام في حال إدخاله، والإبقاء على إلزام رقم الجوال (10 أرقام).'
     ],
@@ -1578,7 +1581,7 @@
     else if (tabId === 'settings') renderSettingsTab();
 
     // مزامنة فورية خفيفة عند التنقل بين التبويبات لضمان ظهور آخر التحديثات لحظياً
-    if (navigator.onLine && appData.center.autoSync && !syncInProgress && tabId !== 'settings' && tabId !== 'archive') {
+    if (navigator.onLine && appData.center.autoSync && !syncInProgress && tabId !== 'settings' && tabId !== 'archive' && tabId !== 'user-guide') {
       triggerCloudSync(false);
     }
   };
@@ -4957,7 +4960,7 @@
   window.exportFullBackup = function () {
     const pkg = {
       backupFormat: 'katateeb_full_backup_v2',
-      appVersion: '24.0.0',
+      appVersion: '25.0.0',
       exportedAt: new Date().toISOString(),
       hijriDate: formatHijriDate(todayStr(), true),
       counts: {
@@ -5285,9 +5288,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '24.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 24';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v24';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '25.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 25';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v25';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -5315,7 +5318,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 24 (v24)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 25 (v25)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
@@ -5993,7 +5996,7 @@
     if (!arch) return;
     const pkg = {
       backupFormat: 'katateeb_single_archive_v1',
-      appVersion: '24.0.0',
+      appVersion: '25.0.0',
       exportedAt: new Date().toISOString(),
       archive: arch
     };
@@ -6097,6 +6100,17 @@
       'دليل آلية عمل الحفظ في الأرشيف والمستودع السنوي — برنامج كتاتيب',
       `<div style="line-height:1.95;font-size:13.5px;">${el.innerHTML}</div>`,
       `دليل_آلية_عمل_الأرشيف_كتاتيب`,
+      false
+    );
+  };
+
+  window.printUserGuide = function () {
+    const el = document.getElementById('user-guide-printable-content');
+    if (!el) return;
+    openPrintPreview(
+      'آلية العمل ودليل الاستخدام الشامل — برنامج كتاتيب لإدارة حلقات التحفيظ',
+      `<div style="line-height:1.95;font-size:13px;">${el.innerHTML}</div>`,
+      `دليل_استخدام_برنامج_كتاتيب`,
       false
     );
   };
