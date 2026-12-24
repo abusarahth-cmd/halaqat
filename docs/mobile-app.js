@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION_LABEL = 'الإصدار 23 (v23)';
+  const APP_VERSION_LABEL = 'الإصدار 24 (v24)';
   const SESSION_KEY = 'katateeb_mobile_session_v1';
   const SAVED_CREDS_KEY = 'katateeb_mobile_saved_creds_v1';
   const PENDING_KEY = 'katateeb_mobile_pending_v1';

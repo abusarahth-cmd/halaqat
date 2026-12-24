@@ -24,6 +24,9 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '24.0.0': [
+      'جعل رقم الهوية الوطنية للطالب اختيارياً (غير إلزامي) مع بقاء التحقق من 10 أرقام في حال إدخاله، والإبقاء على إلزام رقم الجوال (10 أرقام).'
+    ],
     '23.0.0': [
       'إلزام أن يكون رقم الجوال ورقم الهوية الوطنية مكوناً من 10 أرقام بالضبط (لا يزيد ولا يقل) عند الإدخال أو التعديل للطلاب والمعلمين ومشرفي الحلقات.',
       'إصلاح جذري لقراءة واستيراد ملفات إكسل (XLSX / XLS / CSV) في تبويب الطلاب والمعلمين ومشرفي الحلقات مع دعم عمود «الرقم» التلقائي وإعادة الصفر البادئ لأرقام الجوالات القادمة من إكسل.',
@@ -2420,9 +2423,9 @@
     const nationalId = toAsciiDigits(nidEl ? nidEl.value : '');
     const guardianPhone = toAsciiDigits(phoneEl ? phoneEl.value : '');
     if (!name) return showToast('أدخل اسم الطالب', 'warning');
-    if (!isExact10Digits(nationalId)) {
+    if (nationalId && !isExact10Digits(nationalId)) {
       if (nidEl) { nidEl.value = nationalId; nidEl.focus(); }
-      return showToast('رقم الهوية الوطنية إلزامي ويجب أن يتكون من 10 أرقام بالضبط (لا يزيد ولا يقل)', 'error');
+      return showToast('في حال إدخال رقم الهوية الوطنية يجب أن يتكون من 10 أرقام بالضبط (لا يزيد ولا يقل)', 'error');
     }
     if (!isExact10Digits(guardianPhone)) {
       if (phoneEl) { phoneEl.value = guardianPhone; phoneEl.focus(); }
@@ -2522,7 +2525,7 @@
           }
           const nidVal = cols.nid !== undefined ? normalizeExcelNationalId(r[cols.nid]) : '';
           const phoneVal = cols.phone !== undefined ? normalizeExcelPhone(r[cols.phone]) : '';
-          if (!isExact10Digits(nidVal) || !isExact10Digits(phoneVal)) incompleteCount++;
+          if (!isExact10Digits(phoneVal) || (nidVal && !isExact10Digits(nidVal))) incompleteCount++;
           if (phoneVal) ensureGuardianAccount(phoneVal);
           appData.students.push({
             id: generateId('std'),
@@ -4954,7 +4957,7 @@
   window.exportFullBackup = function () {
     const pkg = {
       backupFormat: 'katateeb_full_backup_v2',
-      appVersion: '23.0.0',
+      appVersion: '24.0.0',
       exportedAt: new Date().toISOString(),
       hijriDate: formatHijriDate(todayStr(), true),
       counts: {
@@ -5282,9 +5285,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '23.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 23';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v23';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '24.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 24';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v24';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -5312,7 +5315,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 23 (v23)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 24 (v24)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
@@ -5990,7 +5993,7 @@
     if (!arch) return;
     const pkg = {
       backupFormat: 'katateeb_single_archive_v1',
-      appVersion: '23.0.0',
+      appVersion: '24.0.0',
       exportedAt: new Date().toISOString(),
       archive: arch
     };
