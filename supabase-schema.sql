@@ -268,7 +268,7 @@ end;
 $$;
 
 -- ============================================================================
--- دالة 2: دخول المعلم أو المشرف من الجوال (يعيد فقط طلاب وحلقة المستخدم المصرح بها)
+-- دالة 2: دخول المعلم أو المشرف أو ولي الأمر من الجوال (يعيد فقط البيانات المصرح بها)
 -- ============================================================================
 create or replace function public.ktb_mobile_login(
   p_center_code text,
@@ -288,6 +288,8 @@ declare
   v_role text;
   v_user_name text;
   v_allowed_circles text[];
+  v_parent_key text := '';
+  v_allowed_students text[];
 begin
   select * into v_center from public.ktb_centers where center_code = v_code;
   if v_center is null then
@@ -300,9 +302,65 @@ begin
     v_user_name := coalesce(v_center.center_meta->>'generalSupervisor', 'المشرف العام');
     select array_agg(id) into v_allowed_circles from public.ktb_circles where center_code = v_code;
   else
-    -- فحص دخول مشرف فرعي
+    -- فحص دخول مشرف فرعي أو ولي أمر
     select * into v_sup from public.ktb_supervisors where center_code = v_code and pin = v_pin limit 1;
     if v_sup is not null then
+      if v_sup.id like 'par_%' or v_sup.name like 'PARENT_PORTAL|%' then
+        v_role := 'parent';
+        v_parent_key := case
+          when v_sup.name like 'PARENT_PORTAL|%' then split_part(v_sup.name, '|', 2)
+          else substring(v_sup.id from 5)
+        end;
+        v_user_name := 'ولي الأمر';
+        select array_agg(s.id) into v_allowed_students
+        from public.ktb_students s
+        where s.center_code = v_code
+          and right(regexp_replace(translate(coalesce(s.guardian_phone, ''), '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'), '[^0-9]', '', 'g'), 9) = v_parent_key;
+        v_allowed_students := coalesce(v_allowed_students, array[]::text[]);
+        select array_agg(distinct s.circle_id) into v_allowed_circles
+        from public.ktb_students s
+        where s.center_code = v_code and s.id = any(v_allowed_students) and coalesce(s.circle_id, '') <> '';
+        v_allowed_circles := coalesce(v_allowed_circles, array[]::text[]);
+
+        return jsonb_build_object(
+          'ok', true,
+          'role', 'parent',
+          'parentPhoneKey', v_parent_key,
+          'userName', v_user_name,
+          'serverTime', now(),
+          'centerMeta', (v_center.center_meta - 'pin' - 'teachersMeta' - 'teacherLogs'),
+          'circles', coalesce((
+            select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'period', period))
+            from public.ktb_circles
+            where center_code = v_code and id = any(v_allowed_circles)
+          ), '[]'::jsonb),
+          'students', coalesce((
+            select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'guardianPhone', guardian_phone, 'circleId', circle_id, 'notes', notes))
+            from public.ktb_students
+            where center_code = v_code and id = any(v_allowed_students)
+          ), '[]'::jsonb),
+          'dailyLogs', coalesce((
+            select jsonb_agg(jsonb_build_object(
+              'id', id, 'studentId', student_id, 'circleId', circle_id, 'date', log_date,
+              'status', status, 'hifzSurah', hifz_surah, 'hifzGrade', hifz_grade,
+              'reviewText', review_text, 'reviewGrade', review_grade, 'notes', notes, 'recordedBy', recorded_by, 'updatedAt', updated_at
+            ))
+            from public.ktb_daily_logs
+            where center_code = v_code and student_id = any(v_allowed_students)
+              and id not like 'TATT_%' and coalesce(hifz_surah, '') not like 'TCH_ATT:%'
+          ), '[]'::jsonb),
+          'pointLogs', coalesce((
+            select jsonb_agg(jsonb_build_object(
+              'id', id, 'studentId', student_id, 'circleId', circle_id, 'date', log_date,
+              'criteriaId', criteria_id, 'criteriaName', criteria_name, 'points', points,
+              'note', note, 'recordedBy', recorded_by, 'createdAt', created_at
+            ))
+            from public.ktb_point_logs
+            where center_code = v_code and student_id = any(v_allowed_students)
+          ), '[]'::jsonb)
+        );
+      end if;
+
       v_role := 'supervisor';
       v_user_name := 'المشرف: ' || v_sup.name;
       if jsonb_array_length(coalesce(v_sup.circle_ids, '[]'::jsonb)) = 0 then
@@ -385,6 +443,11 @@ declare
 begin
   v_login := public.ktb_mobile_login(p_center_code, p_pin);
   if coalesce((v_login->>'ok')::boolean, false) = false then
+    return v_login;
+  end if;
+
+  -- حساب ولي الأمر للاطلاع فقط — لا يُسمح بأي كتابة أو تعديل
+  if coalesce(v_login->>'role', '') = 'parent' then
     return v_login;
   end if;
 

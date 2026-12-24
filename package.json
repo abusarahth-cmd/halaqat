@@ -1,6 +1,6 @@
 {
   "name": "katateeb",
-  "version": "17.0.0",
+  "version": "19.0.0",
   "description": "نظام كتاتيب لإدارة حلقات تحفيظ القرآن الكريم",
   "main": "main.js",
   "repository": {
@@ -37,6 +37,7 @@
       "katateeb-engine.js",
       "cloud-sync.js",
       "license-guard.js",
+      "supabase-schema.sql",
       "xlsx.full.min.js",
       "icon.ico",
       "icon.png",
@@ -47,7 +48,6 @@
       "!Katateeb_Data/**",
       "!Lijan_Data/**",
       "!Aldragat_Data/**",
-      "!supabase-schema.sql",
       "!**/*.map",
       "!node_modules/.cache/**",
       "!node_modules/**/{README,CHANGELOG,LICENSE,*.md,*.ts,test,tests,docs,examples}/**"

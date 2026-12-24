@@ -24,6 +24,13 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '19.0.0': [
+      'فتح البرنامج بالكامل للجميع بدون تفعيل، وحذف رقم الحساب البنكي، واستبدال شارة الفترة التجريبية بعبارة «لا تنسونا من دعائكم» مع تنظيم الهيدر بشكل احترافي.',
+      'استبدال تبويب الاشتراك بتبويب «قواعد التميز» لتحديد مسميات ونقاط التميز لكل حلقات (مثل تميز 1 = 10 نقاط، تميز 2 = 20 نقطة...) وانعكاسها الفوري لدى المعلمين وفي حساب المجموع الكلي مع الحضور والحفظ.',
+      'إضافة «تطبيق وبوابة ولي الأمر» برقم سري خاص ولون بنفسجي مميز يختلف عن المعلم والمشرف (للاطلاع فقط على الحضور والتأخر والغياب والاستئذان والحفظ ونقاط التميز لكل الأيام والمجموع الكلي)، مع دمج الأبناء الذين يشتركون في نفس رقم الجوال في تطبيق واحد تلقائياً.',
+      'تطوير دعم «السحابة الخاصة المجانية» لكل حلقات من الإعدادات مع اختبار الاتصال الفوري ودليل خطوات إنشاء مشروع Supabase ونسخ كود التأسيس (SQL) بضغطة زر.',
+      'إنشاء تبويب «الأرشيف» في حساب المشرف العام مع زر «حفظ في الأرشيف» في الهيدر لحفظ جميع التبويبات لفترة زمنية (من - إلى)، والاطلاع والطباعة دون تعديل، وإعادة البيانات للبرنامج دون تأثر البيانات السابقة أو اللاحقة للفترة.'
+    ],
     '17.0.0': [
       'تحويل التاريخ في كامل البرنامج وتطبيق المعلم ومشرف الحلقات والتقارير والشهادات إلى التاريخ الهجري الديناميكي (تقويم أم القرى) مع اسم اليوم (مثل: الأربعاء 14 / 7 / 1448هـ) وإمكانية زيادة أو إنقاص الأيام عند دخول الشهر من الإعدادات.',
       'إضافة شريط التاريخ الهجري واليوم أسفل الحلقة والتاريخ في تطبيق المعلم ومشرف الحلقات، وإظهار اسم اليوم والتاريخ الهجري بجانب التواريخ في برنامج المشرف العام.',
@@ -188,6 +195,8 @@
       teachers: [],
       students: [],
       pointCriteria: defaultCriteria(),
+      guardianAccounts: {},
+      archives: [],
       dailyLogs: [],
       teacherLogs: [],
       pointLogs: [],
@@ -228,6 +237,10 @@
     merged.dailyLogs = deduplicateDailyLogs(merged.dailyLogs, merged.students);
     if (!Array.isArray(merged.teacherLogs)) merged.teacherLogs = [];
     if (!Array.isArray(merged.pointLogs)) merged.pointLogs = [];
+    if (!merged.guardianAccounts || typeof merged.guardianAccounts !== 'object' || Array.isArray(merged.guardianAccounts)) {
+      merged.guardianAccounts = {};
+    }
+    if (!Array.isArray(merged.archives)) merged.archives = [];
     merged.schemaVersion = 2;
     merged.syncMeta = Object.assign({}, def.syncMeta, (parsed && parsed.syncMeta) || {});
     return merged;
@@ -262,6 +275,7 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         appData = mergeDefaults(JSON.parse(raw));
+        syncGuardianAccountsFromStudents(true);
         return;
       }
     } catch (e) {}
@@ -272,6 +286,7 @@
         const res = ipcRenderer.sendSync('get-backup-json-sync');
         if (res && res.success && res.data && res.data.center) {
           appData = mergeDefaults(res.data);
+          syncGuardianAccountsFromStudents(true);
           localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
           return;
         }
@@ -421,17 +436,79 @@
   }
   window.copyTextQuick = copyTextQuick;
 
+  function normalizeGuardianPhone(raw) {
+    if (window.KatateebCloud && typeof window.KatateebCloud.normalizePhoneKey === 'function') {
+      return window.KatateebCloud.normalizePhoneKey(raw);
+    }
+    if (!raw) return '';
+    const ar = '٠١٢٣٤٥٦٧٨٩', fa = '۰۱۲۳۴۵۶۷۸۹';
+    let s = String(raw).trim(), out = '';
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      const ai = ar.indexOf(ch);
+      if (ai >= 0) { out += String(ai); continue; }
+      const fi = fa.indexOf(ch);
+      if (fi >= 0) { out += String(fi); continue; }
+      if (ch >= '0' && ch <= '9') out += ch;
+    }
+    if (out.startsWith('00')) out = out.slice(2);
+    return out.length >= 9 ? out.slice(-9) : out;
+  }
+
   function generateUniquePin() {
     const used = new Set([String(appData.center.pin || '2129')]);
     appData.teachers.forEach((t) => used.add(String(t.pin)));
     appData.supervisors.forEach((s) => used.add(String(s.pin)));
-    for (let i = 0; i < 200; i++) {
+    Object.values(appData.guardianAccounts || {}).forEach((g) => { if (g && g.pin) used.add(String(g.pin)); });
+    for (let i = 0; i < 400; i++) {
       const c = String(Math.floor(1000 + Math.random() * 9000));
       if (!used.has(c)) return c;
     }
-    return String(Math.floor(10000 + Math.random() * 89999));
+    for (let i = 0; i < 400; i++) {
+      const c = String(Math.floor(10000 + Math.random() * 89999));
+      if (!used.has(c)) return c;
+    }
+    return String(Math.floor(100000 + Math.random() * 899999));
   }
   window.generateUniquePin = generateUniquePin;
+
+  function ensureGuardianAccount(rawPhone) {
+    const key = normalizeGuardianPhone(rawPhone);
+    if (!key) return null;
+    if (!appData.guardianAccounts || typeof appData.guardianAccounts !== 'object') appData.guardianAccounts = {};
+    let acc = appData.guardianAccounts[key];
+    if (!acc || !acc.pin) {
+      acc = {
+        phoneKey: key,
+        phone: String(rawPhone || '').trim(),
+        pin: generateUniquePin(),
+        updatedAt: new Date().toISOString()
+      };
+      appData.guardianAccounts[key] = acc;
+    } else if (rawPhone && !acc.phone) {
+      acc.phone = String(rawPhone).trim();
+    }
+    return acc;
+  }
+
+  function syncGuardianAccountsFromStudents(silent) {
+    let changed = false;
+    (appData.students || []).forEach((st) => {
+      if (!st || !st.guardianPhone) return;
+      const key = normalizeGuardianPhone(st.guardianPhone);
+      if (!key) return;
+      if (!appData.guardianAccounts[key] || !appData.guardianAccounts[key].pin) {
+        ensureGuardianAccount(st.guardianPhone);
+        changed = true;
+      }
+    });
+    if (changed && !silent) saveData(true);
+  }
+
+  function getGuardianStudentsByPhoneKey(phoneKey) {
+    if (!phoneKey) return [];
+    return (appData.students || []).filter((s) => normalizeGuardianPhone(s.guardianPhone) === phoneKey);
+  }
 
   function getAccessibleCircles() {
     if (currentSession.allowedCircleIds === null) return appData.circles;
@@ -1260,16 +1337,19 @@
       bar.style.display = currentSession.role === 'admin' ? 'flex' : 'none';
     });
 
-    // إظهار أزرار مسح جميع البيانات للمشرف العام فقط
+    // إظهار أزرار مسح جميع البيانات وزر حفظ في الأرشيف بالهيدر للمشرف العام فقط
     document.querySelectorAll('.btn-admin-wipe').forEach((btn) => {
       btn.style.display = currentSession.role === 'admin' ? 'inline-flex' : 'none';
     });
+    const headerArchBtn = document.getElementById('btn-header-archive');
+    if (headerArchBtn) headerArchBtn.style.display = currentSession.role === 'admin' ? 'inline-flex' : 'none';
 
     applyDesktopDateRestrictions();
     updateAdminEditButtons();
   }
 
   window.switchTab = function (tabId) {
+    if (tabId === 'subscription') tabId = 'excellence-rules';
     document.querySelectorAll('.tab-section').forEach((sec) => sec.classList.remove('active'));
     const target = document.getElementById(`tab-${tabId}`);
     if (target) target.classList.add('active');
@@ -1287,12 +1367,13 @@
     else if (tabId === 'hifz') renderHifzTab();
     else if (tabId === 'points') renderPointsTab();
     else if (tabId === 'excellence') renderExcellenceTab();
+    else if (tabId === 'excellence-rules') renderExcellenceRulesTab();
+    else if (tabId === 'archive') renderArchiveTab();
     else if (tabId === 'reports') renderReportsTab();
     else if (tabId === 'settings') renderSettingsTab();
-    else if (tabId === 'subscription') window.updateSubscriptionUI();
 
     // مزامنة فورية خفيفة عند التنقل بين التبويبات لضمان ظهور آخر التحديثات لحظياً
-    if (navigator.onLine && appData.center.autoSync && !syncInProgress && tabId !== 'settings' && tabId !== 'subscription') {
+    if (navigator.onLine && appData.center.autoSync && !syncInProgress && tabId !== 'settings' && tabId !== 'archive') {
       triggerCloudSync(false);
     }
   };
@@ -1411,6 +1492,8 @@
     renderHifzTab();
     renderPointsTab();
     renderExcellenceTab();
+    renderExcellenceRulesTab();
+    renderArchiveTab();
     renderSettingsTab();
     window.updateSubscriptionUI();
   }
@@ -1992,13 +2075,23 @@
 
     tbody.innerHTML = list.map((item, idx) => {
       const s = item.student;
+      const gKey = normalizeGuardianPhone(s.guardianPhone);
+      const gAcc = gKey ? ensureGuardianAccount(s.guardianPhone) : null;
+      const siblingsCount = gKey ? getGuardianStudentsByPhoneKey(gKey).length : 0;
+      const guardianCellHtml = s.guardianPhone
+        ? `<div dir="ltr" style="font-weight:700;">${escapeHtml(s.guardianPhone)}</div>
+           ${gAcc ? `<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:3px;align-items:center;">
+             <span class="badge" style="background:#f5f3ff;color:#5b21b6;border:1px solid #c4b5fd;font-family:monospace;font-size:0.74rem;" title="الرقم السري لتطبيق ولي الأمر">🔐 ${escapeHtml(gAcc.pin)}</span>
+             ${siblingsCount > 1 ? `<span class="badge badge-info" style="font-size:0.7rem;" title="أبناء مشتركين بنفس رقم الجوال في تطبيق واحد"><i class="fas fa-users"></i> ${siblingsCount} أبناء</span>` : ''}
+           </div>` : ''}`
+        : '<span style="color:var(--text-muted);">---</span>';
       return `
         <tr>
           <td><input type="checkbox" class="std-row-cb" value="${escapeHtml(s.id)}" onchange="updateSelectedStudentsCount()"></td>
           <td>${idx + 1}</td>
           <td><strong>${escapeHtml(s.name)}</strong>${s.notes ? `<div style="font-size:0.74rem;color:var(--text-muted);">${escapeHtml(s.notes)}</div>` : ''}</td>
           <td dir="ltr">${escapeHtml(s.nationalId || '---')}</td>
-          <td dir="ltr">${escapeHtml(s.guardianPhone || '---')}</td>
+          <td>${guardianCellHtml}</td>
           <td>
             <select class="form-control" style="padding:0.28rem 0.45rem;font-size:0.82rem;min-width:165px;" onchange="assignStudentCircle('${s.id}', this.value)">
               ${circleOptions.replace(`value="${escapeHtml(s.circleId || '')}"`, `value="${escapeHtml(s.circleId || '')}" selected`)}
@@ -2007,9 +2100,11 @@
           <td><span class="badge badge-gold">${item.exc.grandTotal}</span></td>
           <td><span class="badge ${item.exc.absentDays > 0 ? 'badge-danger' : 'badge-success'}">${item.exc.absentDays}</span></td>
           <td style="text-align:center;white-space:nowrap;">
-            <button type="button" class="btn btn-sm btn-outline" onclick="openStudentProfile('${s.id}')"><i class="fas fa-eye"></i></button>
-            <button type="button" class="btn btn-sm btn-outline" onclick="openStudentModal('${s.id}')"><i class="fas fa-edit"></i></button>
-            <button type="button" class="btn btn-sm btn-danger" onclick="deleteStudent('${s.id}')"><i class="fas fa-trash"></i></button>
+            ${s.guardianPhone ? `<button type="button" class="btn btn-sm btn-success" style="background:#6d28d9;border-color:#5b21b6;" onclick="sendGuardianLoginWhatsApp('${s.id}')" title="إرسال تطبيق ولي الأمر عبر الواتساب"><i class="fab fa-whatsapp"></i></button>
+            <button type="button" class="btn btn-sm btn-outline" style="color:#6d28d9;border-color:#c4b5fd;" onclick="showGuardianAccessModal('${s.id}')" title="بيانات وباركود تطبيق ولي الأمر"><i class="fas fa-qrcode"></i></button>` : ''}
+            <button type="button" class="btn btn-sm btn-outline" onclick="openStudentProfile('${s.id}')" title="ملف الطالب"><i class="fas fa-eye"></i></button>
+            <button type="button" class="btn btn-sm btn-outline" onclick="openStudentModal('${s.id}')" title="تعديل"><i class="fas fa-edit"></i></button>
+            <button type="button" class="btn btn-sm btn-danger" onclick="deleteStudent('${s.id}')" title="حذف"><i class="fas fa-trash"></i></button>
           </td>
         </tr>
       `;
@@ -2072,6 +2167,8 @@
     document.getElementById('std-phone').value = s ? (s.guardianPhone || '') : '';
     document.getElementById('std-circle').value = s ? (s.circleId || '') : '';
     document.getElementById('std-notes').value = s ? (s.notes || '') : '';
+    const sendParentCb = document.getElementById('std-send-parent-wa');
+    if (sendParentCb) sendParentCb.checked = !s;
     openModal('modal-student');
   };
 
@@ -2089,6 +2186,9 @@
       active: true,
       updatedAt: new Date().toISOString()
     };
+    const sendParentCb = document.getElementById('std-send-parent-wa');
+    const shouldSendParent = Boolean(sendParentCb && sendParentCb.checked && obj.guardianPhone);
+    if (obj.guardianPhone) ensureGuardianAccount(obj.guardianPhone);
     if (id) {
       const i = appData.students.findIndex((s) => s.id === id);
       if (i >= 0) appData.students[i] = Object.assign({}, appData.students[i], obj);
@@ -2099,7 +2199,10 @@
     saveData();
     closeModal('modal-student');
     refreshAllUI();
-    showToast('تم حفظ الطالب بنجاح', 'success');
+    showToast('تم حفظ الطالب وتجهيز حساب ولي الأمر بنجاح', 'success');
+    if (shouldSendParent) {
+      setTimeout(() => sendGuardianLoginWhatsApp(obj.id), 250);
+    }
   };
 
   window.deleteStudent = async function (id) {
@@ -2154,11 +2257,13 @@
             }
             circleId = cir.id;
           }
+          const phoneVal = String(r[cPhone] || '').trim();
+          if (phoneVal) ensureGuardianAccount(phoneVal);
           appData.students.push({
             id: generateId('std'),
             name,
             nationalId: String(r[cNid] || '').trim(),
-            guardianPhone: String(r[cPhone] || '').trim(),
+            guardianPhone: phoneVal,
             circleId,
             joinDate: todayStr(),
             notes: '',
@@ -3608,20 +3713,118 @@
     return '---';
   }
 
-  function buildMobilePortalUrl(circleLabel) {
+  function buildMobilePortalUrl(circleLabel, extraParams) {
     const base = (appData.center.mobileUrl || 'https://abusarahth-cmd.github.io/halaqat/').replace(/\/+$/, '');
     const params = new URLSearchParams();
     params.set('c', appData.center.centerCode);
     if (appData.center.name) params.set('pn', appData.center.name);
     if (circleLabel) params.set('cn', circleLabel);
     if (appData.center.organization) params.set('on', appData.center.organization);
-    const defUrl = (window.KatateebCloud && window.KatateebCloud.DEFAULT_CLOUD_URL) || '';
-    if (appData.center.cloudUrl && appData.center.cloudAnonKey && appData.center.cloudUrl !== defUrl) {
+    if (extraParams && typeof extraParams === 'object') {
+      Object.keys(extraParams).forEach((k) => {
+        if (extraParams[k]) params.set(k, extraParams[k]);
+      });
+    }
+    const isCustom = window.KatateebCloud && window.KatateebCloud.isCustomCloud
+      ? window.KatateebCloud.isCustomCloud(appData.center)
+      : (appData.center.cloudUrl && appData.center.cloudAnonKey && appData.center.cloudUrl !== ((window.KatateebCloud && window.KatateebCloud.DEFAULT_CLOUD_URL) || ''));
+    if (isCustom && appData.center.cloudUrl && appData.center.cloudAnonKey) {
       params.set('u', appData.center.cloudUrl);
       params.set('k', appData.center.cloudAnonKey);
     }
     return `${base}/?${params.toString()}`;
   }
+
+  function buildGuardianPortalMessage(phoneKey, fallbackPhone) {
+    const sons = getGuardianStudentsByPhoneKey(phoneKey);
+    const acc = ensureGuardianAccount(fallbackPhone || (sons[0] && sons[0].guardianPhone) || '');
+    if (!acc) return null;
+    const sonsLines = sons.map((s) => {
+      const cName = (getCircleById(s.circleId) || {}).name || 'غير مسند لحلقة';
+      return `• ${s.name} (${cName})`;
+    }).join('\n');
+    const url = buildMobilePortalUrl('', { role: 'parent' });
+    const sonsHeader = sons.length > 1 ? `أبنائكم الكرام:\n${sonsLines}` : `ابنكم: *${sons[0] ? sons[0].name : ''}* (${(getCircleById(sons[0] && sons[0].circleId) || {}).name || 'الحلقة'})`;
+    const msg = `السلام عليكم ورحمة الله وبركاته\nولي الأمر الفاضل، تم تجهيز *تطبيق بوابة ولي الأمر* الخاص بكم في *${appData.center.name}* لمتابعة ${sonsHeader}.\n\n📊 يمكنكم عبر التطبيق الاطلاع يومياً على: الحضور والتأخر والغياب والاستئذان، ودرجات الحفظ، ونقاط التميز والمجموع الكلي (للاطلاع فقط).\n\n📱 *رابط تطبيق ولي الأمر:*\n${url}\n\n🔑 *رمز المجمع:* ${appData.center.centerCode}\n🔐 *الرقم السري الخاص بولي الأمر:* ${acc.pin}\n\nبارك الله في أبنائكم ونفع بهم القرآن الكريم.`;
+    return { acc, sons, url, msg, phone: (sons[0] && sons[0].guardianPhone) || acc.phone || fallbackPhone };
+  }
+
+  window.showGuardianAccessModal = async function (studentId) {
+    const st = appData.students.find((s) => s.id === studentId);
+    if (!st || !st.guardianPhone) return showToast('لا يوجد رقم جوال لولي الأمر مسجل لهذا الطالب!', 'warning');
+    const phoneKey = normalizeGuardianPhone(st.guardianPhone);
+    const info = buildGuardianPortalMessage(phoneKey, st.guardianPhone);
+    if (!info) return;
+    saveData(true);
+    let qrHtml = '';
+    try {
+      if (window.electronAPI && window.electronAPI.generateQR) {
+        const res = await window.electronAPI.generateQR(info.url);
+        if (res && res.success) qrHtml = `<img src="${res.dataUrl}" style="width:180px;height:180px;border-radius:10px;border:2px solid #c4b5fd;margin:0.5rem auto;display:block;">`;
+      }
+    } catch (e) {}
+    const sonsBadges = info.sons.map((s) => `<span class="badge" style="background:#f5f3ff;color:#5b21b6;border:1px solid #c4b5fd;margin:2px;">${escapeHtml(s.name)}</span>`).join('');
+    document.getElementById('access-qr-title').textContent = `بيانات تطبيق ولي الأمر (${info.sons.length > 1 ? info.sons.length + ' أبناء في تطبيق واحد' : st.name})`;
+    document.getElementById('access-qr-body').innerHTML = `
+      ${qrHtml}
+      <div style="background:#f5f3ff;border:1.5px solid #c4b5fd;border-radius:0.85rem;padding:0.9rem;margin:0.8rem 0;text-align:right;">
+        <div style="margin-bottom:0.45rem;"><strong>الأبناء المرتبطون بهذا التطبيق:</strong><div style="margin-top:4px;">${sonsBadges}</div></div>
+        <div style="margin-bottom:0.35rem;"><strong>جوال ولي الأمر:</strong> <span dir="ltr">${escapeHtml(info.phone)}</span></div>
+        <div style="margin-bottom:0.35rem;"><strong>رمز المجمع:</strong> <code style="font-size:1rem;color:#4c1d95;font-weight:900;">${escapeHtml(appData.center.centerCode)}</code></div>
+        <div><strong>الرقم السري الخاص بولي الأمر:</strong> <code style="font-size:1.15rem;color:#6d28d9;font-weight:900;">${escapeHtml(info.acc.pin)}</code></div>
+      </div>
+      <div style="display:flex;gap:0.5rem;justify-content:center;flex-wrap:wrap;">
+        <button type="button" class="btn btn-sm btn-outline" onclick="copyTextQuick('${escapeHtml(info.url)}','تم نسخ رابط تطبيق ولي الأمر')">نسخ الرابط</button>
+        <button type="button" class="btn btn-sm btn-success" style="background:#6d28d9;border-color:#5b21b6;" onclick="sendGuardianLoginWhatsApp('${st.id}')"><i class="fab fa-whatsapp"></i> إرسال واتساب لولي الأمر</button>
+      </div>
+    `;
+    openModal('modal-access-qr');
+  };
+
+  window.sendGuardianLoginWhatsApp = function (studentId) {
+    const st = appData.students.find((s) => s.id === studentId);
+    if (!st || !st.guardianPhone) return showToast('لا يوجد رقم جوال مسجل لولي أمر هذا الطالب!', 'warning');
+    const phoneKey = normalizeGuardianPhone(st.guardianPhone);
+    const info = buildGuardianPortalMessage(phoneKey, st.guardianPhone);
+    if (!info) return;
+    saveData();
+    const sonsLabel = info.sons.map((s) => s.name).join('، ');
+    openWhatsAppPreviewModal({
+      kind: 'single_text',
+      phone: info.phone,
+      title: `معاينة رسالة تطبيق ولي الأمر — ${sonsLabel}`,
+      recipientsSummary: `ولي أمر: <strong>${escapeHtml(sonsLabel)}</strong> | الجوال: <span dir="ltr">${escapeHtml(info.phone)}</span> | الرقم السري: <strong>${escapeHtml(info.acc.pin)}</strong>`,
+      message: info.msg
+    });
+  };
+
+  window.sendAllGuardiansLoginWhatsApp = function () {
+    syncGuardianAccountsFromStudents(false);
+    const seen = new Map();
+    (appData.students || []).forEach((s) => {
+      const k = normalizeGuardianPhone(s.guardianPhone);
+      if (k && !seen.has(k)) seen.set(k, s.guardianPhone);
+    });
+    const keys = Array.from(seen.keys());
+    if (keys.length === 0) return showToast('لا يوجد طلاب مسجل لهم أرقام جوالات أولياء أمور!', 'warning');
+    const firstInfo = buildGuardianPortalMessage(keys[0], seen.get(keys[0]));
+    openWhatsAppPreviewModal({
+      kind: 'bulk_text',
+      title: `معاينة إرسال تطبيق ولي الأمر للجميع (${keys.length} ولي أمر)`,
+      recipientsSummary: `سيتم إرسال رابط التطبيق والرقم السري إلى <strong>${keys.length} ولي أمر</strong> (مع دمج الأبناء المشتركين في نفس الرقم تلقائياً في رسالة وتطبيق واحد).`,
+      message: firstInfo ? firstInfo.msg : '',
+      onConfirm: async () => {
+        for (let i = 0; i < keys.length; i++) {
+          const k = keys[i];
+          const info = buildGuardianPortalMessage(k, seen.get(k));
+          if (!info || !info.phone) continue;
+          const res = await sendWhatsAppSafe(info.phone, info.msg);
+          if (res && res.error === 'NOT_CONNECTED') break;
+          await new Promise((r) => setTimeout(r, 2000));
+        }
+      }
+    });
+  };
 
   window.showAccessQRModal = async function (type, id) {
     const person = type === 'supervisor'
@@ -3950,7 +4153,7 @@
           <div class="kpi-box"><span>إجمالي نقاط التميز</span><strong>${ranked.reduce((a, x) => a + x.exc.grandTotal, 0)}</strong></div>
         </div>
         <div class="sec-heading">أولاً: أوائل التميز الشامل</div>
-        <table><thead><tr><th>المركز</th><th>الطالب</th><th>الحلقة</th><th>نقاط الحضور</th><th>الحفظ</th><th>التحفيز (×5)</th><th>المجموع</th></tr></thead><tbody>
+        <table><thead><tr><th>المركز</th><th>الطالب</th><th>الحلقة</th><th>نقاط الحضور</th><th>الحفظ</th><th>نقاط التميز</th><th>المجموع</th></tr></thead><tbody>
           ${ranked.slice(0, 20).map((r, i) => `<tr><td>${i + 1}</td><td><strong>${escapeHtml(r.s.name)}</strong></td><td>${escapeHtml(r.cName)}</td><td>${r.exc.attendancePoints}</td><td>${r.exc.hifzPoints}</td><td>${r.exc.motivationPoints}</td><td class="gold-cell">${r.exc.grandTotal}</td></tr>`).join('') || '<tr><td colspan="7" style="text-align:center;">لا توجد بيانات</td></tr>'}
         </tbody></table>
         <div class="sec-heading">ثانياً: الطلاب الأكثر غياباً</div>
@@ -4161,7 +4364,7 @@
           <div class="kpi-box"><span>عدد الطلاب</span><strong>${list.length}</strong></div>
           <div class="kpi-box"><span>إجمالي نقاط التحفيز</span><strong>${list.reduce((a, x) => a + x.pts, 0)}</strong></div>
         </div>
-        <table><thead><tr><th>المركز</th><th>اسم الطالب</th><th>الحلقة</th><th>نقاط التحفيز (×5)</th></tr></thead><tbody>
+        <table><thead><tr><th>المركز</th><th>اسم الطالب</th><th>الحلقة</th><th>نقاط التميز</th></tr></thead><tbody>
           ${list.map((m, i) => `<tr><td>${i + 1}</td><td><strong>${escapeHtml(m.s.name)}</strong></td><td>${escapeHtml(m.cName)}</td><td class="gold-cell">${m.pts} نقطة</td></tr>`).join('') || '<tr><td colspan="4" style="text-align:center;">لا توجد بيانات</td></tr>'}
         </tbody></table>
       `;
@@ -4190,7 +4393,7 @@
           <div class="kpi-box"><span>نقاط التحفيز</span><strong>${list.reduce((a, x) => a + x.exc.motivationPoints, 0)}</strong></div>
           <div class="kpi-box"><span>الإجمالي العام</span><strong>${list.reduce((a, x) => a + x.exc.grandTotal, 0)}</strong></div>
         </div>
-        <table><thead><tr><th>المركز</th><th>اسم الطالب</th><th>الحلقة</th><th>نقاط الحضور</th><th>الحفظ (من 10)</th><th>التحفيز (×5)</th><th>المجموع الكلي</th><th>الغياب</th></tr></thead><tbody>
+        <table><thead><tr><th>المركز</th><th>اسم الطالب</th><th>الحلقة</th><th>نقاط الحضور</th><th>الحفظ (من 10)</th><th>نقاط التميز</th><th>المجموع الكلي</th><th>الغياب</th></tr></thead><tbody>
           ${list.map((m, i) => `<tr><td>${i + 1}</td><td><strong>${escapeHtml(m.s.name)}</strong></td><td>${escapeHtml(m.cName)}</td><td>${m.exc.attendancePoints}</td><td>${m.exc.hifzPoints}</td><td>${m.exc.motivationPoints}</td><td class="gold-cell">${m.exc.grandTotal}</td><td>${m.exc.absentDays}</td></tr>`).join('') || '<tr><td colspan="8" style="text-align:center;">لا توجد بيانات</td></tr>'}
         </tbody></table>
       `;
@@ -4237,7 +4440,7 @@
     }
 
     if (format === 'excel') {
-      const aoa = [['المركز', 'الطالب', 'الحلقة', 'أيام الحضور', 'نقاط الحضور', 'نقاط الحفظ (من 10)', 'نقاط التحفيز (×5)', 'التميز الكلي', 'الغياب'],
+      const aoa = [['المركز', 'الطالب', 'الحلقة', 'أيام الحضور', 'نقاط الحضور', 'نقاط الحفظ (من 10)', 'نقاط التميز', 'التميز الكلي', 'الغياب'],
         ...ranked.map((r, i) => [i + 1, r.student.name, r.circle, r.exc.attendedDays, r.exc.attendancePoints, r.exc.hifzPoints, r.exc.motivationPoints, r.exc.grandTotal, r.exc.absentDays])];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'كشف كتاتيب');
@@ -4251,7 +4454,7 @@
         <div class="kpi-box"><span>الفترة</span><strong>${fromDate || 'البداية'} ← ${toDate || todayStr()}</strong></div>
         <div class="kpi-box"><span>عدد الطلاب</span><strong>${ranked.length}</strong></div>
       </div>
-      <table><thead><tr><th>المركز</th><th>الطالب</th><th>الحلقة</th><th>نقاط الحضور</th><th>الحفظ</th><th>التحفيز (×5)</th><th>المجموع الكلي</th><th>الغياب</th></tr></thead><tbody>` +
+      <table><thead><tr><th>المركز</th><th>الطالب</th><th>الحلقة</th><th>نقاط الحضور</th><th>الحفظ</th><th>نقاط التميز</th><th>المجموع الكلي</th><th>الغياب</th></tr></thead><tbody>` +
       ranked.map((r, i) => `<tr><td>${i + 1}</td><td><strong>${escapeHtml(r.student.name)}</strong></td><td>${escapeHtml(r.circle)}</td><td>${r.exc.attendancePoints}</td><td>${r.exc.hifzPoints}</td><td>${r.exc.motivationPoints}</td><td class="gold-cell">${r.exc.grandTotal}</td><td>${r.exc.absentDays}</td></tr>`).join('') +
       `</tbody></table>`;
 
@@ -4282,6 +4485,12 @@
     document.getElementById('set-mobile-url').value = appData.center.mobileUrl || 'https://abusarahth-cmd.github.io/halaqat/';
     document.getElementById('set-cloud-url').value = appData.center.cloudUrl || '';
     document.getElementById('set-cloud-key').value = appData.center.cloudAnonKey || '';
+    const modeBadge = document.getElementById('settings-cloud-mode-badge');
+    if (modeBadge) {
+      const isCust = window.KatateebCloud && window.KatateebCloud.isCustomCloud && window.KatateebCloud.isCustomCloud(appData.center);
+      modeBadge.textContent = isCust ? 'سحابة خاصة مستقلة ✓' : 'السحابة الافتراضية المشتركة';
+      modeBadge.className = `badge ${isCust ? 'badge-gold' : 'badge-info'}`;
+    }
     document.getElementById('settings-last-sync-text').textContent = appData.center.lastSyncAt
       ? `آخر مزامنة ناجحة: ${new Date(appData.center.lastSyncAt).toLocaleString('ar-SA')}`
       : 'آخر مزامنة: لم تتم بعد';
@@ -4335,14 +4544,109 @@
   };
 
   window.saveCloudSettings = function () {
+    const prevUrl = appData.center.cloudUrl || '';
+    const prevKey = appData.center.cloudAnonKey || '';
     appData.center.mobileUrl = (document.getElementById('set-mobile-url').value || '').trim() || 'https://abusarahth-cmd.github.io/halaqat/';
     appData.center.cloudUrl = (document.getElementById('set-cloud-url').value || '').trim();
     appData.center.cloudAnonKey = (document.getElementById('set-cloud-key').value || '').trim();
+    if (appData.center.cloudUrl !== prevUrl || appData.center.cloudAnonKey !== prevKey) {
+      appData.center.lastSyncAt = null;
+      appData.center.clearedAt = {};
+    }
     saveData(true);
     renderSettingsTab();
     updateCloudStatusIndicators();
-    showToast('تم حفظ إعدادات السحابة', 'success');
+    showToast('تم حفظ إعدادات السحابة — جاري مزامنة جميع بياناتكم...', 'success');
     triggerCloudSync(true);
+  };
+
+  window.toggleCloudKeyVisibility = function () {
+    const inp = document.getElementById('set-cloud-key');
+    const ic = document.getElementById('cloud-key-eye-icon');
+    if (!inp) return;
+    const isPwd = inp.type === 'password';
+    inp.type = isPwd ? 'text' : 'password';
+    if (ic) ic.className = isPwd ? 'fas fa-eye-slash' : 'fas fa-eye';
+  };
+
+  window.testAndSaveCloudSettings = async function () {
+    const url = (document.getElementById('set-cloud-url').value || '').trim();
+    const key = (document.getElementById('set-cloud-key').value || '').trim();
+    const fb = document.getElementById('cloud-test-feedback');
+    if (fb) {
+      fb.style.display = 'block';
+      fb.style.background = '#eff6ff';
+      fb.style.color = '#1e40af';
+      fb.style.border = '1px solid #bfdbfe';
+      fb.textContent = '⏳ جاري اختبار الاتصال بالسحابة والتحقق من الجداول والدوال...';
+    }
+    if (!window.KatateebCloud || !window.KatateebCloud.testCloudConnection) {
+      return window.saveCloudSettings();
+    }
+    const res = await window.KatateebCloud.testCloudConnection(url, key);
+    if (fb) {
+      fb.style.display = 'block';
+      fb.style.background = res.ok ? '#ecfdf5' : '#fef2f2';
+      fb.style.color = res.ok ? '#065f46' : '#991b1b';
+      fb.style.border = res.ok ? '1px solid #86efac' : '1px solid #fecaca';
+      fb.textContent = res.message;
+    }
+    if (res.ok) {
+      window.saveCloudSettings();
+    } else {
+      showToast('لم يتم الحفظ: تحقق من رابط ومفتاح السحابة وكود التأسيس SQL', 'error');
+    }
+  };
+
+  window.resetToDefaultCloud = async function () {
+    if (!(await appConfirm('هل تريد إعادة البرنامج للعمل على السحابة الافتراضية المشتركة؟', 'استعادة السحابة الافتراضية'))) return;
+    appData.center.cloudUrl = (window.KatateebCloud && window.KatateebCloud.DEFAULT_CLOUD_URL) || '';
+    appData.center.cloudAnonKey = (window.KatateebCloud && window.KatateebCloud.DEFAULT_CLOUD_ANON_KEY) || '';
+    appData.center.lastSyncAt = null;
+    saveData(true);
+    renderSettingsTab();
+    updateCloudStatusIndicators();
+    const fb = document.getElementById('cloud-test-feedback');
+    if (fb) fb.style.display = 'none';
+    showToast('تمت العودة للسحابة الافتراضية بنجاح', 'success');
+    triggerCloudSync(true);
+  };
+
+  let cachedCloudSqlSchema = '';
+  async function loadCloudSqlSchemaText() {
+    if (cachedCloudSqlSchema) return cachedCloudSqlSchema;
+    try {
+      const res = await fetch('supabase-schema.sql');
+      if (res && res.ok) {
+        cachedCloudSqlSchema = await res.text();
+        return cachedCloudSqlSchema;
+      }
+    } catch (e) {}
+    return '-- تعذر تحميل ملف supabase-schema.sql تلقائياً، يمكنك نسخه من مجلد البرنامج.';
+  }
+
+  window.openCloudSetupGuideModal = async function () {
+    openModal('modal-cloud-guide');
+    const box = document.getElementById('cloud-schema-sql-box');
+    if (box) {
+      box.value = 'جاري تحميل كود التأسيس (SQL)...';
+      box.value = await loadCloudSqlSchemaText();
+    }
+  };
+
+  window.copyCloudSchemaSql = async function () {
+    const sql = await loadCloudSqlSchemaText();
+    copyTextQuick(sql, 'تم نسخ كود تأسيس السحابة (SQL) بالكامل ✓ — الصقه في SQL Editor داخل Supabase واضغط Run');
+  };
+
+  window.downloadCloudSchemaSql = async function () {
+    const sql = await loadCloudSqlSchemaText();
+    const blob = new Blob([sql], { type: 'text/sql;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'katateeb-supabase-schema.sql';
+    a.click();
+    showToast('تم تحميل ملف تأسيس السحابة (SQL) ✓', 'success');
   };
 
   window.copyMobilePortalLink = () => copyTextQuick(buildMobilePortalUrl(), 'تم نسخ رابط الجوال المربوط برمز المجمع');
@@ -4363,7 +4667,7 @@
   window.exportFullBackup = function () {
     const pkg = {
       backupFormat: 'katateeb_full_backup_v2',
-      appVersion: '17.0.0',
+      appVersion: '19.0.0',
       exportedAt: new Date().toISOString(),
       hijriDate: formatHijriDate(todayStr(), true),
       counts: {
@@ -4374,7 +4678,8 @@
         dailyLogs: (appData.dailyLogs || []).length,
         teacherLogs: (appData.teacherLogs || []).length,
         pointLogs: (appData.pointLogs || []).length,
-        pointCriteria: (appData.pointCriteria || []).length
+        pointCriteria: (appData.pointCriteria || []).length,
+        archives: (appData.archives || []).length
       },
       appData: appData
     };
@@ -4565,6 +4870,7 @@
     else if (activeId === 'tab-hifz') renderHifzTab();
     else if (activeId === 'tab-points') renderPointsTab();
     else if (activeId === 'tab-excellence') renderExcellenceTab();
+    else if (activeId === 'tab-excellence-rules') renderExcellenceRulesTab();
     else if (activeId === 'tab-reports') renderReportsTab();
     // تحديث نص آخر مزامنة في الإعدادات بدون إعادة رسم حقول الإدخال
     const lastSyncEl = document.getElementById('settings-last-sync-text');
@@ -4682,9 +4988,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '17.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 17';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v17';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '19.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 19';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v19';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -4712,7 +5018,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 17 (v17)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 19 (v19)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
@@ -4804,25 +5110,582 @@
   window.downloadAppUpdate = () => window.updaterAPI && window.updaterAPI.downloadUpdate();
   window.installAppUpdate = () => window.updaterAPI && window.updaterAPI.installUpdate();
 
-  window.updateSubscriptionUI = function () {
-    if (!window.LicenseGuard) return;
-    const st = window.LicenseGuard.evaluate();
-    const dev = document.getElementById('sub-device-id');
-    const badge = document.getElementById('sub-status-badge');
-    if (dev) dev.textContent = window.LicenseGuard.getDeviceId();
-    if (badge) {
-      if (st.isActivated) { badge.className = 'badge badge-success'; badge.textContent = 'نسخة مفعلة مدى الحياة ✓'; }
-      else if (st.isLocked) { badge.className = 'badge badge-danger'; badge.textContent = 'انتهت الفترة التجريبية'; }
-      else { badge.className = 'badge badge-warning'; badge.textContent = `فترة تجريبية — متبقي ${st.daysRemaining} أيام`; }
+  window.updateSubscriptionUI = function () {};
+  window.submitSubscriptionFromTab = function () {};
+
+  // =========================================================================
+  // 17. تبويب قواعد التميز (بديل الاشتراك — تنعكس مباشرة في البرنامج ولدى المعلمين)
+  // =========================================================================
+  window.renderExcellenceRulesTab = function () {
+    const tbody = document.getElementById('excellence-rules-tbody');
+    const cntBadge = document.getElementById('exc-rules-count-badge');
+    const rules = appData.pointCriteria || [];
+    if (cntBadge) cntBadge.textContent = `${rules.length} قاعدة تميز`;
+    if (!tbody) return;
+    if (rules.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="4" class="empty-state"><i class="fas fa-award"></i>لا توجد قواعد تميز بعد — أضف أول قاعدة من النموذج المجاور (مثال: تميز 1 — 10 نقاط).</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rules.map((r, idx) => `
+      <tr>
+        <td><strong>${idx + 1}</strong></td>
+        <td>
+          <input type="text" id="erule-name-${idx}" class="form-control" style="font-weight:800;" value="${escapeHtml(r.name || '')}" onchange="saveExcellenceRuleRow(${idx})">
+        </td>
+        <td>
+          <input type="number" id="erule-pts-${idx}" class="form-control" style="font-weight:900;text-align:center;color:#b45309;" min="1" max="1000" value="${Number(r.points) || 5}" onchange="saveExcellenceRuleRow(${idx})">
+        </td>
+        <td style="text-align:center;white-space:nowrap;">
+          <button type="button" class="btn btn-sm btn-primary" onclick="saveExcellenceRuleRow(${idx})" title="حفظ ومزامنة"><i class="fas fa-save"></i></button>
+          <button type="button" class="btn btn-sm btn-danger" onclick="deleteExcellenceRuleRow(${idx})" title="حذف القاعدة"><i class="fas fa-trash"></i></button>
+        </td>
+      </tr>
+    `).join('');
+  };
+
+  window.addExcellenceRuleFromTab = function () {
+    const nameEl = document.getElementById('rule-new-name');
+    const ptsEl = document.getElementById('rule-new-points');
+    const colEl = document.getElementById('rule-new-color');
+    const name = (nameEl && nameEl.value || '').trim();
+    const pts = parseInt((ptsEl && ptsEl.value) || '10', 10);
+    if (!name) return showToast('أدخل مسمى التميز (مثال: تميز 1)', 'warning');
+    if (isNaN(pts) || pts < 1) return showToast('أدخل عدد نقاط صحيح أكبر من صفر', 'warning');
+    appData.pointCriteria.push({
+      id: generateId('crit'),
+      name,
+      points: pts,
+      color: (colEl && colEl.value) || '#059669'
+    });
+    if (nameEl) nameEl.value = '';
+    saveData();
+    renderExcellenceRulesTab();
+    renderPointsTab();
+    showToast(`تمت إضافة قاعدة التميز «${name}» (+${pts} نقطة) وجاري عكسها لدى المعلمين ✓`, 'success');
+    triggerCloudSync(false);
+  };
+
+  window.saveExcellenceRuleRow = function (idx) {
+    const rule = appData.pointCriteria[idx];
+    if (!rule) return;
+    const nameEl = document.getElementById(`erule-name-${idx}`);
+    const ptsEl = document.getElementById(`erule-pts-${idx}`);
+    const name = (nameEl && nameEl.value || '').trim();
+    const pts = parseInt((ptsEl && ptsEl.value) || '0', 10);
+    if (!name) return showToast('مسمى التميز لا يمكن أن يكون فارغاً', 'warning');
+    if (isNaN(pts) || pts < 1) return showToast('عدد النقاط يجب أن يكون أكبر من صفر', 'warning');
+    rule.name = name;
+    rule.points = pts;
+    saveData();
+    renderPointsTab();
+    showToast(`تم تحديث «${name}» (+${pts} نقطة) ومزامنتها للمعلمين ✓`, 'success');
+    triggerCloudSync(false);
+  };
+
+  window.deleteExcellenceRuleRow = async function (idx) {
+    const rule = appData.pointCriteria[idx];
+    if (!rule) return;
+    if (!(await appConfirm(`هل تريد حذف قاعدة التميز «${rule.name}»؟ (النقاط الممنوحة سابقاً للطلاب لن تُحذف)`, 'حذف قاعدة تميز'))) return;
+    appData.pointCriteria.splice(idx, 1);
+    saveData();
+    renderExcellenceRulesTab();
+    renderPointsTab();
+    showToast('تم حذف قاعدة التميز وتحديث المعلمين', 'info');
+    triggerCloudSync(false);
+  };
+
+  window.resetDefaultExcellenceRules = async function () {
+    if (!(await appConfirm('استعادة قواعد التميز الافتراضية؟ (سيتم استبدال القائمة الحالية بالقواعد الافتراضية)', 'استعادة القواعد الافتراضية'))) return;
+    appData.pointCriteria = defaultCriteria();
+    saveData();
+    renderExcellenceRulesTab();
+    renderPointsTab();
+    showToast('تمت استعادة قواعد التميز الافتراضية ✓', 'success');
+    triggerCloudSync(false);
+  };
+
+  // =========================================================================
+  // 18. نظام الأرشيف الشامل (للمشرف العام فقط — حفظ، اطلاع، طباعة، إعادة آمنة)
+  // =========================================================================
+  let activeArchiveId = null;
+  let activeArchiveSubTab = 'dashboard';
+
+  function deepCloneJson(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function getArchivePeriodStats(fromDate, toDate) {
+    const daily = (appData.dailyLogs || []).filter((l) => l && l.date && l.date >= fromDate && l.date <= toDate);
+    const teacher = (appData.teacherLogs || []).filter((l) => l && l.date && l.date >= fromDate && l.date <= toDate);
+    const points = (appData.pointLogs || []).filter((p) => p && p.date && p.date >= fromDate && p.date <= toDate);
+    return { daily, teacher, points };
+  }
+
+  window.openCreateArchiveModal = function () {
+    if (currentSession.role !== 'admin') return showToast('حفظ الأرشيف متاح للمشرف العام فقط', 'warning');
+    const today = todayStr();
+    const dates = [];
+    (appData.dailyLogs || []).forEach((l) => { if (l && l.date) dates.push(l.date); });
+    (appData.teacherLogs || []).forEach((l) => { if (l && l.date) dates.push(l.date); });
+    (appData.pointLogs || []).forEach((p) => { if (p && p.date) dates.push(p.date); });
+    dates.sort();
+    const firstDate = dates.length > 0 ? dates[0] : today;
+    const lastDate = dates.length > 0 ? dates[dates.length - 1] : today;
+
+    const fromEl = document.getElementById('arch-from-date');
+    const toEl = document.getElementById('arch-to-date');
+    const titleEl = document.getElementById('arch-title-input');
+    const clearCb = document.getElementById('arch-clear-range-cb');
+    if (fromEl) fromEl.value = firstDate;
+    if (toEl) toEl.value = lastDate;
+    if (titleEl) titleEl.value = '';
+    if (clearCb) clearCb.checked = false;
+    updateArchiveCreatePreview();
+    openModal('modal-archive-create');
+  };
+
+  window.updateArchiveCreatePreview = function () {
+    const box = document.getElementById('arch-create-preview');
+    if (!box) return;
+    const fromDate = (document.getElementById('arch-from-date') || {}).value || '';
+    const toDate = (document.getElementById('arch-to-date') || {}).value || '';
+    if (!fromDate || !toDate) {
+      box.innerHTML = 'اختر تاريخ البداية وتاريخ النهاية لمعاينة السجلات المشمولة في الأرشيف.';
+      return;
+    }
+    if (fromDate > toDate) {
+      box.innerHTML = '<span style="color:#dc2626;">⚠️ تاريخ البداية يجب أن يكون قبل أو مساوياً لتاريخ النهاية!</span>';
+      return;
+    }
+    const st = getArchivePeriodStats(fromDate, toDate);
+    const activePtsCnt = st.points.filter((p) => !(typeof p.note === 'string' && p.note.startsWith('REV:'))).length;
+    box.innerHTML = `
+      <div>📅 الفترة المحددة: <strong>${escapeHtml(formatHijriDate(fromDate, false))}</strong> ← <strong>${escapeHtml(formatHijriDate(toDate, false))}</strong> (${fromDate} إلى ${toDate})</div>
+      <div>📊 السجلات المشمولة في الحفظ: <strong>${st.daily.length}</strong> سجل حضور وحفظ طلاب | <strong>${st.teacher.length}</strong> سجل حضور معلمين | <strong>${activePtsCnt}</strong> حركة نقاط تميز</div>
+      <div>🗂️ بالإضافة إلى نسخة كاملة من بيانات <strong>${appData.circles.length}</strong> حلقة، <strong>${appData.teachers.length}</strong> معلم، <strong>${appData.supervisors.length}</strong> مشرف، <strong>${appData.students.length}</strong> طالب.</div>
+    `;
+  };
+
+  window.confirmSaveToArchive = function () {
+    if (currentSession.role !== 'admin') return;
+    const fromDate = (document.getElementById('arch-from-date') || {}).value || '';
+    const toDate = (document.getElementById('arch-to-date') || {}).value || '';
+    const rawTitle = ((document.getElementById('arch-title-input') || {}).value || '').trim();
+    const shouldClearRange = Boolean((document.getElementById('arch-clear-range-cb') || {}).checked);
+    if (!fromDate || !toDate) return showToast('يرجى تحديد التاريخ (من - إلى)', 'warning');
+    if (fromDate > toDate) return showToast('تاريخ البداية يجب أن يسبق تاريخ النهاية', 'warning');
+
+    const period = getArchivePeriodStats(fromDate, toDate);
+    const title = rawTitle || `أرشيف الفترة (${formatHijriDate(fromDate, false)} إلى ${formatHijriDate(toDate, false)})`;
+    const archiveEntry = {
+      id: generateId('arch'),
+      title,
+      fromDate,
+      toDate,
+      savedAt: new Date().toISOString(),
+      centerSnapshot: {
+        name: appData.center.name || '',
+        organization: appData.center.organization || '',
+        generalSupervisor: appData.center.generalSupervisor || ''
+      },
+      circles: deepCloneJson(appData.circles || []),
+      teachers: deepCloneJson(appData.teachers || []),
+      supervisors: deepCloneJson(appData.supervisors || []),
+      students: deepCloneJson(appData.students || []),
+      pointCriteria: deepCloneJson(appData.pointCriteria || []),
+      dailyLogs: deepCloneJson(period.daily),
+      teacherLogs: deepCloneJson(period.teacher),
+      pointLogs: deepCloneJson(period.points)
+    };
+
+    if (!Array.isArray(appData.archives)) appData.archives = [];
+    appData.archives.unshift(archiveEntry);
+
+    if (shouldClearRange) {
+      appData.dailyLogs = (appData.dailyLogs || []).filter((l) => !l || !l.date || l.date < fromDate || l.date > toDate);
+      appData.teacherLogs = (appData.teacherLogs || []).filter((l) => !l || !l.date || l.date < fromDate || l.date > toDate);
+      appData.pointLogs = (appData.pointLogs || []).filter((p) => !p || !p.date || p.date < fromDate || p.date > toDate);
+    }
+
+    saveData();
+    closeModal('modal-archive-create');
+    activeArchiveId = archiveEntry.id;
+    activeArchiveSubTab = 'dashboard';
+    refreshAllUI();
+    switchTab('archive');
+    showToast(`تم حفظ «${title}» في الأرشيف بنجاح ✓`, 'success');
+  };
+
+  function calcArchiveStudentStats(arch, studentId) {
+    let present = 0, late = 0, absent = 0, excused = 0, attPts = 0, hifzTotal = 0, hifzDays = 0;
+    const seen = new Set();
+    (arch.dailyLogs || []).forEach((l) => {
+      if (!l || l.studentId !== studentId || !l.date || seen.has(l.date)) return;
+      seen.add(l.date);
+      if (l.status === 'present') present++;
+      else if (l.status === 'late') late++;
+      else if (l.status === 'absent') absent++;
+      else if (l.status === 'excused') excused++;
+      attPts += calcDayAttendancePoints(l);
+      const sc = extractHifzScore(l);
+      if (sc !== null) { hifzTotal += sc; hifzDays++; }
+    });
+    const allPts = arch.pointLogs || [];
+    const revoked = new Set();
+    allPts.forEach((p) => { if (p && typeof p.note === 'string' && p.note.startsWith('REV:')) revoked.add(p.note.slice(4)); });
+    const motivation = allPts.reduce((sum, p) => {
+      if (!p || p.studentId !== studentId) return sum;
+      if (typeof p.note === 'string' && p.note.startsWith('REV:')) return sum;
+      if (revoked.has(p.id)) return sum;
+      return sum + (Number(p.points) || 0);
+    }, 0);
+    return {
+      present, late, absent, excused,
+      attendedDays: present + late,
+      attPts,
+      hifzTotal,
+      hifzDays,
+      hifzAvg: hifzDays > 0 ? Math.round((hifzTotal / hifzDays) * 10) / 10 : 0,
+      motivation,
+      grandTotal: attPts + hifzTotal + motivation
+    };
+  }
+
+  function calcArchiveTeacherStats(arch, teacherId) {
+    let present = 0, late = 0, absent = 0, excused = 0;
+    const seen = new Set();
+    (arch.teacherLogs || []).forEach((l) => {
+      if (!l || l.teacherId !== teacherId || !l.date || seen.has(l.date)) return;
+      seen.add(l.date);
+      if (l.status === 'present') present++;
+      else if (l.status === 'late') late++;
+      else if (l.status === 'absent') absent++;
+      else if (l.status === 'excused') excused++;
+    });
+    return { present, late, absent, excused, attendedDays: present + late };
+  }
+
+  window.renderArchiveTab = function () {
+    const listWrap = document.getElementById('archives-list-container');
+    const cntBadge = document.getElementById('archives-count-badge');
+    const archives = appData.archives || [];
+    if (cntBadge) cntBadge.textContent = `${archives.length} أرشيف محفوظ`;
+    if (!listWrap) return;
+
+    if (archives.length === 0) {
+      listWrap.innerHTML = `
+        <div class="empty-state">
+          <i class="fas fa-box-open"></i>
+          لا توجد فترات محفوظة في الأرشيف بعد.<br>
+          اضغط زر <strong>«حفظ في الأرشيف»</strong> في الهيدر العلوي لتحديد الفترة الزمنية (من - إلى) وحفظ جميع التبويبات.
+        </div>
+      `;
+      const vc = document.getElementById('archive-viewer-card');
+      if (vc) vc.style.display = 'none';
+      return;
+    }
+
+    listWrap.innerHTML = archives.map((a) => {
+      const isSel = a.id === activeArchiveId;
+      const savedStr = a.savedAt ? new Date(a.savedAt).toLocaleString('ar-SA') : '';
+      return `
+        <div class="archive-card-item ${isSel ? 'selected' : ''}">
+          <div style="flex:1;min-width:250px;">
+            <div style="font-size:1rem;font-weight:900;color:var(--secondary);margin-bottom:4px;">
+              <i class="fas fa-archive" style="color:var(--gold);margin-left:5px;"></i>${escapeHtml(a.title)}
+            </div>
+            <div style="font-size:0.82rem;color:var(--text-muted);font-weight:700;display:flex;gap:12px;flex-wrap:wrap;">
+              <span><i class="fas fa-calendar-alt" style="color:var(--primary);"></i> الفترة: ${escapeHtml(formatHijriDate(a.fromDate, false))} ← ${escapeHtml(formatHijriDate(a.toDate, false))} (${escapeHtml(a.fromDate)} إلى ${escapeHtml(a.toDate)})</span>
+              <span><i class="fas fa-clock"></i> الحفظ: ${escapeHtml(savedStr)}</span>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">
+              <span class="badge badge-info">${(a.circles || []).length} حلقة</span>
+              <span class="badge badge-info">${(a.students || []).length} طالب</span>
+              <span class="badge badge-success">${(a.dailyLogs || []).length} سجل حضور وحفظ</span>
+              <span class="badge badge-gold">${(a.pointLogs || []).filter((p) => !(typeof p.note === 'string' && p.note.startsWith('REV:'))).length} حركة تميز</span>
+              <span class="badge badge-warning">${(a.teacherLogs || []).length} تحضير معلمين</span>
+            </div>
+          </div>
+          <div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="btn btn-sm btn-primary" onclick="viewArchive('${escapeHtml(a.id)}')"><i class="fas fa-eye"></i> استعراض</button>
+            <button type="button" class="btn btn-sm btn-outline" onclick="viewArchive('${escapeHtml(a.id)}'); printActiveArchiveView('full');"><i class="fas fa-print"></i> طباعة</button>
+            <button type="button" class="btn btn-sm btn-success" onclick="restoreArchiveToProgram('${escapeHtml(a.id)}')"><i class="fas fa-undo"></i> إعادة للبرنامج</button>
+            <button type="button" class="btn btn-sm btn-danger" onclick="deleteArchive('${escapeHtml(a.id)}')"><i class="fas fa-trash"></i></button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    if (activeArchiveId && archives.some((x) => x.id === activeArchiveId)) {
+      renderArchiveViewer();
+    } else {
+      const vc = document.getElementById('archive-viewer-card');
+      if (vc) vc.style.display = 'none';
     }
   };
 
-  window.submitSubscriptionFromTab = function () {
-    const code = (document.getElementById('sub-activation-input').value || '').trim();
-    const fb = document.getElementById('sub-feedback');
-    const res = window.LicenseGuard.activate(code);
-    if (fb) { fb.style.display = 'block'; fb.style.color = res.success ? '#047857' : '#dc2626'; fb.textContent = res.message; }
-    if (res.success) { document.getElementById('sub-activation-input').value = ''; window.updateSubscriptionUI(); }
+  window.viewArchive = function (archId) {
+    activeArchiveId = archId;
+    renderArchiveTab();
+    const vc = document.getElementById('archive-viewer-card');
+    if (vc) vc.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  window.closeArchiveViewer = function () {
+    activeArchiveId = null;
+    const vc = document.getElementById('archive-viewer-card');
+    if (vc) vc.style.display = 'none';
+    renderArchiveTab();
+  };
+
+  window.switchArchiveSubTab = function (sub) {
+    activeArchiveSubTab = sub;
+    document.querySelectorAll('#archive-subtabs-bar .archive-subtab-btn').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-arch-tab') === sub);
+    });
+    renderArchiveViewer();
+  };
+
+  function buildArchiveSubTabHtml(arch, sub) {
+    const cMap = new Map((arch.circles || []).map((c) => [c.id, c]));
+    const sMap = new Map((arch.students || []).map((s) => [s.id, s]));
+    const getCName = (cid) => (cMap.get(cid) || {}).name || 'غير مسند';
+    const ranked = (arch.students || []).map((s) => ({
+      s,
+      cName: getCName(s.circleId),
+      st: calcArchiveStudentStats(arch, s.id)
+    })).sort((a, b) => b.st.grandTotal - a.st.grandTotal || a.s.name.localeCompare(b.s.name, 'ar'));
+
+    if (sub === 'dashboard') {
+      const totGrand = ranked.reduce((acc, x) => acc + x.st.grandTotal, 0);
+      const totPres = ranked.reduce((acc, x) => acc + x.st.present, 0);
+      const totAbs = ranked.reduce((acc, x) => acc + x.st.absent, 0);
+      return `
+        <div class="kpi-strip" style="display:grid;grid-template-columns:repeat(4,1fr);gap:0.75rem;margin-bottom:1rem;">
+          <div class="stat-card"><div class="stat-info"><h4>الحلقات / المعلمون</h4><div class="val">${(arch.circles || []).length} / ${(arch.teachers || []).length}</div></div></div>
+          <div class="stat-card info"><div class="stat-info"><h4>إجمالي الطلاب</h4><div class="val">${(arch.students || []).length}</div></div></div>
+          <div class="stat-card"><div class="stat-info"><h4>حضور / غياب الفترة</h4><div class="val">${totPres} / ${totAbs}</div></div></div>
+          <div class="stat-card gold"><div class="stat-info"><h4>إجمالي نقاط التميز</h4><div class="val">${totGrand}</div></div></div>
+        </div>
+        <h4 style="margin-bottom:0.5rem;color:var(--secondary);">أوائل التميز الشامل خلال الفترة المؤرشفة</h4>
+        <div class="table-responsive"><table>
+          <thead><tr><th>المركز</th><th>الطالب</th><th>الحلقة</th><th>نقاط الحضور</th><th>نقاط الحفظ</th><th>نقاط التميز</th><th>المجموع الكلي</th></tr></thead>
+          <tbody>${ranked.slice(0, 20).map((r, i) => `<tr><td>${i + 1}</td><td><strong>${escapeHtml(r.s.name)}</strong></td><td>${escapeHtml(r.cName)}</td><td>${r.st.attPts}</td><td>${r.st.hifzTotal}</td><td>${r.st.motivation}</td><td class="gold-cell"><strong>${r.st.grandTotal}</strong></td></tr>`).join('') || '<tr><td colspan="7" style="text-align:center;">لا توجد بيانات</td></tr>'}</tbody>
+        </table></div>
+      `;
+    }
+
+    if (sub === 'circles') {
+      const cRows = (arch.circles || []).map((c, i) => {
+        const tch = (arch.teachers || []).find((t) => Array.isArray(t.circleIds) ? t.circleIds.includes(c.id) : t.circleId === c.id);
+        const cnt = (arch.students || []).filter((s) => s.circleId === c.id).length;
+        return `<tr><td>${i + 1}</td><td><strong>${escapeHtml(c.name)}</strong></td><td>${escapeHtml(c.period || 'العصر')}</td><td>${escapeHtml(c.location || '---')}</td><td>${escapeHtml(tch ? tch.name : '---')}</td><td>${cnt}</td></tr>`;
+      }).join('');
+      const tRows = (arch.teachers || []).map((t, i) => {
+        const cIds = Array.isArray(t.circleIds) ? t.circleIds : (t.circleId ? [t.circleId] : []);
+        const cNames = cIds.map(getCName).join('، ') || '---';
+        return `<tr><td>${i + 1}</td><td><strong>${escapeHtml(t.name)}</strong></td><td dir="ltr">${escapeHtml(t.phone || '---')}</td><td>${escapeHtml(cNames)}</td></tr>`;
+      }).join('');
+      return `
+        <h4 style="margin-bottom:0.5rem;color:var(--secondary);">الحلقات (${(arch.circles || []).length})</h4>
+        <div class="table-responsive" style="margin-bottom:1rem;"><table>
+          <thead><tr><th>#</th><th>اسم الحلقة</th><th>الفترة</th><th>الموقع</th><th>المعلم</th><th>الطلاب</th></tr></thead>
+          <tbody>${cRows || '<tr><td colspan="6" style="text-align:center;">لا توجد حلقات</td></tr>'}</tbody>
+        </table></div>
+        <h4 style="margin-bottom:0.5rem;color:var(--secondary);">المعلمون (${(arch.teachers || []).length})</h4>
+        <div class="table-responsive"><table>
+          <thead><tr><th>#</th><th>اسم المعلم</th><th>الجوال</th><th>الحلقات المسندة</th></tr></thead>
+          <tbody>${tRows || '<tr><td colspan="4" style="text-align:center;">لا يوجد معلمون</td></tr>'}</tbody>
+        </table></div>
+      `;
+    }
+
+    if (sub === 'supervisors') {
+      const rows = (arch.supervisors || []).map((s, i) => {
+        const assigned = (!s.circleIds || s.circleIds.length === 0) ? 'جميع الحلقات' : s.circleIds.map(getCName).join('، ');
+        return `<tr><td>${i + 1}</td><td><strong>${escapeHtml(s.name)}</strong></td><td dir="ltr">${escapeHtml(s.phone || '---')}</td><td>${escapeHtml(assigned)}</td></tr>`;
+      }).join('');
+      return `<div class="table-responsive"><table>
+        <thead><tr><th>#</th><th>اسم المشرف</th><th>رقم الجوال</th><th>الحلقات المسندة</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="4" style="text-align:center;">لا يوجد مشرفون</td></tr>'}</tbody>
+      </table></div>`;
+    }
+
+    if (sub === 'students') {
+      const rows = ranked.map((r, i) => `
+        <tr><td>${i + 1}</td><td><strong>${escapeHtml(r.s.name)}</strong></td><td dir="ltr">${escapeHtml(r.s.nationalId || '---')}</td><td dir="ltr">${escapeHtml(r.s.guardianPhone || '---')}</td><td>${escapeHtml(r.cName)}</td><td class="gold-cell"><strong>${r.st.grandTotal}</strong></td><td>${r.st.absent}</td></tr>
+      `).join('');
+      return `<div class="table-responsive"><table>
+        <thead><tr><th>#</th><th>اسم الطالب</th><th>الهوية</th><th>جوال ولي الأمر</th><th>الحلقة</th><th>التميز الكلي</th><th>الغياب</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="7" style="text-align:center;">لا يوجد طلاب</td></tr>'}</tbody>
+      </table></div>`;
+    }
+
+    if (sub === 'attendance') {
+      const rows = ranked.map((r, i) => `
+        <tr><td>${i + 1}</td><td><strong>${escapeHtml(r.s.name)}</strong></td><td>${escapeHtml(r.cName)}</td><td>${r.st.present}</td><td>${r.st.late}</td><td>${r.st.excused}</td><td>${r.st.absent}</td><td class="gold-cell"><strong>${r.st.attPts}</strong></td></tr>
+      `).join('');
+      return `<div class="table-responsive"><table>
+        <thead><tr><th>#</th><th>الطالب</th><th>الحلقة</th><th>حضور</th><th>تأخر</th><th>استئذان</th><th>غياب</th><th>نقاط الحضور</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="8" style="text-align:center;">لا توجد سجلات حضور</td></tr>'}</tbody>
+      </table></div>`;
+    }
+
+    if (sub === 'teachers_att') {
+      const rows = (arch.teachers || []).map((t, i) => {
+        const ts = calcArchiveTeacherStats(arch, t.id);
+        const cIds = Array.isArray(t.circleIds) ? t.circleIds : (t.circleId ? [t.circleId] : []);
+        const cNames = cIds.map(getCName).join('، ') || '---';
+        return `<tr><td>${i + 1}</td><td><strong>${escapeHtml(t.name)}</strong></td><td>${escapeHtml(cNames)}</td><td>${ts.present}</td><td>${ts.late}</td><td>${ts.excused}</td><td>${ts.absent}</td></tr>`;
+      }).join('');
+      return `<div class="table-responsive"><table>
+        <thead><tr><th>#</th><th>المعلم</th><th>الحلقة</th><th>حضور</th><th>تأخر</th><th>استئذان</th><th>غياب</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="7" style="text-align:center;">لا توجد سجلات حضور معلمين</td></tr>'}</tbody>
+      </table></div>`;
+    }
+
+    if (sub === 'hifz') {
+      const byHifz = ranked.slice().sort((a, b) => b.st.hifzTotal - a.st.hifzTotal);
+      const rows = byHifz.map((r, i) => `
+        <tr><td>${i + 1}</td><td><strong>${escapeHtml(r.s.name)}</strong></td><td>${escapeHtml(r.cName)}</td><td>${r.st.hifzDays}</td><td class="gold-cell"><strong>${r.st.hifzTotal}</strong></td><td>${r.st.hifzAvg} / 10</td></tr>
+      `).join('');
+      return `<div class="table-responsive"><table>
+        <thead><tr><th>المركز</th><th>الطالب</th><th>الحلقة</th><th>أيام التسميع</th><th>مجموع درجات الحفظ</th><th>المتوسط</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="6" style="text-align:center;">لا توجد درجات حفظ</td></tr>'}</tbody>
+      </table></div>`;
+    }
+
+    if (sub === 'points') {
+      const allPts = arch.pointLogs || [];
+      const revoked = new Set();
+      allPts.forEach((p) => { if (p && typeof p.note === 'string' && p.note.startsWith('REV:')) revoked.add(p.note.slice(4)); });
+      const activePts = allPts.filter((p) => p && !(typeof p.note === 'string' && p.note.startsWith('REV:')) && !revoked.has(p.id))
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const rows = activePts.map((p, i) => {
+        const st = sMap.get(p.studentId);
+        return `<tr><td>${i + 1}</td><td>${escapeHtml(formatHijriDate(p.date, true))}</td><td><strong>${escapeHtml(st ? st.name : '---')}</strong></td><td>${escapeHtml(getCName(p.circleId))}</td><td>${escapeHtml(p.criteriaName || p.note || 'تميز')}</td><td class="gold-cell"><strong>+${Number(p.points) || 0}</strong></td><td>${escapeHtml(p.recordedBy || '---')}</td></tr>`;
+      }).join('');
+      return `<div class="table-responsive"><table>
+        <thead><tr><th>#</th><th>التاريخ</th><th>الطالب</th><th>الحلقة</th><th>قاعدة التميز</th><th>النقاط</th><th>بواسطة</th></tr></thead>
+        <tbody>${rows || '<tr><td colspan="7" style="text-align:center;">لا توجد حركات نقاط تميز</td></tr>'}</tbody>
+      </table></div>`;
+    }
+
+    // excellence
+    const rows = ranked.map((r, i) => `
+      <tr><td>${i + 1}</td><td><strong>${escapeHtml(r.s.name)}</strong></td><td>${escapeHtml(r.cName)}</td><td>${r.st.attPts}</td><td>${r.st.hifzTotal}</td><td>${r.st.motivation}</td><td class="gold-cell"><strong>${r.st.grandTotal}</strong></td><td>${r.st.absent}</td></tr>
+    `).join('');
+    return `<div class="table-responsive"><table>
+      <thead><tr><th>المركز</th><th>الطالب</th><th>الحلقة</th><th>نقاط الحضور</th><th>الحفظ</th><th>نقاط التميز</th><th>المجموع الكلي</th><th>الغياب</th></tr></thead>
+      <tbody>${rows || '<tr><td colspan="8" style="text-align:center;">لا توجد بيانات</td></tr>'}</tbody>
+    </table></div>`;
+  }
+
+  function renderArchiveViewer() {
+    const arch = (appData.archives || []).find((a) => a.id === activeArchiveId);
+    const vc = document.getElementById('archive-viewer-card');
+    if (!arch || !vc) { if (vc) vc.style.display = 'none'; return; }
+    vc.style.display = 'block';
+    const tEl = document.getElementById('arch-view-title');
+    const sEl = document.getElementById('arch-view-subtitle');
+    if (tEl) tEl.innerHTML = `<i class="fas fa-archive" style="color:var(--gold);"></i> ${escapeHtml(arch.title)}`;
+    if (sEl) sEl.textContent = `الفترة: ${formatHijriDate(arch.fromDate, false)} ← ${formatHijriDate(arch.toDate, false)} (${arch.fromDate} إلى ${arch.toDate})`;
+    document.querySelectorAll('#archive-subtabs-bar .archive-subtab-btn').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-arch-tab') === activeArchiveSubTab);
+    });
+    const content = document.getElementById('archive-viewer-content');
+    if (content) content.innerHTML = buildArchiveSubTabHtml(arch, activeArchiveSubTab);
+  }
+
+  window.printActiveArchiveView = function (mode) {
+    const arch = (appData.archives || []).find((a) => a.id === activeArchiveId);
+    if (!arch) return;
+    const subLabels = {
+      dashboard: 'لوحة المؤشرات',
+      circles: 'الحلقات والمعلمون',
+      supervisors: 'مشرفو الحلقات',
+      students: 'بيانات الطلاب',
+      attendance: 'حركة حضور الطلاب',
+      teachers_att: 'حضور المعلمين',
+      hifz: 'الحفظ (من 10)',
+      points: 'نقاط التميز',
+      excellence: 'التميز الشامل'
+    };
+    const periodHeader = `<div class="kpi-strip"><div class="kpi-box"><span>عنوان الأرشيف</span><strong>${escapeHtml(arch.title)}</strong></div><div class="kpi-box"><span>الفترة الزمنية</span><strong>${escapeHtml(formatHijriDate(arch.fromDate, false))} ← ${escapeHtml(formatHijriDate(arch.toDate, false))}</strong></div></div>`;
+    if (mode === 'full') {
+      const order = ['excellence', 'attendance', 'teachers_att', 'hifz', 'points', 'circles', 'supervisors'];
+      const body = periodHeader + order.map((k) => `<div class="sec-heading">${subLabels[k]}</div>${buildArchiveSubTabHtml(arch, k)}`).join('');
+      return openPrintPreview(`الأرشيف الشامل — ${arch.title}`, body, `أرشيف_شامل_${arch.fromDate}_${arch.toDate}`, true);
+    }
+    const label = subLabels[activeArchiveSubTab] || 'الأرشيف';
+    const body = periodHeader + buildArchiveSubTabHtml(arch, activeArchiveSubTab);
+    return openPrintPreview(`الأرشيف (${label}) — ${arch.title}`, body, `أرشيف_${activeArchiveSubTab}_${arch.fromDate}_${arch.toDate}`, true);
+  };
+
+  window.restoreActiveArchive = function () {
+    if (activeArchiveId) window.restoreArchiveToProgram(activeArchiveId);
+  };
+
+  window.restoreArchiveToProgram = async function (archId) {
+    if (currentSession.role !== 'admin') return showToast('استعادة الأرشيف متاحة للمشرف العام فقط', 'warning');
+    const arch = (appData.archives || []).find((a) => a.id === archId);
+    if (!arch) return;
+    const ok = await appConfirm(
+      `هل تريد إعادة بيانات «${arch.title}» (${arch.fromDate} ← ${arch.toDate}) إلى البرنامج؟\n✅ تنبيه أمان: ستبقى جميع البيانات المسجلة قبل تاريخ ${arch.fromDate} وبعد تاريخ ${arch.toDate} سليمة تماماً دون أي تعديل أو تأثر.`,
+      'إعادة الأرشيف إلى البرنامج'
+    );
+    if (!ok) return;
+
+    const fromDate = arch.fromDate;
+    const toDate = arch.toDate;
+
+    // 1. استعادة الكيانات المفقودة فقط (دون حذف أو تعديل البيانات الحالية)
+    const mergeMissingById = (targetArr, sourceArr) => {
+      const existingIds = new Set((targetArr || []).map((x) => x && x.id));
+      (sourceArr || []).forEach((item) => {
+        if (item && item.id && !existingIds.has(item.id)) {
+          targetArr.push(deepCloneJson(item));
+          existingIds.add(item.id);
+        }
+      });
+    };
+    mergeMissingById(appData.circles, arch.circles);
+    mergeMissingById(appData.teachers, arch.teachers);
+    mergeMissingById(appData.supervisors, arch.supervisors);
+    mergeMissingById(appData.students, arch.students);
+    mergeMissingById(appData.pointCriteria, arch.pointCriteria);
+    syncGuardianAccountsFromStudents(true);
+
+    // 2. الحفاظ الكامل على كل ما قبل fromDate وما بعد toDate، وإعادة سجلات الفترة المؤرشفة بدقة
+    const nowIso = new Date().toISOString();
+    const keepOutsideRange = (arr) => (arr || []).filter((x) => !x || !x.date || x.date < fromDate || x.date > toDate);
+
+    const restoredDaily = deepCloneJson(arch.dailyLogs || []).map((l) => Object.assign({}, l, { updatedAt: nowIso }));
+    const restoredTeacher = deepCloneJson(arch.teacherLogs || []).map((l) => Object.assign({}, l, { updatedAt: nowIso }));
+    const restoredPoints = deepCloneJson(arch.pointLogs || []);
+
+    appData.dailyLogs = deduplicateDailyLogs(keepOutsideRange(appData.dailyLogs).concat(restoredDaily), appData.students);
+    appData.teacherLogs = keepOutsideRange(appData.teacherLogs).concat(restoredTeacher);
+    appData.pointLogs = keepOutsideRange(appData.pointLogs).concat(restoredPoints);
+
+    // إعادة ضبط طوابع المسح لضمان صعود البيانات المستعادة إلى السحابة
+    appData.center.clearedAt = {};
+    saveData(true);
+    refreshAllUI();
+    showToast(`تمت إعادة بيانات الفترة (${arch.fromDate} إلى ${arch.toDate}) إلى البرنامج بنجاح دون المساس بما قبلها أو بعدها ✓`, 'success');
+    triggerCloudSync(true);
+  };
+
+  window.deleteArchive = async function (archId) {
+    if (currentSession.role !== 'admin') return;
+    const arch = (appData.archives || []).find((a) => a.id === archId);
+    if (!arch) return;
+    if (!(await appConfirm(`هل تريد حذف الأرشيف «${arch.title}» من قائمة الأرشيف فقط؟ (لن تتأثر بيانات البرنامج النشطة)`, 'حذف من الأرشيف'))) return;
+    appData.archives = (appData.archives || []).filter((a) => a.id !== archId);
+    if (activeArchiveId === archId) activeArchiveId = null;
+    saveData(true);
+    renderArchiveTab();
+    showToast('تم حذف الأرشيف بنجاح', 'info');
   };
 
   document.addEventListener('DOMContentLoaded', () => {

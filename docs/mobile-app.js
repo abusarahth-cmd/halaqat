@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION_LABEL = 'الإصدار 17 (v17)';
+  const APP_VERSION_LABEL = 'الإصدار 19 (v19)';
   const SESSION_KEY = 'katateeb_mobile_session_v1';
   const SAVED_CREDS_KEY = 'katateeb_mobile_saved_creds_v1';
   const PENDING_KEY = 'katateeb_mobile_pending_v1';
@@ -23,10 +23,70 @@
   let session = null;
   let pending = { dailyLogs: [], pointLogs: [] };
   let activeTab = 'attendance';
+  let selectedParentStudentId = 'all';
   let isSyncing = false;
   let editingPointStudentId = null;
   let pendingMobileRender = false;
   let mobileSyncInterval = null;
+
+  function normalizePhoneKey(raw) {
+    if (!raw) return '';
+    const ar = '٠١٢٣٤٥٦٧٨٩';
+    const fa = '۰۱۲۳۴۵۶۷۸۹';
+    let s = String(raw).trim();
+    let out = '';
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      const ai = ar.indexOf(ch);
+      if (ai >= 0) { out += String(ai); continue; }
+      const fi = fa.indexOf(ch);
+      if (fi >= 0) { out += String(fi); continue; }
+      if (ch >= '0' && ch <= '9') out += ch;
+    }
+    if (out.startsWith('00')) out = out.slice(2);
+    if (out.length >= 9) return out.slice(-9);
+    return out;
+  }
+
+  function detectAndFilterParentResponse(res) {
+    if (!res) return { isParent: false, parentPhoneKey: '', students: [], dailyLogs: [], pointLogs: [] };
+    const uName = String(res.userName || '');
+    const isParent = res.role === 'parent' || uName.includes('PARENT_PORTAL|');
+    if (!isParent) {
+      return {
+        isParent: false,
+        parentPhoneKey: '',
+        students: res.students || [],
+        dailyLogs: res.dailyLogs || [],
+        pointLogs: res.pointLogs || []
+      };
+    }
+    let phoneKey = String(res.parentPhoneKey || '').trim();
+    if (!phoneKey && uName.includes('PARENT_PORTAL|')) {
+      phoneKey = uName.split('PARENT_PORTAL|')[1].trim();
+    }
+    const allStds = Array.isArray(res.students) ? res.students : [];
+    const parentsMeta = (res.centerMeta && Array.isArray(res.centerMeta.parentsMeta)) ? res.centerMeta.parentsMeta : [];
+    const metaEntry = parentsMeta.find((x) => x && x.phoneKey === phoneKey);
+    const metaIds = metaEntry && Array.isArray(metaEntry.studentIds) ? new Set(metaEntry.studentIds) : null;
+
+    const myStudents = allStds.filter((s) => {
+      if (!s || !s.id) return false;
+      if (metaIds && metaIds.has(s.id)) return true;
+      if (phoneKey && normalizePhoneKey(s.guardianPhone) === phoneKey) return true;
+      return res.role === 'parent' && !phoneKey;
+    });
+    const myStdIds = new Set(myStudents.map((s) => s.id));
+    const myDaily = (res.dailyLogs || []).filter((l) => l && !isTeacherAttRow(l) && myStdIds.has(l.studentId));
+    const myPoints = (res.pointLogs || []).filter((p) => p && myStdIds.has(p.studentId));
+    return {
+      isParent: true,
+      parentPhoneKey: phoneKey,
+      students: myStudents,
+      dailyLogs: myDaily,
+      pointLogs: myPoints
+    };
+  }
 
   function todayStr() {
     const d = new Date();
@@ -360,18 +420,26 @@
   function parseQueryParams() {
     const q = new URLSearchParams(window.location.search);
     const c = q.get('c'), u = q.get('u'), k = q.get('k'), p = q.get('p');
-    const pn = q.get('pn'), cn = q.get('cn'), on = q.get('on');
+    const pn = q.get('pn'), cn = q.get('cn'), on = q.get('on'), roleHint = q.get('role');
     if (u && k) saveCloudCfg(u, k);
     if (c) document.getElementById('inp-center-code').value = c.toUpperCase();
     if (p) document.getElementById('inp-pin').value = p;
 
+    const loginView = document.getElementById('login-view');
+    const btnLogin = document.getElementById('btn-login');
+    const subEl = document.getElementById('login-circles-subtitle');
+    if (roleHint === 'parent') {
+      if (loginView) loginView.classList.add('login-parent-theme');
+      if (subEl && !on) subEl.textContent = 'بوابة ولي الأمر — متابعة الحضور والحفظ والتميز';
+      if (btnLogin) btnLogin.innerHTML = '<i class="fas fa-sign-in-alt"></i> دخول إلى ملف أبنائي';
+    }
+
     // إذا جاء اسم البرنامج واسم الحلقة واسم الحلقات من رابط الواتساب المرسل من المشرف، نعرضها فوراً حتى قبل أول تسجيل دخول
     if (pn || cn || on) {
-      const urlTitle = (pn && cn) ? `${pn} — ${cn}` : (pn || cn || 'برنامج حلقات التحفيظ');
+      const urlTitle = (pn && cn && roleHint !== 'parent') ? `${pn} — ${cn}` : (pn || cn || 'برنامج حلقات التحفيظ');
       const titleEl = document.getElementById('login-program-title');
-      const subEl = document.getElementById('login-circles-subtitle');
       if (titleEl) { titleEl.textContent = urlTitle; document.title = urlTitle; }
-      if (subEl && on) subEl.textContent = on;
+      if (subEl && on) subEl.textContent = roleHint === 'parent' ? `${on} — بوابة ولي الأمر` : on;
       const existing = loadSavedCreds() || {};
       localStorage.setItem(SAVED_CREDS_KEY, JSON.stringify(Object.assign({}, existing, {
         centerCode: c ? c.toUpperCase() : (existing.centerCode || ''),
@@ -408,18 +476,22 @@
     try {
       const res = await callRpc(cfg.url, cfg.key, 'ktb_mobile_login', { p_center_code: centerCode, p_pin: pin });
       if (!res || res.ok === false) throw new Error((res && res.error) || 'رمز المجمع أو الرقم السري غير صحيح');
-      const split = splitRemoteDailyAndTeacherLogs(res.dailyLogs || [], res.centerMeta || {});
+      const parentCheck = detectAndFilterParentResponse(res);
+      const effectiveRole = parentCheck.isParent ? 'parent' : res.role;
+      const effectiveUserName = parentCheck.isParent ? 'ولي الأمر' : res.userName;
+      const split = splitRemoteDailyAndTeacherLogs(parentCheck.dailyLogs, res.centerMeta || {});
       const circlesList = res.circles || [];
       session = {
         centerCode,
         pin,
-        role: res.role,
-        userName: res.userName,
+        role: effectiveRole,
+        parentPhoneKey: parentCheck.parentPhoneKey || '',
+        userName: effectiveUserName,
         centerMeta: res.centerMeta || {},
         circles: circlesList,
-        teachers: extractTeachersForSession(res.centerMeta || {}, circlesList),
-        students: res.students || [],
-        criteria: (res.centerMeta && res.centerMeta.pointCriteria) || [
+        teachers: parentCheck.isParent ? [] : extractTeachersForSession(res.centerMeta || {}, circlesList),
+        students: parentCheck.students,
+        criteria: (res.centerMeta && Array.isArray(res.centerMeta.pointCriteria) && res.centerMeta.pointCriteria.length > 0) ? res.centerMeta.pointCriteria : [
           { id: 'c_discipline', name: 'الانضباط والحضور المبكر', points: 5 },
           { id: 'c_tajweed', name: 'جودة التلاوة والأداء', points: 5 },
           { id: 'c_morals', name: 'الانضباط الأخلاقي والأدب', points: 5 },
@@ -427,12 +499,16 @@
           { id: 'c_initiative', name: 'المبادرة والتميز', points: 5 }
         ],
         dailyLogs: split.studentLogs,
-        teacherLogs: split.teacherLogs,
-        pointLogs: (res.pointLogs || []).filter((p) => !isBeforeClearCutoff(p && p.createdAt, res.centerMeta && res.centerMeta.clearedAt && res.centerMeta.clearedAt.all, res.centerMeta && res.centerMeta.clearedAt && res.centerMeta.clearedAt.pointLogs)),
+        teacherLogs: parentCheck.isParent ? [] : split.teacherLogs,
+        pointLogs: parentCheck.pointLogs.filter((p) => !isBeforeClearCutoff(p && p.createdAt, res.centerMeta && res.centerMeta.clearedAt && res.centerMeta.clearedAt.all, res.centerMeta && res.centerMeta.clearedAt && res.centerMeta.clearedAt.pointLogs)),
         lastSyncAt: res.serverTime || new Date().toISOString()
       };
+      if (effectiveRole === 'parent') {
+        pending = { dailyLogs: [], pointLogs: [] };
+        selectedParentStudentId = session.students.length === 1 ? session.students[0].id : 'all';
+      }
       persistLocal();
-      const progTitle = session.role === 'supervisor'
+      const progTitle = (session.role === 'supervisor' || session.role === 'parent')
         ? ((session.centerMeta && session.centerMeta.name) || 'برنامج حلقات التحفيظ')
         : buildRoleProgramTitle(session.centerMeta && session.centerMeta.name, session.circles);
       const circlesOrgName = (session.centerMeta && session.centerMeta.organization) || '';
@@ -441,8 +517,8 @@
         localStorage.setItem(SAVED_CREDS_KEY, JSON.stringify({
           centerCode,
           pin,
-          userName: res.userName || '',
-          role: res.role || '',
+          userName: effectiveUserName || '',
+          role: effectiveRole || '',
           programTitle: progTitle,
           circlesOrgName: circlesOrgName,
           logo: (session.centerMeta && session.centerMeta.logo) || ''
@@ -464,24 +540,30 @@
   function applyMobileHeaderBranding() {
     if (!session) return;
     const isSup = session.role === 'supervisor';
+    const isParent = session.role === 'parent';
     document.body.classList.toggle('role-supervisor', isSup);
+    document.body.classList.toggle('role-parent', isParent);
     const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (metaTheme) metaTheme.setAttribute('content', isSup ? '#1e3a8a' : '#064e3b');
+    if (metaTheme) metaTheme.setAttribute('content', isParent ? '#4c1d95' : isSup ? '#1e3a8a' : '#064e3b');
 
     const progName = ((session.centerMeta && session.centerMeta.name) || 'برنامج حلقات التحفيظ').trim();
     const circlesOrgName = ((session.centerMeta && session.centerMeta.organization) || '').trim();
     const cleanUserName = String(session.userName || '').replace(/^(المشرف|المعلم)\s*:\s*/u, '').trim();
 
-    // لمشرف الحلقات: لا نعرض أسماء الحلقات في الهيدر، بل نعرض اسم البرنامج واسم الحلقات بشكل أنيق ونُظهر اسم المشرف بوضوح
-    const headerTitle = isSup ? progName : buildRoleProgramTitle(progName, session.circles);
-    document.title = headerTitle;
+    const headerTitle = (isSup || isParent) ? progName : buildRoleProgramTitle(progName, session.circles);
+    document.title = isParent ? `${progName} — بوابة ولي الأمر` : headerTitle;
     document.getElementById('m-user-title').textContent = headerTitle;
-    document.getElementById('m-center-title').textContent = circlesOrgName || (isSup ? 'إشراف ومتابعة الحلقات' : 'بوابة المعلم');
+    document.getElementById('m-center-title').textContent = isParent
+      ? (circlesOrgName ? `${circlesOrgName} — بوابة ولي الأمر` : 'بوابة ولي الأمر — متابعة الأبناء')
+      : (circlesOrgName || (isSup ? 'إشراف ومتابعة الحلقات' : 'بوابة المعلم'));
     if (session.centerMeta && session.centerMeta.logo) document.getElementById('m-logo').src = session.centerMeta.logo;
 
     const rolePill = document.getElementById('m-role-pill');
     if (rolePill) {
-      if (isSup) {
+      if (isParent) {
+        const cnt = (session.students || []).length;
+        rolePill.innerHTML = `<i class="fas fa-user-friends"></i> ولي الأمر (${cnt === 1 ? 'ابن واحد' : cnt + ' أبناء'}) • اطلاع فقط`;
+      } else if (isSup) {
         rolePill.innerHTML = `<i class="fas fa-user-tie"></i> ${esc(cleanUserName ? `المشرف: ${cleanUserName}` : 'مشرف الحلقات')}`;
       } else if (session.role === 'admin') {
         rolePill.innerHTML = `<i class="fas fa-user-shield"></i> ${esc(cleanUserName || 'المشرف العام')}`;
@@ -580,20 +662,41 @@
 
     const isSup = session.role === 'supervisor';
     const isAdmin = session.role === 'admin';
+    const isParent = session.role === 'parent';
+    const hdrControls = document.getElementById('m-header-controls');
+    if (hdrControls) hdrControls.style.display = isParent ? 'none' : 'grid';
+
     const tchNav = document.getElementById('bnav-teachers_att');
+    const attNav = document.getElementById('bnav-attendance');
     const ptsNav = document.getElementById('bnav-points');
+    const sumNav = document.getElementById('bnav-summary');
+    const pOvNav = document.getElementById('bnav-parent_overview');
+    const pDyNav = document.getElementById('bnav-parent_daily');
+    const pPtNav = document.getElementById('bnav-parent_points');
     const attLbl = document.getElementById('bnav-att-label');
     const sumLbl = document.getElementById('bnav-summary-label');
     const attActionBar = document.getElementById('m-att-action-bar');
 
-    if (tchNav) tchNav.classList.toggle('hidden', !(isSup || isAdmin));
-    if (ptsNav) ptsNav.classList.toggle('hidden', isSup);
+    if (tchNav) tchNav.classList.toggle('hidden', isParent || !(isSup || isAdmin));
+    if (attNav) attNav.classList.toggle('hidden', isParent);
+    if (ptsNav) ptsNav.classList.toggle('hidden', isParent || isSup);
+    if (sumNav) sumNav.classList.toggle('hidden', isParent);
+    if (pOvNav) pOvNav.classList.toggle('hidden', !isParent);
+    if (pDyNav) pDyNav.classList.toggle('hidden', !isParent);
+    if (pPtNav) pPtNav.classList.toggle('hidden', !isParent);
+
     if (attLbl) attLbl.textContent = isSup ? 'حضور الطلاب' : 'الحضور والحفظ';
     if (sumLbl) sumLbl.textContent = isSup ? 'ملخص الحلقات' : 'الترتيب والطلاب';
     if (attActionBar) attActionBar.style.display = isSup ? 'none' : 'flex';
 
-    // مشرف الحلقات يبدأ مباشرة في تبويب «تحضير المعلمين»
-    activeTab = isSup ? 'teachers_att' : 'attendance';
+    if (isParent) {
+      if ((session.students || []).length === 1) selectedParentStudentId = session.students[0].id;
+      else if (selectedParentStudentId !== 'all' && !(session.students || []).some((s) => s.id === selectedParentStudentId)) {
+        selectedParentStudentId = 'all';
+      }
+    }
+
+    activeTab = isParent ? 'parent_overview' : isSup ? 'teachers_att' : 'attendance';
     switchMobileTab(activeTab);
     updateSyncPill();
     startMobileAutoSyncLoop();
@@ -620,7 +723,7 @@
     if (mobileSyncInterval) { clearInterval(mobileSyncInterval); mobileSyncInterval = null; }
     localStorage.removeItem(SESSION_KEY);
     session = null;
-    document.body.classList.remove('role-supervisor');
+    document.body.classList.remove('role-supervisor', 'role-parent');
     document.getElementById('app-view').classList.add('hidden');
     document.getElementById('login-view').classList.remove('hidden');
     applySavedCredsToLoginForm();
@@ -629,7 +732,7 @@
   window.switchMobileTab = function (tab) {
     activeTab = tab;
     editingPointStudentId = null;
-    ['teachers_att', 'attendance', 'points', 'summary'].forEach((t) => {
+    ['teachers_att', 'attendance', 'points', 'summary', 'parent_overview', 'parent_daily', 'parent_points'].forEach((t) => {
       const pEl = document.getElementById(`panel-${t}`);
       const nEl = document.getElementById(`bnav-${t}`);
       if (pEl) pEl.classList.toggle('active', t === tab);
@@ -677,11 +780,258 @@
   window.renderMobileActiveView = function () {
     if (!session) return;
     updateMobileHijriBar();
+    if (session.role === 'parent') {
+      if (activeTab === 'parent_daily') renderParentDaily();
+      else if (activeTab === 'parent_points') renderParentPoints();
+      else renderParentOverview();
+      return;
+    }
     if (activeTab === 'teachers_att') renderMobileTeachersAttendance();
     else if (activeTab === 'attendance') renderMobileAttendance();
     else if (activeTab === 'points') renderMobilePoints();
     else renderMobileSummary();
   };
+
+  // =========================================================================
+  // بوابة ولي الأمر (اطلاع فقط — دمج جميع الأبناء بنفس رقم الجوال)
+  // =========================================================================
+  window.selectParentSon = function (studentId) {
+    selectedParentStudentId = studentId || 'all';
+    renderMobileActiveView();
+  };
+
+  function getParentDetailedStats(stId) {
+    let present = 0, late = 0, absent = 0, excused = 0, hifzTotal = 0, hifzDays = 0, attPts = 0;
+    const seenDates = new Set();
+    (session.dailyLogs || []).forEach((l) => {
+      if (!l || l.studentId !== stId || !l.date || seenDates.has(l.date)) return;
+      seenDates.add(l.date);
+      if (l.status === 'present') present++;
+      else if (l.status === 'late') late++;
+      else if (l.status === 'absent') absent++;
+      else if (l.status === 'excused') excused++;
+      attPts += calcMobileDayAttendancePoints(l);
+      const sc = extractHifzScore(l);
+      if (sc !== null) { hifzTotal += sc; hifzDays++; }
+    });
+    const activePts = getActivePointLogs().filter((p) => p.studentId === stId);
+    const motivation = activePts.reduce((sum, p) => sum + (Number(p.points) || 0), 0);
+    const hifzAvg = hifzDays > 0 ? Math.round((hifzTotal / hifzDays) * 10) / 10 : 0;
+    return {
+      present, late, absent, excused,
+      attPts, hifzTotal, hifzDays, hifzAvg,
+      motivation,
+      grandTotal: attPts + hifzTotal + motivation
+    };
+  }
+
+  function renderParentSonsSwitcher(containerId) {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    const sons = session.students || [];
+    if (sons.length <= 1) { el.innerHTML = ''; return; }
+    let html = `<button type="button" class="parent-son-pill ${selectedParentStudentId === 'all' ? 'active' : ''}" onclick="selectParentSon('all')"><i class="fas fa-users"></i> جميع الأبناء (${sons.length})</button>`;
+    sons.forEach((s) => {
+      const cName = getCircleNameById(s.circleId);
+      html += `<button type="button" class="parent-son-pill ${selectedParentStudentId === s.id ? 'active' : ''}" onclick="selectParentSon('${esc(s.id)}')"><i class="fas fa-user-graduate"></i> ${esc(s.name)}${cName ? ` — ${esc(cName)}` : ''}</button>`;
+    });
+    el.innerHTML = html;
+  }
+
+  function getFilteredParentSons() {
+    const sons = session.students || [];
+    if (selectedParentStudentId === 'all' || sons.length <= 1) return sons;
+    return sons.filter((s) => s.id === selectedParentStudentId);
+  }
+
+  function renderParentOverview() {
+    renderParentSonsSwitcher('parent-sons-switcher-overview');
+    const wrap = document.getElementById('m-parent-overview-list');
+    if (!wrap) return;
+    const sons = getFilteredParentSons();
+    const banner = `
+      <div style="background:#f5f3ff;border:1.5px solid #c4b5fd;border-radius:0.85rem;padding:0.65rem 0.85rem;margin-bottom:0.75rem;font-size:0.8rem;color:#4c1d95;font-weight:700;">
+        <i class="fas fa-eye" style="color:#6d28d9;"></i>
+        بوابة ولي الأمر (للاطلاع فقط) — متابعة الحضور والتأخر والغياب والاستئذان والحفظ ونقاط التميز والمجموع الكلي.
+      </div>
+    `;
+    if (sons.length === 0) {
+      wrap.innerHTML = banner + '<div class="student-card" style="text-align:center;color:var(--muted);padding:1.5rem;">لا يوجد أبناء مرتبطون بهذا الرقم حالياً.</div>';
+      return;
+    }
+
+    wrap.innerHTML = banner + sons.map((st) => {
+      const cName = getCircleNameById(st.circleId) || 'غير مسند لحلقة';
+      const d = getParentDetailedStats(st.id);
+      return `
+        <div class="student-card" style="border-top:4px solid #6d28d9;">
+          <div class="sc-head" style="align-items:flex-start;margin-bottom:0.75rem;">
+            <div>
+              <div class="sc-name" style="color:#4c1d95;font-size:1.05rem;"><i class="fas fa-user-graduate" style="color:#6d28d9;margin-left:5px;"></i>${esc(st.name)}</div>
+              <div style="font-size:0.78rem;color:#6d28d9;font-weight:800;margin-top:3px;"><i class="fas fa-mosque"></i> ${esc(cName)}</div>
+            </div>
+            <div style="text-align:center;background:linear-gradient(135deg,#fef3c7,#fde68a);border:1.5px solid #f59e0b;border-radius:0.85rem;padding:0.4rem 0.8rem;">
+              <div style="font-size:0.68rem;color:#92400e;font-weight:800;">المجموع الكلي</div>
+              <div style="font-size:1.25rem;color:#78350f;font-weight:900;line-height:1.15;">${d.grandTotal}</div>
+            </div>
+          </div>
+
+          <div class="parent-att-grid">
+            <div class="parent-att-box" style="background:#ecfdf5;border-color:#a7f3d0;color:#065f46;">
+              <strong>${d.present}</strong><span>حضور</span>
+            </div>
+            <div class="parent-att-box" style="background:#fffbeb;border-color:#fde68a;color:#92400e;">
+              <strong>${d.late}</strong><span>تأخر</span>
+            </div>
+            <div class="parent-att-box" style="background:#fef2f2;border-color:#fecaca;color:#991b1b;">
+              <strong>${d.absent}</strong><span>غياب</span>
+            </div>
+            <div class="parent-att-box" style="background:#eff6ff;border-color:#bfdbfe;color:#1e40af;">
+              <strong>${d.excused}</strong><span>استئذان</span>
+            </div>
+          </div>
+
+          <div class="stat-row" style="margin-bottom:0;">
+            <div class="mini-stat" style="background:#f8fafc;">
+              <strong style="color:#047857;font-size:1.1rem;">${d.attPts}</strong>
+              <span>نقاط الحضور</span>
+            </div>
+            <div class="mini-stat" style="background:#f8fafc;">
+              <strong style="color:#0284c7;font-size:1.1rem;">${d.hifzTotal}</strong>
+              <span>الحفظ (متوسط ${d.hifzAvg}/10)</span>
+            </div>
+            <div class="mini-stat" style="background:#f8fafc;">
+              <strong style="color:#d97706;font-size:1.1rem;">${d.motivation}</strong>
+              <span>نقاط التميز</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderParentDaily() {
+    renderParentSonsSwitcher('parent-sons-switcher-daily');
+    const wrap = document.getElementById('m-parent-daily-list');
+    if (!wrap) return;
+    const sons = getFilteredParentSons();
+    if (sons.length === 0) {
+      wrap.innerHTML = '<div class="student-card" style="text-align:center;color:var(--muted);">لا توجد سجلات يومية بعد.</div>';
+      return;
+    }
+
+    const activePts = getActivePointLogs();
+    const statusMap = {
+      present: { label: 'حاضر ✓', bg: '#dcfce7', color: '#166534' },
+      late: { label: 'متأخر', bg: '#fef3c7', color: '#92400e' },
+      absent: { label: 'غائب', bg: '#fee2e2', color: '#991b1b' },
+      excused: { label: 'مستأذن', bg: '#e0f2fe', color: '#075985' }
+    };
+
+    wrap.innerHTML = sons.map((st) => {
+      const cName = getCircleNameById(st.circleId) || '---';
+      const datesSet = new Set();
+      const logByDate = new Map();
+      (session.dailyLogs || []).forEach((l) => {
+        if (l && l.studentId === st.id && l.date) { datesSet.add(l.date); logByDate.set(l.date, l); }
+      });
+      const ptsByDate = new Map();
+      activePts.forEach((p) => {
+        if (p && p.studentId === st.id && p.date) {
+          datesSet.add(p.date);
+          if (!ptsByDate.has(p.date)) ptsByDate.set(p.date, []);
+          ptsByDate.get(p.date).push(p);
+        }
+      });
+      const sortedDates = Array.from(datesSet).sort((a, b) => b.localeCompare(a));
+      const d = getParentDetailedStats(st.id);
+
+      const daysHtml = sortedDates.length === 0
+        ? '<div style="text-align:center;color:var(--muted);font-size:0.82rem;padding:0.9rem;">لا توجد أيام مسجلة بعد لهذا الطالب.</div>'
+        : sortedDates.map((dt) => {
+            const log = logByDate.get(dt) || null;
+            const dayPts = ptsByDate.get(dt) || [];
+            const stInfo = log && statusMap[log.status] ? statusMap[log.status] : { label: 'غير مسجل', bg: '#f1f5f9', color: '#64748b' };
+            const attP = log ? calcMobileDayAttendancePoints(log) : 0;
+            const sc = log ? extractHifzScore(log) : null;
+            const ptsSum = dayPts.reduce((a, x) => a + (Number(x.points) || 0), 0);
+            const dayTotal = attP + (sc !== null ? sc : 0) + ptsSum;
+
+            return `
+              <div class="parent-day-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:0.45rem;flex-wrap:wrap;">
+                  <strong style="font-size:0.84rem;color:#4c1d95;"><i class="fas fa-calendar-day" style="color:#d97706;"></i> ${esc(formatHijriDate(dt, true))}</strong>
+                  <div style="display:flex;gap:5px;align-items:center;">
+                    <span style="background:${stInfo.bg};color:${stInfo.color};padding:2px 9px;border-radius:999px;font-size:0.75rem;font-weight:800;">${stInfo.label}${log ? ` (+${attP})` : ''}</span>
+                    <span style="background:#fef3c7;color:#92400e;padding:2px 8px;border-radius:999px;font-size:0.74rem;font-weight:900;">المجموع: ${dayTotal}</span>
+                  </div>
+                </div>
+                <div style="font-size:0.8rem;color:#334155;line-height:1.7;">
+                  ${sc !== null ? `<div><i class="fas fa-quran" style="color:#047857;"></i> <strong>الحفظ:</strong> ${sc}/10${log && log.hifzSurah ? ` — ${esc(log.hifzSurah)}` : ''}</div>` : (log && log.hifzSurah ? `<div><i class="fas fa-quran" style="color:#047857;"></i> <strong>الحفظ:</strong> ${esc(log.hifzSurah)}</div>` : '')}
+                  ${log && log.reviewText ? `<div><i class="fas fa-book-open" style="color:#0284c7;"></i> <strong>المراجعة:</strong> ${esc(log.reviewText)}</div>` : ''}
+                  ${dayPts.length > 0 ? `<div><i class="fas fa-star" style="color:#d97706;"></i> <strong>نقاط التميز:</strong> ${dayPts.map((p) => `${esc(p.criteriaName || 'تميز')} (+${p.points})`).join('، ')}</div>` : ''}
+                  ${log && log.notes ? `<div style="color:#64748b;"><i class="fas fa-comment-alt"></i> <strong>ملاحظة:</strong> ${esc(log.notes)}</div>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('');
+
+      return `
+        <div class="student-card">
+          <div class="sc-head">
+            <div>
+              <div class="sc-name" style="color:#4c1d95;">${esc(st.name)}</div>
+              <div style="font-size:0.76rem;color:#6d28d9;font-weight:700;">${esc(cName)} • ${sortedDates.length} يوم مسجل</div>
+            </div>
+            <span class="pts-badge">الإجمالي: ${d.grandTotal}</span>
+          </div>
+          ${daysHtml}
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderParentPoints() {
+    renderParentSonsSwitcher('parent-sons-switcher-points');
+    const wrap = document.getElementById('m-parent-points-list');
+    if (!wrap) return;
+    const sons = getFilteredParentSons();
+    const activePts = getActivePointLogs();
+
+    if (sons.length === 0) {
+      wrap.innerHTML = '<div class="student-card" style="text-align:center;color:var(--muted);">لا توجد نقاط تميز بعد.</div>';
+      return;
+    }
+
+    wrap.innerHTML = sons.map((st) => {
+      const list = activePts
+        .filter((p) => p.studentId === st.id)
+        .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || ''));
+      const total = list.reduce((a, x) => a + (Number(x.points) || 0), 0);
+
+      const rowsHtml = list.length === 0
+        ? '<div style="text-align:center;color:var(--muted);font-size:0.82rem;padding:0.85rem;">لم تُسجل نقاط تميز بعد.</div>'
+        : list.map((p) => `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0.55rem 0.7rem;background:#faf5ff;border:1px solid #e9d5ff;border-radius:0.7rem;margin-bottom:0.45rem;">
+              <div>
+                <div style="font-weight:800;font-size:0.85rem;color:#4c1d95;">⭐ ${esc(p.criteriaName || p.note || 'نقطة تميز')}</div>
+                <div style="font-size:0.74rem;color:#64748b;">${esc(formatHijriDate(p.date, true))}</div>
+              </div>
+              <span class="pts-badge">+${Number(p.points) || 0}</span>
+            </div>
+          `).join('');
+
+      return `
+        <div class="student-card">
+          <div class="sc-head">
+            <div class="sc-name" style="color:#4c1d95;">${esc(st.name)}</div>
+            <span class="pts-badge"><i class="fas fa-star"></i> مجموع التميز: ${total}</span>
+          </div>
+          ${rowsHtml}
+        </div>
+      `;
+    }).join('');
+  }
 
   // =========================================================================
   // 0. شاشة تحضير المعلمين (لمشرف الحلقات والمشرف العام)
@@ -1126,7 +1476,7 @@
     const ruleBanner = `
       <div style="background:#fffbeb;border:1.5px solid #fde68a;border-radius:0.85rem;padding:0.65rem 0.85rem;margin-bottom:0.75rem;font-size:0.8rem;color:#78350f;font-weight:700;">
         <i class="fas fa-star" style="color:#d97706;"></i>
-        نقاط التميز — <strong>${esc(formatHijriDate(date, true))}</strong>: اختر صيغة التميز من القائمة (<strong>+5 نقاط</strong> — نقطة واحدة كحد أقصى يومياً، وتُمنع عن الغائب).
+        نقاط التميز — <strong>${esc(formatHijriDate(date, true))}</strong>: اختر قاعدة التميز من القائمة حسب قواعد الحلقات المعتمدة (نقطة واحدة كحد أقصى يومياً، وتُمنع عن الغائب).
       </div>
     `;
 
@@ -1161,13 +1511,16 @@
           </div>
         `;
       } else {
-        const opts = '<option value="">-- اختر صيغة نقطة التميز (+5 نقاط) --</option>' +
-          critList.map((c) => `<option value="${esc(c.id)}" ${tp && tp.criteriaId === c.id ? 'selected' : ''}>${esc(c.name)} (+5 نقاط)</option>`).join('');
+        const opts = '<option value="">-- اختر قاعدة التميز --</option>' +
+          critList.map((c) => {
+            const cPts = Math.max(1, Number(c.points) || 5);
+            return `<option value="${esc(c.id)}" ${tp && tp.criteriaId === c.id ? 'selected' : ''}>${esc(c.name)} (+${cPts} نقطة)</option>`;
+          }).join('');
         bodyHtml = `
           <div style="display:flex;gap:6px;align-items:center;">
             <select id="mpt-sel-${esc(st.id)}" class="m-input" style="flex:1;font-weight:700;">${opts}</select>
             <button type="button" onclick="mSubmitPointFromDropdown('${st.id}','${date}')" style="padding:0.52rem 0.85rem;border-radius:0.65rem;border:none;background:linear-gradient(135deg,#d97706,#b45309);color:#fff;font-weight:800;font-size:0.82rem;cursor:pointer;white-space:nowrap;">
-              ${isEditing ? 'حفظ التعديل' : 'اعتماد (+5)'}
+              ${isEditing ? 'حفظ التعديل' : 'اعتماد'}
             </button>
             ${isEditing ? `<button type="button" onclick="mCancelEditDayPoint()" style="padding:0.52rem 0.6rem;border-radius:0.65rem;border:1px solid #cbd5e1;background:#fff;color:#475569;font-weight:800;font-size:0.8rem;cursor:pointer;">إلغاء</button>` : ''}
           </div>
@@ -1240,6 +1593,7 @@
     if (!critId) { toast('اختر صيغة نقطة التميز من القائمة أولاً'); return; }
     const crit = (session.criteria || []).find((c) => c.id === critId);
     const critName = crit ? crit.name : 'نقطة تميز';
+    const critPts = Math.max(1, Number(crit && crit.points) || 5);
 
     const st = (session.students || []).find((s) => s.id === stId);
     if (!st) return;
@@ -1259,7 +1613,7 @@
       date,
       criteriaId: critId,
       criteriaName: critName,
-      points: 5,
+      points: critPts,
       note: '',
       recordedBy: session.userName,
       createdAt: new Date().toISOString()
@@ -1269,7 +1623,7 @@
     editingPointStudentId = null;
     persistLocal();
     renderMobilePoints();
-    toast(existing ? `✓ تم تعديل نقطة التميز إلى: ${critName}` : `✓ تم اعتماد +5 نقاط (${critName}) لـ ${st.name}`);
+    toast(existing ? `✓ تم تعديل نقطة التميز إلى: ${critName} (+${critPts})` : `✓ تم اعتماد +${critPts} نقطة (${critName}) لـ ${st.name}`);
     syncMobileNow(false);
   };
 
@@ -1362,6 +1716,7 @@
       o: (session.centerMeta && session.centerMeta.organization) || '',
       ho: Number((session.centerMeta && session.centerMeta.hijriOffset) || 0),
       cl: (session.centerMeta && session.centerMeta.clearedAt) || {},
+      cr: (session.criteria || []).map((x) => `${x.id}:${x.name}:${x.points}`),
       c: (session.circles || []).map((x) => `${x.id}:${x.name}`),
       t: (session.teachers || []).map((x) => `${x.id}:${x.name}:${(x.circleIds || []).join(',')}`),
       s: (session.students || []).map((x) => `${x.id}:${x.name}:${x.circleId}`),
@@ -1405,9 +1760,9 @@
     const hadPending = (pending.dailyLogs.length + pending.pointLogs.length) > 0;
     if (showMsg || hadPending) updateSyncPill();
     const beforeFp = getMobileSessionFingerprint();
-    const dailyToSend = pending.dailyLogs.slice();
-    const pointsToSend = pending.pointLogs.slice();
-    const hasOutbound = dailyToSend.length > 0 || pointsToSend.length > 0;
+    const dailyToSend = session.role === 'parent' ? [] : pending.dailyLogs.slice();
+    const pointsToSend = session.role === 'parent' ? [] : pending.pointLogs.slice();
+    const hasOutbound = session.role !== 'parent' && (dailyToSend.length > 0 || pointsToSend.length > 0);
     try {
       // عند وجود تعديلات معلّقة نرفعها عبر ktb_mobile_sync، وعند الجلب فقط نستخدم ktb_mobile_login السريع لتفادي أي تأخير أو قفل
       const res = hasOutbound
@@ -1432,14 +1787,27 @@
         pending.pointLogs = pending.pointLogs.filter((x) => !sentPointIds.has(x.id));
       }
 
-      if (res.userName) session.userName = res.userName;
-      if (res.centerMeta) session.centerMeta = res.centerMeta;
+      const parentCheck = detectAndFilterParentResponse(res);
+      if (parentCheck.isParent) {
+        session.role = 'parent';
+        session.userName = 'ولي الأمر';
+        session.parentPhoneKey = parentCheck.parentPhoneKey || session.parentPhoneKey || '';
+        pending = { dailyLogs: [], pointLogs: [] };
+      } else if (res.userName) {
+        session.userName = res.userName;
+      }
+      if (res.centerMeta) {
+        session.centerMeta = res.centerMeta;
+        if (Array.isArray(res.centerMeta.pointCriteria) && res.centerMeta.pointCriteria.length > 0) {
+          session.criteria = res.centerMeta.pointCriteria;
+        }
+      }
       if (Array.isArray(res.circles)) session.circles = res.circles;
-      if (Array.isArray(res.students)) session.students = res.students;
-      session.teachers = extractTeachersForSession(session.centerMeta || {}, session.circles || []);
+      if (Array.isArray(parentCheck.students)) session.students = parentCheck.students;
+      session.teachers = session.role === 'parent' ? [] : extractTeachersForSession(session.centerMeta || {}, session.circles || []);
 
       // اعتماد اللقطة السحابية الكاملة كمصدر موثوق (تمنع أي تضارب ساعات أو كاش قديم) مع دمج أي تعديل محلي لم يُرسل بعد
-      const split = splitRemoteDailyAndTeacherLogs(res.dailyLogs || [], session.centerMeta || {});
+      const split = splitRemoteDailyAndTeacherLogs(parentCheck.dailyLogs || [], session.centerMeta || {});
       const pendingStudentLogs = pending.dailyLogs.filter((x) => !isTeacherAttRow(x));
       const pendingTeacherLogs = pending.dailyLogs.filter((x) => isTeacherAttRow(x)).map(decodeTeacherAttRow).filter(Boolean);
 
@@ -1450,13 +1818,13 @@
             return sc !== null ? Object.assign({}, l, { hifzScore: sc }) : l;
           });
 
-      session.teacherLogs = pendingTeacherLogs.length > 0
+      session.teacherLogs = session.role === 'parent' ? [] : (pendingTeacherLogs.length > 0
         ? mergeTeacherLogsByTimestamp(split.teacherLogs, pendingTeacherLogs)
-        : split.teacherLogs;
+        : split.teacherLogs);
 
-      if (Array.isArray(res.pointLogs)) {
+      if (Array.isArray(parentCheck.pointLogs)) {
         const cl = (session.centerMeta && session.centerMeta.clearedAt) || {};
-        const validRemotePts = res.pointLogs.filter((p) => !isBeforeClearCutoff(p && p.createdAt, cl.all, cl.pointLogs));
+        const validRemotePts = parentCheck.pointLogs.filter((p) => !isBeforeClearCutoff(p && p.createdAt, cl.all, cl.pointLogs));
         if (pending.pointLogs.length > 0) {
           const pMap = new Map(validRemotePts.map((x) => [x.id, x]));
           pending.pointLogs.forEach((x) => pMap.set(x.id, x));

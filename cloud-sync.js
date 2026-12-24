@@ -144,6 +144,103 @@
     return maxC > 0 && t <= maxC;
   }
 
+  function normalizePhoneKey(raw) {
+    if (!raw) return '';
+    const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
+    const persianDigits = '۰۱۲۳۴۵۶۷۸۹';
+    let s = String(raw).trim();
+    let out = '';
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      const ai = arabicDigits.indexOf(ch);
+      if (ai >= 0) { out += String(ai); continue; }
+      const pi = persianDigits.indexOf(ch);
+      if (pi >= 0) { out += String(pi); continue; }
+      if (ch >= '0' && ch <= '9') out += ch;
+    }
+    if (out.startsWith('00')) out = out.slice(2);
+    if (out.length >= 9) return out.slice(-9);
+    return out;
+  }
+
+  function isCustomCloud(center) {
+    const u = normalizeBaseUrl(center && center.cloudUrl);
+    const k = String((center && center.cloudAnonKey) || '').trim();
+    return Boolean(u && k && (u !== normalizeBaseUrl(DEFAULT_CLOUD_URL) || k !== DEFAULT_CLOUD_ANON_KEY));
+  }
+
+  async function testCloudConnection(url, anonKey) {
+    const cfg = {
+      url: normalizeBaseUrl(url),
+      anonKey: String(anonKey || '').trim(),
+      configured: Boolean(normalizeBaseUrl(url) && String(anonKey || '').trim() && /^https?:\/\//i.test(normalizeBaseUrl(url)))
+    };
+    if (!cfg.configured) {
+      return { ok: false, message: 'الرجاء إدخال رابط السحابة (يبدأ بـ https://) ومفتاح Anon Key بشكل صحيح.' };
+    }
+    try {
+      const res = await callRpc(cfg, 'ktb_mobile_login', { p_center_code: '__PING_TEST__', p_pin: '0000' });
+      if (res && typeof res === 'object' && ('ok' in res)) {
+        return { ok: true, message: 'تم الاتصال بالسحابة الخاصة بنجاح والتحقق من جاهزية جداول ودوال كتاتيب ✓' };
+      }
+      return { ok: true, message: 'تم الاتصال بالسحابة الخاصة بنجاح ✓' };
+    } catch (err) {
+      const msg = String((err && err.message) || err || '');
+      if (/ktb_mobile_login|Could not find the function|404/i.test(msg)) {
+        return { ok: false, message: 'الاتصال بالمشروع ناجح، لكن لم يتم تنفيذ كود تأسيس قاعدة البيانات (SQL) بعد! افتح دليل الإعداد وانسخ كود SQL وشغّله في SQL Editor داخل Supabase.' };
+      }
+      if (/Invalid API key|JWT|401|403/i.test(msg)) {
+        return { ok: false, message: 'مفتاح السحابة (Anon Public Key) غير صحيح. تأكد من نسخه من Project Settings → API.' };
+      }
+      return { ok: false, message: 'تعذر الاتصال بالسحابة: ' + msg };
+    }
+  }
+
+  function buildParentCloudRecords(state) {
+    const students = (state && state.students) || [];
+    const accounts = (state && state.guardianAccounts) || {};
+    const byPhone = new Map();
+    students.forEach((st) => {
+      if (!st || !st.id) return;
+      const key = normalizePhoneKey(st.guardianPhone);
+      if (!key) return;
+      if (!byPhone.has(key)) {
+        byPhone.set(key, {
+          phoneKey: key,
+          phone: st.guardianPhone || '',
+          studentIds: [],
+          circleIds: new Set()
+        });
+      }
+      const g = byPhone.get(key);
+      g.studentIds.push(st.id);
+      if (st.circleId) g.circleIds.add(st.circleId);
+    });
+
+    const parentSupervisors = [];
+    const parentsMeta = [];
+    byPhone.forEach((g) => {
+      const acc = accounts[g.phoneKey];
+      const pin = acc && acc.pin ? String(acc.pin).trim() : '';
+      parentsMeta.push({
+        phoneKey: g.phoneKey,
+        studentIds: g.studentIds
+      });
+      if (pin) {
+        const cArr = Array.from(g.circleIds);
+        parentSupervisors.push({
+          id: `par_${g.phoneKey}`,
+          name: `PARENT_PORTAL|${g.phoneKey}`,
+          phone: g.phone,
+          pin,
+          circleIds: cArr.length > 0 ? cArr : ['__unassigned__'],
+          active: true
+        });
+      }
+    });
+    return { parentSupervisors, parentsMeta };
+  }
+
   async function syncSupervisor(state) {
     const cfg = getConfig(state && state.center);
     if (!cfg.configured) {
@@ -164,6 +261,8 @@
       circleIds: Array.isArray(t.circleIds) ? t.circleIds : (t.circleId ? [t.circleId] : [])
     }));
 
+    const parentRecords = buildParentCloudRecords(state);
+
     const payload = {
       p_center_code: center.centerCode,
       p_sync_secret: center.syncSecret,
@@ -178,9 +277,10 @@
         logo: (center.logo && center.logo.length < 180000) ? center.logo : '',
         pointCriteria: state.pointCriteria || [],
         teachersMeta,
+        parentsMeta: parentRecords.parentsMeta,
         teacherLogs: (state.teacherLogs || []).slice(-800)
       },
-      p_supervisors: state.supervisors || [],
+      p_supervisors: (state.supervisors || []).concat(parentRecords.parentSupervisors),
       p_circles: state.circles || [],
       p_teachers: state.teachers || [],
       p_students: state.students || [],
@@ -255,6 +355,9 @@
     DEFAULT_CLOUD_URL,
     DEFAULT_CLOUD_ANON_KEY,
     getConfig,
+    isCustomCloud,
+    normalizePhoneKey,
+    testCloudConnection,
     mergeByIdWithTimestamp,
     encodeDailyLogForCloud,
     decodeDailyLogFromCloud,

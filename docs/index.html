@@ -40,6 +40,49 @@
     body.role-supervisor #m-toast {
       background: #1e3a8a;
     }
+    /* هوية لونية مميزة لبرنامج ولي الأمر (بنفسجي ملكي دافئ وذهبي مختلف تماماً عن المعلم والمشرف) */
+    body.role-parent {
+      --primary: #6d28d9;
+      --primary-dark: #4c1d95;
+      --bg: #f5f3ff;
+      --border: #ddd6fe;
+    }
+    body.role-parent .app-header {
+      background: linear-gradient(135deg, #2e1065 0%, #4c1d95 55%, #6d28d9 100%);
+    }
+    body.role-parent .btn-emerald {
+      background: linear-gradient(135deg, #6d28d9, #4c1d95);
+    }
+    body.role-parent #m-toast {
+      background: #4c1d95;
+    }
+    #login-view.login-parent-theme {
+      background: linear-gradient(155deg, #2e1065 0%, #4c1d95 55%, #6d28d9 100%);
+    }
+    .parent-sons-bar {
+      display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 0.75rem;
+    }
+    .parent-son-pill {
+      padding: 0.45rem 0.85rem; border-radius: 999px; border: 1.5px solid #c4b5fd;
+      background: #fff; color: #4c1d95; font-size: 0.8rem; font-weight: 800; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .parent-son-pill.active {
+      background: linear-gradient(135deg, #6d28d9, #4c1d95); color: #fff; border-color: #6d28d9;
+      box-shadow: 0 3px 10px rgba(109, 40, 217, 0.28);
+    }
+    .parent-att-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 0.65rem;
+    }
+    .parent-att-box {
+      border-radius: 0.75rem; padding: 0.55rem 0.3rem; text-align: center; border: 1px solid var(--border);
+    }
+    .parent-att-box strong { display: block; font-size: 1.15rem; font-weight: 900; }
+    .parent-att-box span { font-size: 0.72rem; font-weight: 800; }
+    .parent-day-card {
+      background: #fff; border: 1px solid #ddd6fe; border-right: 4px solid #6d28d9;
+      border-radius: 0.85rem; padding: 0.75rem 0.85rem; margin-bottom: 0.6rem;
+    }
     .role-tag-pill {
       display: inline-flex; align-items: center; gap: 4px;
       padding: 2px 8px; border-radius: 999px; font-size: 0.69rem; font-weight: 800;
@@ -273,7 +316,7 @@
         إعدادات اتصال السحابة المتقدمة
       </div>
       <div style="margin-top:0.85rem;">
-        <span id="login-version-badge" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 17 (v17)</span>
+        <span id="login-version-badge" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 19 (v19)</span>
       </div>
     </div>
   </section>
@@ -301,10 +344,10 @@
 
       <div class="header-meta-strip">
         <span id="m-role-pill" class="role-tag-pill"><i class="fas fa-user"></i> المستخدم</span>
-        <span id="m-version-pill" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 17 (v17)</span>
+        <span id="m-version-pill" class="ver-tag-pill"><i class="fas fa-code-branch"></i> الإصدار 19 (v19)</span>
       </div>
 
-      <div class="header-controls">
+      <div class="header-controls" id="m-header-controls">
         <select id="m-circle-select" onchange="this.blur(); renderMobileActiveView()"></select>
         <div class="header-date-wrap">
           <button type="button" id="btn-m-date-prev" onclick="shiftMobileDate(-1)" title="اليوم السابق" style="padding:0.42rem 0.5rem;border-radius:0.55rem;border:none;background:rgba(255,255,255,0.22);color:#fff;font-weight:900;cursor:pointer;flex-shrink:0;">◀</button>
@@ -352,6 +395,24 @@
         </div>
         <div id="m-summary-list"></div>
       </div>
+
+      <!-- 4. بوابة ولي الأمر — ملخص الأبناء والمجموع الكلي (للاطلاع فقط) -->
+      <div id="panel-parent_overview" class="view-panel">
+        <div id="parent-sons-switcher-overview" class="parent-sons-bar"></div>
+        <div id="m-parent-overview-list"></div>
+      </div>
+
+      <!-- 5. بوابة ولي الأمر — السجل اليومي الكامل (لكل الأيام) -->
+      <div id="panel-parent_daily" class="view-panel">
+        <div id="parent-sons-switcher-daily" class="parent-sons-bar"></div>
+        <div id="m-parent-daily-list"></div>
+      </div>
+
+      <!-- 6. بوابة ولي الأمر — سجل نقاط التميز -->
+      <div id="panel-parent_points" class="view-panel">
+        <div id="parent-sons-switcher-points" class="parent-sons-bar"></div>
+        <div id="m-parent-points-list"></div>
+      </div>
     </main>
 
     <nav class="bottom-nav">
@@ -367,10 +428,19 @@
       <button type="button" class="bnav-item" id="bnav-summary" onclick="switchMobileTab('summary')">
         <i class="fas fa-trophy"></i><span id="bnav-summary-label">الترتيب والطلاب</span>
       </button>
+      <button type="button" class="bnav-item hidden" id="bnav-parent_overview" onclick="switchMobileTab('parent_overview')">
+        <i class="fas fa-child"></i><span>ملخص الأبناء</span>
+      </button>
+      <button type="button" class="bnav-item hidden" id="bnav-parent_daily" onclick="switchMobileTab('parent_daily')">
+        <i class="fas fa-calendar-alt"></i><span>السجل اليومي</span>
+      </button>
+      <button type="button" class="bnav-item hidden" id="bnav-parent_points" onclick="switchMobileTab('parent_points')">
+        <i class="fas fa-award"></i><span>نقاط التميز</span>
+      </button>
     </nav>
   </section>
 
   <div id="m-toast"></div>
-  <script src="mobile-app.js?v=17"></script>
+  <script src="mobile-app.js?v=19"></script>
 </body>
 </html>

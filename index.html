@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 17)</title>
+    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 19)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
@@ -231,17 +231,67 @@
             image-rendering: -webkit-optimize-contrast;
         }
         .dev-signature-badge {
-            display: inline-flex; align-items: center; gap: 0.38rem;
-            padding: 0.28rem 0.82rem; border-radius: 999px;
-            background: linear-gradient(135deg, rgba(217, 119, 6, 0.34), rgba(245, 158, 11, 0.18));
-            border: 1.5px solid rgba(251, 191, 36, 0.78);
-            color: #fef3c7; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.15px;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+            display: inline-flex; align-items: center; gap: 0.36rem;
+            padding: 0.26rem 0.78rem; border-radius: 999px;
+            background: rgba(255, 255, 255, 0.12);
+            border: 1px solid rgba(251, 191, 36, 0.55);
+            color: #fef3c7; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.15px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
             white-space: nowrap;
         }
-        .dev-signature-badge i { color: #fbbf24; font-size: 0.78rem; }
-        .topbar-right { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; }
-        .topbar .badge { box-shadow: 0 2px 8px rgba(0,0,0,0.18); }
+        .dev-signature-badge i { color: #fbbf24; font-size: 0.76rem; }
+        .dua-header-badge {
+            display: inline-flex; align-items: center; gap: 0.4rem;
+            padding: 0.28rem 0.9rem; border-radius: 999px;
+            background: linear-gradient(135deg, rgba(217, 119, 6, 0.42), rgba(245, 158, 11, 0.22));
+            border: 1.5px solid rgba(251, 191, 36, 0.85);
+            color: #fffbeb; font-size: 0.82rem; font-weight: 900;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+            white-space: nowrap; user-select: none;
+        }
+        .dua-header-badge i { color: #fde047; font-size: 0.8rem; }
+        .archive-header-btn {
+            display: inline-flex; align-items: center; gap: 0.4rem;
+            padding: 0.3rem 0.88rem; border-radius: 999px;
+            background: linear-gradient(135deg, #d97706, #b45309);
+            border: 1.5px solid rgba(254, 240, 138, 0.75);
+            color: #ffffff; font-size: 0.79rem; font-weight: 800;
+            cursor: pointer; transition: 0.16s;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.24);
+            white-space: nowrap;
+        }
+        .archive-header-btn:hover { filter: brightness(1.09); transform: translateY(-1px); }
+        .topbar-right {
+            display: flex; flex-direction: column; align-items: flex-end; gap: 0.38rem;
+            flex-shrink: 0;
+        }
+        .topbar-row {
+            display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; justify-content: flex-end;
+        }
+        .topbar .badge { box-shadow: 0 2px 8px rgba(0,0,0,0.18); font-size: 0.77rem; padding: 0.28rem 0.72rem; }
+        .archive-subtabs {
+            display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 1rem;
+            padding: 0.65rem; background: #f8fafc; border-radius: 0.85rem; border: 1px solid var(--border);
+        }
+        .archive-subtab-btn {
+            padding: 0.45rem 0.85rem; border-radius: 0.65rem; border: 1.5px solid var(--border);
+            background: #fff; color: var(--secondary); font-size: 0.82rem; font-weight: 800;
+            cursor: pointer; transition: 0.15s; display: inline-flex; align-items: center; gap: 6px;
+        }
+        .archive-subtab-btn:hover { border-color: var(--primary); color: var(--primary); }
+        .archive-subtab-btn.active {
+            background: var(--primary); color: #fff; border-color: var(--primary);
+            box-shadow: 0 3px 10px rgba(4, 120, 87, 0.22);
+        }
+        .archive-card-item {
+            background: #fff; border: 1.5px solid var(--border); border-right: 4px solid var(--gold);
+            border-radius: 0.95rem; padding: 1rem 1.15rem; margin-bottom: 0.85rem;
+            display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap;
+            transition: 0.15s; box-shadow: 0 2px 8px rgba(0,0,0,0.03);
+        }
+        .archive-card-item.selected {
+            border-color: var(--primary); border-right-color: var(--primary); background: #f0fdf4;
+        }
 
         .content-area { flex: 1; overflow-y: auto; padding: 1.2rem 1.4rem 2.2rem; width: 100%; }
         .tab-section { display: none; animation: fadeIn 0.18s ease; width: 100%; }
@@ -505,16 +555,16 @@
             <div style="text-align: center; margin-bottom: 1rem;">
                 <img src="icon.png" alt="كتاتيب" style="width: 68px; height: 68px; border-radius: 16px; border: 2px solid #fbbf24; margin-bottom: 0.6rem;">
                 <h2 style="font-size: 1.55rem; font-weight: 900; color: #fff;">مرحباً بكم في برنامج كتاتيب</h2>
-                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 17</p>
+                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 19</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
                     <span class="term-number">1</span>
-                    <span>برنامج <strong>كتاتيب (katateeb)</strong> مخصص لإدارة حلقات التحفيظ، متابعة الحضور والحفظ ونقاط التحفيز والتميز، وإصدار الشهادات وإرسالها عبر الواتساب مع المزامنة السحابية.</span>
+                    <span>برنامج <strong>كتاتيب (katateeb)</strong> مخصص لإدارة حلقات التحفيظ، متابعة الحضور والحفظ ونقاط التحفيز والتميز، وإصدار الشهادات وإرسالها عبر الواتساب مع المزامنة السحابية وبوابة ولي الأمر.</span>
                 </div>
                 <div class="term-item">
                     <span class="term-number">2</span>
-                    <span>الترخيص خاص بهذا الجهاز فقط ولا يجوز نسخه أو إعادة توزيعه دون إذن المطور، ويأتي بفترة تجريبية مجانية لمدة 5 أيام.</span>
+                    <span>البرنامج مفتوح ومجاني للجميع بدون تفعيل خدمةً لحلقات تحفيظ القرآن الكريم — لا تنسونا من دعائكم.</span>
                 </div>
                 <div class="term-item">
                     <span class="term-number">3</span>
@@ -565,10 +615,10 @@
 
             <p id="lock-error" style="color: #fecaca; margin-top: 0.75rem; font-size: 0.84rem; display: none; background: rgba(220, 38, 38, 0.28); padding: 0.55rem; border-radius: 0.6rem; border: 1px solid rgba(248, 113, 113, 0.45);"></p>
 
-            <div class="contact-whatsapp-card" onclick="openDeveloperWhatsApp('السلام عليكم، أود الدعم أو الحصول على كود تفعيل برنامج كتاتيب لحلقات التحفيظ.')">
+            <div class="contact-whatsapp-card" onclick="openDeveloperWhatsApp('السلام عليكم، أود التواصل بخصوص برنامج كتاتيب لحلقات التحفيظ.')">
                 <i class="fab fa-whatsapp" style="font-size: 1.6rem; color: #25d366;"></i>
                 <div style="text-align: right; line-height: 1.4;">
-                    <span style="display: block; font-size: 0.78rem; color: #a7f3d0;">للدعم الفني وتفعيل برنامج كتاتيب عبر واتساب:</span>
+                    <span style="display: block; font-size: 0.78rem; color: #a7f3d0;">للدعم الفني والتواصل عبر واتساب:</span>
                     <strong style="color: #fff; font-size: 1.02rem; letter-spacing: 0.05rem;">0538783381</strong>
                 </div>
             </div>
@@ -619,13 +669,16 @@
             <li class="nav-item" data-tab="reports" data-roles="admin,teacher" onclick="switchTab('reports')">
                 <i class="fas fa-file-alt"></i> <span>الكشوف والشهادات</span>
             </li>
+            <li class="nav-item" data-tab="excellence-rules" data-roles="admin" onclick="switchTab('excellence-rules')">
+                <i class="fas fa-award" style="color: #fbbf24;"></i> <span>قواعد التميز</span>
+            </li>
+            <li class="nav-item" data-tab="archive" data-roles="admin" onclick="switchTab('archive')">
+                <i class="fas fa-archive" style="color: #fde68a;"></i> <span>الأرشيف</span>
+            </li>
             <li class="nav-item" data-tab="settings" data-roles="admin" onclick="switchTab('settings')">
                 <i class="fas fa-cog"></i> <span>الإعدادات والسحابة والواتساب</span>
             </li>
             <div class="nav-divider"></div>
-            <li class="nav-item" data-tab="subscription" data-roles="admin" onclick="switchTab('subscription')">
-                <i class="fas fa-crown" style="color: #fbbf24;"></i> <span>الاشتراك والتفعيل</span>
-            </li>
             <li class="nav-item" onclick="lockApp()">
                 <i class="fas fa-lock" style="color: #fcd34d;"></i> <span>تبديل المستخدم / قفل</span>
             </li>
@@ -637,7 +690,7 @@
         <div class="sidebar-footer">
             <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: 800;">
                 <i class="fas fa-code-branch" style="color: #fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 17 (v17)</span>
+                <span id="sidebar-app-version">الإصدار 19 (v19)</span>
             </span>
             <button type="button" onclick="checkForAppUpdates(true)" style="background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(251,191,36,0.35); border-radius: 6px; padding: 3px 8px; font-size: 0.74rem; font-weight: 700; cursor: pointer;">
                 <i class="fas fa-sync-alt"></i> تحديث
@@ -659,18 +712,30 @@
                 </div>
             </div>
             <div class="topbar-right">
-                <span id="top-hijri-date-badge" class="badge badge-gold" style="cursor:pointer;" onclick="switchTab('settings')" title="التاريخ الهجري اليوم — اضغط لضبط الشهر الهجري من الإعدادات"><i class="fas fa-calendar-day"></i> ---</span>
-                <button type="button" id="btn-top-cloud-sync" class="badge badge-info" style="cursor: pointer;" onclick="triggerCloudSync(true)">
-                    <i class="fas fa-cloud"></i> <span id="top-cloud-status-text">محلي</span>
-                </button>
-                <div id="licenseHeaderBadgeContainer" style="display:none;"></div>
-                <span class="dev-signature-badge">
-                    <i class="fas fa-code"></i>
-                    <span>برمجة أبو حمد</span>
-                </span>
-                <span id="whatsapp-status-badge" class="badge badge-danger" style="cursor: pointer;" onclick="switchTab('settings')">
-                    <i class="fab fa-whatsapp"></i> واتساب غير متصل
-                </span>
+                <div class="topbar-row">
+                    <span id="top-hijri-date-badge" class="badge badge-gold" style="cursor:pointer;" onclick="switchTab('settings')" title="التاريخ الهجري اليوم — اضغط لضبط الشهر الهجري من الإعدادات"><i class="fas fa-calendar-day"></i> ---</span>
+                    <div id="licenseHeaderBadgeContainer" style="display:inline-flex;">
+                        <span class="dua-header-badge" title="نسخة مفتوحة ومجانية للجميع — لا تنسونا من دعائكم">
+                            <i class="fas fa-heart"></i>
+                            <span>لا تنسونا من دعائكم</span>
+                        </span>
+                    </div>
+                    <span class="dev-signature-badge">
+                        <i class="fas fa-code"></i>
+                        <span>برمجة أبو حمد</span>
+                    </span>
+                </div>
+                <div class="topbar-row">
+                    <button type="button" id="btn-header-archive" class="archive-header-btn" onclick="openCreateArchiveModal()" title="حفظ بيانات التبويبات لفترة محددة في الأرشيف">
+                        <i class="fas fa-box-archive"></i> <span>حفظ في الأرشيف</span>
+                    </button>
+                    <button type="button" id="btn-top-cloud-sync" class="badge badge-info" style="cursor: pointer;" onclick="triggerCloudSync(true)">
+                        <i class="fas fa-cloud"></i> <span id="top-cloud-status-text">محلي</span>
+                    </button>
+                    <span id="whatsapp-status-badge" class="badge badge-danger" style="cursor: pointer;" onclick="switchTab('settings')">
+                        <i class="fab fa-whatsapp"></i> واتساب غير متصل
+                    </span>
+                </div>
             </div>
         </header>
 
@@ -758,7 +823,7 @@
                                     <th>الحلقة</th>
                                     <th>نقاط الحضور</th>
                                     <th>نقاط الحفظ (من 10)</th>
-                                    <th>نقاط التحفيز (×5)</th>
+                                    <th>نقاط التميز</th>
                                     <th>المجموع الكلي</th>
                                     <th style="text-align: center;">إجراءات</th>
                                 </tr>
@@ -969,6 +1034,7 @@
                             <input type="file" accept=".xlsx,.xls,.csv" style="display: none;" onchange="importStudentsExcel(event)">
                         </label>
                         <button type="button" class="btn btn-gold-sm" onclick="autoDistributeUnassigned()"><i class="fas fa-random"></i> توزيع تلقائي لغير المسندين</button>
+                        <button type="button" class="btn btn-success" onclick="sendAllGuardiansLoginWhatsApp()" style="background:#6d28d9;border-color:#5b21b6;"><i class="fas fa-mobile-alt"></i> إرسال تطبيق ولي الأمر للجميع</button>
                         <button type="button" class="btn btn-outline" onclick="openBulkWhatsAppModal()"><i class="fab fa-whatsapp" style="color: #16a34a;"></i> مراسلة جماعية</button>
                         <button type="button" class="btn btn-outline" onclick="openTabPrintPreview('students')"><i class="fas fa-print"></i> معاينة وطباعة كشف الطلاب</button>
                         <button type="button" class="btn btn-danger btn-admin-wipe" onclick="wipeTabData('students')"><i class="fas fa-trash-alt"></i> مسح جميع البيانات</button>
@@ -1006,7 +1072,7 @@
                                     <th style="width: 45px;">#</th>
                                     <th>اسم الطالب</th>
                                     <th>الهوية الوطنية</th>
-                                    <th>جوال ولي الأمر</th>
+                                    <th>جوال ولي الأمر ورمز التطبيق</th>
                                     <th>الحلقة المسندة (تغيير فوري)</th>
                                     <th>التميز الكلي</th>
                                     <th>الغياب</th>
@@ -1276,10 +1342,10 @@
             <!-- ========================================================== -->
             <section id="tab-points" class="tab-section">
                 <div class="page-title">
-                    <h1><i class="fas fa-star"></i> نقاط التحفيز والتميز (كل نقطة تميز = 5 نقاط)</h1>
+                    <h1><i class="fas fa-star"></i> نقاط التحفيز والتميز (حسب قواعد التميز المعتمدة)</h1>
                     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                         <select id="pts-circle-select" class="form-control" style="min-width: 215px; font-weight: 700;" onchange="renderPointsTab()"></select>
-                        <button type="button" class="btn btn-outline" id="btn-manage-criteria" onclick="openCriteriaModal()"><i class="fas fa-sliders-h"></i> معايير التحفيز</button>
+                        <button type="button" class="btn btn-outline" id="btn-manage-criteria" onclick="switchTab('excellence-rules')"><i class="fas fa-award"></i> قواعد التميز</button>
                         <button type="button" class="btn btn-gold-sm" onclick="openCustomPointsModal()"><i class="fas fa-plus-circle"></i> منح/خصم مخصص</button>
                         <button type="button" class="btn btn-danger btn-admin-wipe" onclick="wipeTabData('points')"><i class="fas fa-trash-alt"></i> مسح جميع البيانات</button>
                     </div>
@@ -1319,7 +1385,7 @@
                                     <th>اسم الطالب</th>
                                     <th>الحلقة</th>
                                     <th>نقاط التحفيز</th>
-                                    <th>منح سريع (+5 نقاط لكل معيار تميز)</th>
+                                    <th>منح سريع (حسب قواعد التميز)</th>
                                     <th style="text-align: center;">شهادة / سجل</th>
                                 </tr>
                             </thead>
@@ -1363,7 +1429,7 @@
                         <div class="stat-icon" style="background: #e0f2fe; color: #0284c7;"><i class="fas fa-quran"></i></div>
                     </div>
                     <div class="stat-card gold">
-                        <div class="stat-info"><h4>نقاط التحفيز (×5)</h4><div class="val" id="exc-sum-pts">0</div></div>
+                        <div class="stat-info"><h4>نقاط التميز</h4><div class="val" id="exc-sum-pts">0</div></div>
                         <div class="stat-icon" style="background: #fef3c7; color: #d97706;"><i class="fas fa-star"></i></div>
                     </div>
                     <div class="stat-card">
@@ -1405,7 +1471,7 @@
                                     <th>الحلقة</th>
                                     <th>نقاط الحضور</th>
                                     <th>الحفظ (من 10)</th>
-                                    <th>التحفيز (×5)</th>
+                                    <th>نقاط التميز</th>
                                     <th>المجموع الكلي</th>
                                     <th style="text-align: center;">إرسال شهادة PDF</th>
                                 </tr>
@@ -1540,8 +1606,18 @@
 
                 <div class="card" style="border-right: 4px solid var(--gold);">
                     <div class="card-title">
-                        <span><i class="fas fa-cloud-upload-alt" style="color: var(--gold);"></i> المزامنة السحابية وبوابة الجوال</span>
-                        <span id="settings-cloud-badge" class="badge badge-success">مربوط سحابياً</span>
+                        <span><i class="fas fa-cloud-upload-alt" style="color: var(--gold);"></i> المزامنة السحابية والسحابة الخاصة المجانية وبوابة الجوال</span>
+                        <div style="display:flex;gap:0.45rem;align-items:center;flex-wrap:wrap;">
+                            <span id="settings-cloud-mode-badge" class="badge badge-info">السحابة الافتراضية</span>
+                            <span id="settings-cloud-badge" class="badge badge-success">مربوط سحابياً</span>
+                        </div>
+                    </div>
+                    <div style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:0.85rem;padding:0.8rem 1rem;margin-bottom:1rem;display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;">
+                        <div style="font-size:0.83rem;color:#1e3a8a;font-weight:700;line-height:1.65;flex:1;min-width:250px;">
+                            <i class="fas fa-server" style="color:#1d4ed8;"></i>
+                            <strong>سحابة خاصة مجانية لكل حلقات:</strong> يمكن لأي مجمع أو حلقات إنشاء سحابة مجانية خاصة بهم على <strong>Supabase</strong> وإضافة رابطها ومفتاحها هنا ليعمل البرنامج وتطبيق المعلمين والمشرفين وأولياء الأمور بالكامل على سحابتهم الخاصة دون امتلاء السحابة المشتركة.
+                        </div>
+                        <button type="button" class="btn btn-sm btn-primary" onclick="openCloudSetupGuideModal()"><i class="fas fa-book-open"></i> شرح إنشاء سحابة مجانية ونسخ كود SQL</button>
                     </div>
                     <div class="grid-2" style="margin-bottom: 0;">
                         <div>
@@ -1557,22 +1633,28 @@
                                 <input type="text" id="set-mobile-url" class="form-control" dir="ltr">
                             </div>
                             <div class="form-group" style="margin-bottom: 0.65rem;">
-                                <label>رابط السحابة (Supabase URL):</label>
-                                <input type="text" id="set-cloud-url" class="form-control" dir="ltr">
+                                <label>رابط السحابة الخاصة (Supabase Project URL):</label>
+                                <input type="text" id="set-cloud-url" class="form-control" dir="ltr" placeholder="https://xxxxxxxx.supabase.co">
                             </div>
                             <div class="form-group" style="margin-bottom: 0.85rem;">
-                                <label>مفتاح السحابة (Anon Key):</label>
-                                <input type="password" id="set-cloud-key" class="form-control" dir="ltr">
+                                <label>مفتاح السحابة الخاصة (Supabase Anon Public Key):</label>
+                                <div style="display:flex;gap:6px;">
+                                    <input type="password" id="set-cloud-key" class="form-control" style="flex:1;" dir="ltr" placeholder="eyJhbGciOi...">
+                                    <button type="button" class="btn btn-sm btn-outline" onclick="toggleCloudKeyVisibility()" title="إظهار / إخفاء المفتاح"><i class="fas fa-eye" id="cloud-key-eye-icon"></i></button>
+                                </div>
                             </div>
-                            <div style="display: flex; gap: 0.5rem;">
-                                <button type="button" class="btn btn-primary" onclick="saveCloudSettings()">حفظ إعدادات السحابة</button>
-                                <button type="button" class="btn btn-gold-sm" onclick="triggerCloudSync(true)">مزامنة فورية</button>
+                            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                                <button type="button" class="btn btn-primary" onclick="testAndSaveCloudSettings()"><i class="fas fa-plug"></i> اختبار وحفظ السحابة</button>
+                                <button type="button" class="btn btn-gold-sm" onclick="triggerCloudSync(true)"><i class="fas fa-sync-alt"></i> مزامنة فورية</button>
+                                <button type="button" class="btn btn-sm btn-outline" onclick="resetToDefaultCloud()" title="العودة إلى السحابة الافتراضية"><i class="fas fa-undo"></i> السحابة الافتراضية</button>
                             </div>
+                            <div id="cloud-test-feedback" style="display:none;margin-top:0.65rem;padding:0.6rem 0.85rem;border-radius:0.65rem;font-size:0.82rem;font-weight:700;"></div>
                             <p id="settings-last-sync-text" style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.6rem; font-weight: 600;"></p>
                         </div>
                         <div class="qr-box">
-                            <h4 style="color: var(--secondary); margin-bottom: 0.5rem;">باركود دخول المعلمين والمشرفين من الجوال</h4>
+                            <h4 style="color: var(--secondary); margin-bottom: 0.5rem;">باركود دخول المعلمين والمشرفين وأولياء الأمور</h4>
                             <img id="mobile-portal-qr" src="" alt="QR للجوال" style="width: 170px; height: 170px; border-radius: 10px; border: 2px solid #d1fae5; background: #fff; padding: 6px; margin-bottom: 0.65rem;">
+                            <p style="font-size:0.76rem;color:var(--text-muted);margin-bottom:0.55rem;text-align:center;">يتضمن الرابط تلقائياً إعدادات سحابتكم الخاصة إن وُجدت</p>
                             <button type="button" class="btn btn-sm btn-outline" onclick="copyMobilePortalLink()"><i class="fas fa-link"></i> نسخ رابط الجوال</button>
                         </div>
                     </div>
@@ -1600,9 +1682,9 @@
                     <div class="card" style="border-right: 4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color: #0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 17 (v17)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 19 (v19)</span>
                         </div>
-                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 17 (v17)</div>
+                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 19 (v19)</div>
                         <div id="updater-settings-progress-wrap" style="display: none; margin-bottom: 0.8rem;">
                             <div style="display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 700; color: #0369a1; margin-bottom: 0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>
@@ -1622,120 +1704,143 @@
             </section>
 
             <!-- ========================================================== -->
-            <!-- 11. الاشتراك والتفعيل (تصميم احترافي متكامل + مصرف الراجحي) -->
+            <!-- 11. قواعد التميز (تحديد مسميات ونقاط التميز لكل حلقات)     -->
             <!-- ========================================================== -->
-            <section id="tab-subscription" class="tab-section">
+            <section id="tab-excellence-rules" class="tab-section">
                 <div class="page-title">
-                    <h1><i class="fas fa-crown"></i> الاشتراك وتفعيل النسخة الدائمة</h1>
-                    <button type="button" class="btn btn-success" onclick="window.LicenseGuard.openWhatsAppContact()">
-                        <i class="fab fa-whatsapp"></i> تواصل مع الدعم والتفعيل (0538783381)
+                    <h1><i class="fas fa-award"></i> قواعد التميز واحتساب النقاط</h1>
+                    <button type="button" class="btn btn-outline" onclick="resetDefaultExcellenceRules()">
+                        <i class="fas fa-undo"></i> استعادة القواعد الافتراضية
                     </button>
                 </div>
 
-                <!-- شريط حالة الترخيص العلوي -->
-                <div class="card" style="background: var(--sidebar-grad); color: #fff; border: 1.5px solid rgba(251, 191, 36, 0.55); padding: 1.15rem 1.35rem; margin-bottom: 1.15rem;">
+                <!-- بطاقة شرح معادلة التميز -->
+                <div class="card" style="background: var(--sidebar-grad); color: #fff; border: 1.5px solid rgba(251, 191, 36, 0.55); padding: 1.05rem 1.3rem; margin-bottom: 1.15rem;">
                     <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem;">
                         <div style="display: flex; align-items: center; gap: 0.9rem;">
-                            <div style="width: 54px; height: 54px; border-radius: 15px; background: rgba(251, 191, 36, 0.18); border: 1.5px solid rgba(251, 191, 36, 0.6); display: flex; align-items: center; justify-content: center; font-size: 1.55rem; color: #fbbf24; flex-shrink: 0;">
-                                <i class="fas fa-shield-alt"></i>
+                            <div style="width: 52px; height: 52px; border-radius: 14px; background: rgba(251, 191, 36, 0.18); border: 1.5px solid rgba(251, 191, 36, 0.6); display: flex; align-items: center; justify-content: center; font-size: 1.45rem; color: #fbbf24; flex-shrink: 0;">
+                                <i class="fas fa-trophy"></i>
                             </div>
                             <div>
-                                <h3 style="font-size: 1.1rem; font-weight: 900; color: #fff; margin-bottom: 3px;">الترخيص الرسمي المستقل لبرنامج كتاتيب (katateeb)</h3>
-                                <p style="font-size: 0.84rem; color: #fde68a; font-weight: 600;">تفعيل دائم مدى الحياة على جهازك مع تحديثات مجانية مستمرة ومزامنة سحابية كاملة</p>
+                                <h3 style="font-size: 1.06rem; font-weight: 900; color: #fff; margin-bottom: 3px;">تخصيص مسميات ونقاط التميز للحلقات</h3>
+                                <p style="font-size: 0.84rem; color: #fde68a; font-weight: 600;">أي قاعدة تميز تضيفها أو تعدلها هنا تنعكس فوراً في البرنامج ولدى جميع المعلمين في تطبيق الجوال، ويُحسب مجموعها تلقائياً مع نقاط الحضور والحفظ.</p>
                             </div>
                         </div>
-                        <span id="sub-status-badge" class="badge badge-warning" style="font-size: 0.88rem; padding: 0.42rem 1rem;">جاري الفحص...</span>
+                        <span id="exc-rules-count-badge" class="badge badge-gold" style="font-size: 0.86rem; padding: 0.38rem 0.9rem;">0 قاعدة تميز</span>
                     </div>
                 </div>
 
-                <div class="grid-2" style="align-items: stretch;">
-                    <!-- العمود الأيمن: بيانات التحويل البنكي - مصرف الراجحي -->
-                    <div class="card" style="display: flex; flex-direction: column; justify-content: space-between; border-top: 4px solid var(--gold); margin-bottom: 0;">
-                        <div>
-                            <div class="card-title">
-                                <span><i class="fas fa-university" style="color: var(--gold);"></i> بيانات التحويل البنكي — مصرف الراجحي</span>
-                                <span class="badge badge-gold">حساب معتمد</span>
+                <div class="grid-2" style="align-items: start;">
+                    <!-- إضافة قاعدة تميز جديدة -->
+                    <div class="card" style="border-top: 4px solid var(--gold);">
+                        <div class="card-title">
+                            <span><i class="fas fa-plus-circle" style="color: var(--gold);"></i> إضافة قاعدة تميز جديدة</span>
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0.8rem;">
+                            <label>مسمى التميز (مثال: تميز 1، جودة التلاوة، حفظ سورة...):</label>
+                            <input type="text" id="rule-new-name" class="form-control" placeholder="مثال: تميز 1" onkeydown="if(event.key==='Enter') addExcellenceRuleFromTab()">
+                        </div>
+                        <div class="form-grid" style="margin-bottom: 0.9rem;">
+                            <div class="form-group">
+                                <label>عدد النقاط:</label>
+                                <input type="number" id="rule-new-points" class="form-control" value="10" min="1" max="1000" onkeydown="if(event.key==='Enter') addExcellenceRuleFromTab()">
                             </div>
-
-                            <div style="background: linear-gradient(135deg, #064e3b 0%, #022c22 100%); color: #fff; border-radius: 0.95rem; padding: 1.1rem; margin-bottom: 1rem; border: 1px solid #065f46; box-shadow: 0 8px 20px rgba(2, 44, 34, 0.16);">
-                                <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.16); padding-bottom: 0.65rem; margin-bottom: 0.85rem;">
-                                    <span style="font-weight: 900; font-size: 0.95rem; color: #fcd34d;"><i class="fas fa-landmark"></i> مصرف الراجحي (Al Rajhi Bank)</span>
-                                    <span style="font-size: 0.74rem; background: rgba(251,191,36,0.2); color: #fef3c7; padding: 2px 10px; border-radius: 999px; font-weight: 700;">تحويل محلي / دولي</span>
-                                </div>
-
-                                <div style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); border-radius: 0.75rem; padding: 0.75rem 0.95rem; margin-bottom: 0.7rem; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap;">
-                                    <div>
-                                        <div style="font-size: 0.76rem; color: #a7f3d0; font-weight: 700; margin-bottom: 2px;">رقم الحساب البنكي:</div>
-                                        <div style="font-family: monospace; font-size: 1.12rem; font-weight: 900; letter-spacing: 1px; color: #fff;" dir="ltr">372000010006080092153</div>
-                                    </div>
-                                    <button type="button" class="btn btn-sm btn-gold-sm" onclick="copyTextQuick('372000010006080092153', 'تم نسخ رقم حساب مصرف الراجحي ✓')">
-                                        <i class="fas fa-copy"></i> نسخ الحساب
-                                    </button>
-                                </div>
-
-                                <div style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); border-radius: 0.75rem; padding: 0.75rem 0.95rem; display: flex; align-items: center; justify-content: space-between; gap: 0.6rem; flex-wrap: wrap;">
-                                    <div>
-                                        <div style="font-size: 0.76rem; color: #a7f3d0; font-weight: 700; margin-bottom: 2px;">رقم الآيبان الدولي (IBAN):</div>
-                                        <div style="font-family: monospace; font-size: 1.02rem; font-weight: 900; letter-spacing: 1px; color: #fcd34d;" dir="ltr">SA8580000372608010092153</div>
-                                    </div>
-                                    <button type="button" class="btn btn-sm btn-gold-sm" onclick="copyTextQuick('SA8580000372608010092153', 'تم نسخ رقم الآيبان (IBAN) ✓')">
-                                        <i class="fas fa-copy"></i> نسخ الآيبان
-                                    </button>
-                                </div>
+                            <div class="form-group">
+                                <label>لون التمييز:</label>
+                                <select id="rule-new-color" class="form-control">
+                                    <option value="#059669">أخضر زمردي</option>
+                                    <option value="#d97706">ذهبي</option>
+                                    <option value="#0284c7">أزرق سماوي</option>
+                                    <option value="#7c3aed">بنفسجي ملكي</option>
+                                    <option value="#0f766e">تركوازي</option>
+                                    <option value="#be123c">عنابي</option>
+                                </select>
                             </div>
+                        </div>
+                        <button type="button" class="btn btn-primary" style="width:100%;" onclick="addExcellenceRuleFromTab()">
+                            <i class="fas fa-plus"></i> إضافة قاعدة التميز ومزامنتها للمعلمين
+                        </button>
 
-                            <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 0.85rem; padding: 0.9rem 1.05rem;">
-                                <h4 style="font-size: 0.88rem; font-weight: 900; color: #92400e; margin-bottom: 0.55rem;"><i class="fas fa-list-ol"></i> خطوات التفعيل السريع:</h4>
-                                <ol style="padding-right: 1.25rem; font-size: 0.84rem; line-height: 1.85; color: #78350f; font-weight: 600;">
-                                    <li>قم بالتحويل البنكي إلى حساب <strong>مصرف الراجحي</strong> الموضح أعلاه.</li>
-                                    <li>انسخ <strong>رمز جهازك الفريد</strong> وأرسل إيصال التحويل والرمز عبر واتساب على الرقم <strong dir="ltr">0538783381</strong>.</li>
-                                    <li>أدخل كود التفعيل الذي سيصلك في الخانة المقابلة لتفعيل النسخة مدى الحياة فوراً.</li>
-                                </ol>
-                            </div>
+                        <div style="margin-top: 1.1rem; background: #fffbeb; border: 1.5px solid #fde68a; border-radius: 0.85rem; padding: 0.9rem 1rem;">
+                            <h4 style="font-size: 0.88rem; font-weight: 900; color: #92400e; margin-bottom: 0.45rem;"><i class="fas fa-calculator"></i> آلية احتساب المجموع الكلي للتميز في البرنامج:</h4>
+                            <ul style="padding-right: 1.2rem; font-size: 0.82rem; line-height: 1.85; color: #78350f; font-weight: 700;">
+                                <li><strong>نقاط الحضور:</strong> حاضر (+10) | متأخر (+7) | مستأذن (+10 إذا الحفظ &gt; 5، +2 إذا 1-5، 0 إذا 0) | غائب (0).</li>
+                                <li><strong>نقاط الحفظ:</strong> الدرجة اليومية للحفظ من 10 درجات.</li>
+                                <li><strong>نقاط قواعد التميز:</strong> تُضاف مباشرة حسب قيمة كل قاعدة تميز تحددها في القائمة المقابلة.</li>
+                            </ul>
                         </div>
                     </div>
 
-                    <!-- العمود الأيسر: رمز الجهاز وتفعيل الكود -->
-                    <div class="card" style="display: flex; flex-direction: column; justify-content: space-between; border-top: 4px solid var(--primary); margin-bottom: 0;">
-                        <div>
-                            <div class="card-title">
-                                <span><i class="fas fa-key" style="color: var(--primary);"></i> رمز الجهاز وإدخال كود التفعيل</span>
-                                <span class="badge badge-info">تفعيل فوري</span>
-                            </div>
-
-                            <div style="background: #f0fdf4; border: 1.5px dashed #34d399; border-radius: 0.95rem; padding: 1.15rem; text-align: center; margin-bottom: 1rem;">
-                                <div style="font-size: 0.84rem; color: #065f46; font-weight: 800; margin-bottom: 0.35rem;">رمز جهازك الفريد لبرنامج كتاتيب (Device ID):</div>
-                                <div id="sub-device-id" style="font-family: monospace; font-size: 1.7rem; font-weight: 900; letter-spacing: 2.5px; color: #022c22; margin-bottom: 0.85rem;" dir="ltr">---</div>
-                                <div style="display: flex; gap: 0.55rem; justify-content: center; flex-wrap: wrap;">
-                                    <button type="button" class="btn btn-sm btn-outline" onclick="copyTextQuick(window.LicenseGuard.getDeviceId(), 'تم نسخ رمز الجهاز ✓')"><i class="fas fa-copy"></i> نسخ رمز الجهاز</button>
-                                    <button type="button" class="btn btn-sm btn-outline" onclick="copyTextQuick('السلام عليكم، أرغب في تفعيل برنامج كتاتيب لحلقات التحفيظ (katateeb)، رمز جهازي هو: ' + window.LicenseGuard.getDeviceId(), 'تم نسخ رسالة طلب التفعيل ✓')"><i class="fas fa-comment-dots"></i> نسخ رسالة الطلب</button>
-                                    <button type="button" class="btn btn-sm btn-success" onclick="window.LicenseGuard.openWhatsAppContact()"><i class="fab fa-whatsapp"></i> إرسال عبر واتساب</button>
-                                </div>
-                            </div>
-
-                            <div style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.9rem; padding: 1rem;">
-                                <label for="sub-activation-input" style="display: block; font-size: 0.86rem; font-weight: 800; color: var(--secondary); margin-bottom: 0.55rem;">
-                                    <i class="fas fa-unlock-alt" style="color: var(--primary);"></i> أدخل كود التفعيل الدائم أو كود التمديد (EXT5-...):
-                                </label>
-                                <div style="display: flex; gap: 0.55rem; flex-wrap: wrap;">
-                                    <input type="text" id="sub-activation-input" class="form-control" style="flex: 1; min-width: 210px; font-family: monospace; font-size: 1rem; text-align: center; font-weight: 800; text-transform: uppercase; letter-spacing: 1px;" placeholder="XXXXXXXXXX أو EXT5-XXXXXXXX" onkeydown="if(event.key==='Enter') submitSubscriptionFromTab()">
-                                    <button type="button" class="btn btn-primary" style="padding: 0.55rem 1.35rem;" onclick="submitSubscriptionFromTab()"><i class="fas fa-check-circle"></i> تفعيل الآن</button>
-                                </div>
-                                <p id="sub-feedback" style="margin-top: 0.75rem; font-weight: 800; font-size: 0.86rem; display: none; padding: 0.55rem 0.75rem; border-radius: 0.55rem; background: #fff;"></p>
-                            </div>
+                    <!-- جدول قواعد التميز الحالية -->
+                    <div class="card" style="border-top: 4px solid var(--primary);">
+                        <div class="card-title">
+                            <span><i class="fas fa-list-ol" style="color: var(--primary);"></i> قواعد التميز المعتمدة حالياً</span>
+                            <span class="badge badge-success">تنعكس فوراً لدى المعلمين</span>
                         </div>
-
-                        <div style="margin-top: 1rem; background: rgba(37, 211, 102, 0.1); border: 1.5px solid rgba(37, 211, 102, 0.45); border-radius: 0.85rem; padding: 0.8rem 1rem; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap;">
-                            <div style="display: flex; align-items: center; gap: 0.65rem;">
-                                <i class="fab fa-whatsapp fa-2x" style="color: #16a34a;"></i>
-                                <div>
-                                    <div style="font-size: 0.78rem; color: #065f46; font-weight: 700;">الدعم الفني والتفعيل المباشر عبر واتساب:</div>
-                                    <strong style="font-size: 1.05rem; color: #022c22; letter-spacing: 1px;" dir="ltr">0538783381</strong>
-                                </div>
-                            </div>
-                            <button type="button" class="btn btn-sm btn-success" onclick="window.LicenseGuard.openWhatsAppContact()">فتح واتساب المطور</button>
+                        <div class="table-responsive">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th style="width: 45px;">#</th>
+                                        <th>مسمى التميز</th>
+                                        <th style="width: 115px;">عدد النقاط</th>
+                                        <th style="width: 110px; text-align: center;">إجراءات</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="excellence-rules-tbody"></tbody>
+                            </table>
                         </div>
                     </div>
+                </div>
+            </section>
+
+            <!-- ========================================================== -->
+            <!-- 12. تبويب الأرشيف (خاص بالمشرف العام — اطلاع وطباعة وإعادة) -->
+            <!-- ========================================================== -->
+            <section id="tab-archive" class="tab-section">
+                <div class="page-title">
+                    <h1><i class="fas fa-archive"></i> الأرشيف (استعراض وطباعة وإعادة الفترات المحفوظة)</h1>
+                    <button type="button" class="btn btn-gold-sm" onclick="openCreateArchiveModal()">
+                        <i class="fas fa-box-archive"></i> حفظ فترة جديدة في الأرشيف
+                    </button>
+                </div>
+
+                <div class="card" style="border-right: 4px solid var(--gold);">
+                    <div class="card-title">
+                        <span><i class="fas fa-folder-open" style="color: var(--gold);"></i> الفترات المحفوظة في الأرشيف</span>
+                        <span id="archives-count-badge" class="badge badge-gold">0 أرشيف محفوظ</span>
+                    </div>
+                    <div id="archives-list-container"></div>
+                </div>
+
+                <div id="archive-viewer-card" class="card" style="display: none; border-top: 4px solid var(--primary);">
+                    <div class="card-title" style="flex-wrap: wrap; gap: 0.65rem;">
+                        <div>
+                            <span id="arch-view-title" style="font-size: 1.08rem; font-weight: 900; color: var(--secondary);"><i class="fas fa-eye" style="color: var(--primary);"></i> استعراض الأرشيف</span>
+                            <div id="arch-view-subtitle" style="font-size: 0.8rem; color: var(--text-muted); font-weight: 700; margin-top: 2px;"></div>
+                        </div>
+                        <div style="display: flex; gap: 0.45rem; flex-wrap: wrap;">
+                            <span class="badge badge-info"><i class="fas fa-lock"></i> وضع الاطلاع والطباعة فقط</span>
+                            <button type="button" class="btn btn-sm btn-primary" onclick="printActiveArchiveView('current')"><i class="fas fa-print"></i> طباعة هذا التبويب</button>
+                            <button type="button" class="btn btn-sm btn-gold-sm" onclick="printActiveArchiveView('full')"><i class="fas fa-file-alt"></i> طباعة الأرشيف كاملاً</button>
+                            <button type="button" class="btn btn-sm btn-success" onclick="restoreActiveArchive()"><i class="fas fa-undo"></i> إعادة البيانات للبرنامج</button>
+                            <button type="button" class="btn btn-sm btn-outline" onclick="closeArchiveViewer()"><i class="fas fa-times"></i> إغلاق العرض</button>
+                        </div>
+                    </div>
+
+                    <div class="archive-subtabs" id="archive-subtabs-bar">
+                        <button type="button" class="archive-subtab-btn active" data-arch-tab="dashboard" onclick="switchArchiveSubTab('dashboard')"><i class="fas fa-mosque"></i> لوحة المؤشرات</button>
+                        <button type="button" class="archive-subtab-btn" data-arch-tab="circles" onclick="switchArchiveSubTab('circles')"><i class="fas fa-chalkboard-teacher"></i> الحلقات والمعلمون</button>
+                        <button type="button" class="archive-subtab-btn" data-arch-tab="supervisors" onclick="switchArchiveSubTab('supervisors')"><i class="fas fa-user-tie"></i> المشرفون</button>
+                        <button type="button" class="archive-subtab-btn" data-arch-tab="students" onclick="switchArchiveSubTab('students')"><i class="fas fa-user-graduate"></i> الطلاب</button>
+                        <button type="button" class="archive-subtab-btn" data-arch-tab="attendance" onclick="switchArchiveSubTab('attendance')"><i class="fas fa-calendar-check"></i> حضور الطلاب</button>
+                        <button type="button" class="archive-subtab-btn" data-arch-tab="teachers_att" onclick="switchArchiveSubTab('teachers_att')"><i class="fas fa-user-check"></i> حضور المعلمين</button>
+                        <button type="button" class="archive-subtab-btn" data-arch-tab="hifz" onclick="switchArchiveSubTab('hifz')"><i class="fas fa-quran"></i> الحفظ</button>
+                        <button type="button" class="archive-subtab-btn" data-arch-tab="points" onclick="switchArchiveSubTab('points')"><i class="fas fa-star"></i> نقاط التحفيز</button>
+                        <button type="button" class="archive-subtab-btn" data-arch-tab="excellence" onclick="switchArchiveSubTab('excellence')"><i class="fas fa-trophy"></i> التميز الشامل</button>
+                    </div>
+
+                    <div id="archive-viewer-content"></div>
                 </div>
             </section>
 
@@ -1839,7 +1944,14 @@
                     <div class="form-group"><label>جوال ولي الأمر:</label><input type="text" id="std-phone" class="form-control" dir="ltr" placeholder="05XXXXXXXX"></div>
                     <div class="form-group"><label>الحلقة المسندة:</label><select id="std-circle" class="form-control"></select></div>
                 </div>
-                <div class="form-group"><label>ملاحظات:</label><input type="text" id="std-notes" class="form-control"></div>
+                <div class="form-group" style="margin-bottom:0.75rem;"><label>ملاحظات:</label><input type="text" id="std-notes" class="form-control"></div>
+                <div style="background:#f5f3ff;border:1.5px solid #c4b5fd;border-radius:0.75rem;padding:0.7rem 0.9rem;">
+                    <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.84rem;font-weight:800;color:#4c1d95;">
+                        <input type="checkbox" id="std-send-parent-wa" style="width:17px;height:17px;accent-color:#6d28d9;cursor:pointer;">
+                        <span>إرسال رابط تطبيق ولي الأمر والرقم السري عبر الواتساب مباشرة بعد الحفظ</span>
+                    </label>
+                    <small style="display:block;color:#6d28d9;font-size:0.75rem;margin-top:3px;font-weight:600;">إذا تكرر رقم جوال ولي الأمر لأكثر من طالب يُدمج الأبناء تلقائياً في تطبيق واحد وبرقم سري واحد.</small>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline" onclick="closeModal('modal-student')">إلغاء</button>
@@ -2060,6 +2172,76 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-primary" onclick="closeModal('modal-whats-new')"><i class="fas fa-check"></i> رائع، متابعة العمل</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة حفظ فترة في الأرشيف -->
+    <div id="modal-archive-create" class="modal-backdrop">
+        <div class="modal-box" style="max-width: 560px;">
+            <div class="modal-header" style="background: linear-gradient(135deg, #92400e, #d97706);">
+                <h3><i class="fas fa-box-archive"></i> حفظ بيانات البرنامج في الأرشيف</h3>
+                <button type="button" class="modal-close" onclick="closeModal('modal-archive-create')">✕</button>
+            </div>
+            <div class="modal-body">
+                <p style="font-size:0.86rem;color:var(--text-muted);font-weight:600;margin-bottom:0.9rem;line-height:1.7;">
+                    حدد الفترة الزمنية (من تاريخ — إلى تاريخ) لحفظ جميع بيانات التبويبات (لوحة المؤشرات، الحلقات، المعلمين، المشرفين، الطلاب، حضور الطلاب، حضور المعلمين، الحفظ، نقاط التحفيز، والتميز الشامل) في الأرشيف للاطلاع والطباعة أو إعادتها لاحقاً.
+                </p>
+                <div class="form-group" style="margin-bottom: 0.75rem;">
+                    <label>عنوان / اسم الأرشيف (اختياري):</label>
+                    <input type="text" id="arch-title-input" class="form-control" placeholder="مثال: أرشيف شهر رجب / الفصل الدراسي الأول">
+                </div>
+                <div class="form-grid" style="margin-bottom: 0.85rem;">
+                    <div class="form-group">
+                        <label>من تاريخ *</label>
+                        <input type="date" id="arch-from-date" class="form-control" onchange="updateArchiveCreatePreview()">
+                    </div>
+                    <div class="form-group">
+                        <label>إلى تاريخ *</label>
+                        <input type="date" id="arch-to-date" class="form-control" onchange="updateArchiveCreatePreview()">
+                    </div>
+                </div>
+                <div id="arch-create-preview" style="background:#f0fdf4;border:1.5px solid #86efac;border-radius:0.8rem;padding:0.8rem 0.95rem;margin-bottom:0.85rem;font-size:0.83rem;color:#065f46;font-weight:700;line-height:1.75;"></div>
+                <div style="background:#fffbeb;border:1.5px solid #fde68a;border-radius:0.8rem;padding:0.75rem 0.9rem;">
+                    <label style="display:flex;align-items:flex-start;gap:8px;cursor:pointer;font-size:0.82rem;font-weight:800;color:#92400e;line-height:1.6;">
+                        <input type="checkbox" id="arch-clear-range-cb" style="width:17px;height:17px;margin-top:2px;accent-color:#d97706;cursor:pointer;">
+                        <span>تفريغ سجلات هذه الفترة المحددة فقط من التبويبات النشطة بعد الحفظ في الأرشيف (مع بقاء البيانات السابقة واللاحقة سليمة تماماً — ويمكنك إعادتها في أي وقت من الأرشيف)</span>
+                    </label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="closeModal('modal-archive-create')">إلغاء</button>
+                <button type="button" class="btn btn-gold-sm" onclick="confirmSaveToArchive()"><i class="fas fa-box-archive"></i> حفظ في الأرشيف الآن</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة دليل إنشاء سحابة خاصة مجانية (Supabase) -->
+    <div id="modal-cloud-guide" class="modal-backdrop">
+        <div class="modal-box" style="max-width: 720px;">
+            <div class="modal-header" style="background: linear-gradient(135deg, #1e3a8a, #1d4ed8);">
+                <h3><i class="fas fa-cloud"></i> دليل إنشاء سحابة مجانية خاصة بحلقاتك (Supabase)</h3>
+                <button type="button" class="modal-close" onclick="closeModal('modal-cloud-guide')">✕</button>
+            </div>
+            <div class="modal-body" style="line-height:1.85;font-size:0.88rem;">
+                <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:0.85rem;padding:0.9rem 1.05rem;margin-bottom:0.95rem;color:#1e3a8a;font-weight:700;">
+                    تتيح منصة <strong>Supabase</strong> قاعدة بيانات سحابية مجانية بسعة 500MB تكفي لآلاف الطلاب لسنوات طويلة، ويمكنك ربط برنامجك بها في 4 خطوات بسيطة:
+                </div>
+                <ol style="padding-right:1.35rem;margin-bottom:1rem;font-weight:600;color:#1f2937;">
+                    <li style="margin-bottom:0.45rem;">ادخل إلى موقع <strong dir="ltr">https://supabase.com</strong> وأنشئ حساباً مجانياً ثم اضغط <strong>New Project</strong> واختر اسماً لمشروع حلقاتك.</li>
+                    <li style="margin-bottom:0.45rem;">من القائمة اليسرى في مشروعك افتح <strong>SQL Editor</strong> ثم اضغط <strong>New query</strong> والصق كود التأسيس (اضغط زر النسخ أدناه) ثم اضغط <strong>Run</strong>.</li>
+                    <li style="margin-bottom:0.45rem;">افتح <strong>Project Settings ← API</strong> وانسخ كل من: <strong>Project URL</strong> و <strong>anon public key</strong>.</li>
+                    <li>الصق الرابط والمفتاح في قسم «المزامنة السحابية» داخل إعدادات البرنامج واضغط <strong>اختبار وحفظ السحابة</strong> — وسينتقل البرنامج وروابط المعلمين والمشرفين وأولياء الأمور تلقائياً للعمل على سحابتكم الخاصة!</li>
+                </ol>
+                <div style="display:flex;gap:0.55rem;flex-wrap:wrap;margin-bottom:0.65rem;">
+                    <button type="button" class="btn btn-primary" onclick="copyCloudSchemaSql()"><i class="fas fa-copy"></i> نسخ كود التأسيس (SQL) بالكامل</button>
+                    <button type="button" class="btn btn-outline" onclick="downloadCloudSchemaSql()"><i class="fas fa-download"></i> تحميل ملف supabase-schema.sql</button>
+                    <button type="button" class="btn btn-sm btn-outline" onclick="window.electronAPI && window.electronAPI.openExternal ? window.electronAPI.openExternal('https://supabase.com/dashboard') : window.open('https://supabase.com/dashboard','_blank')"><i class="fas fa-external-link-alt"></i> فتح موقع Supabase</button>
+                </div>
+                <textarea id="cloud-schema-sql-box" class="form-control" rows="7" dir="ltr" readonly style="font-family:monospace;font-size:0.76rem;background:#0f172a;color:#e2e8f0;padding:0.75rem;"></textarea>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" onclick="closeModal('modal-cloud-guide')">إغلاق</button>
             </div>
         </div>
     </div>
