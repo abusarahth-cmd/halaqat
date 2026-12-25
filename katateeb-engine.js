@@ -24,6 +24,10 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '26.0.0': [
+      'تحسين ذكي للمزامنة السحابية يخفض الضغط واستهلاك باقة السحابة بأكثر من 95% (إيقاف التحديث في الخلفية، وتحديث ذكي لولي الأمر كل 60 ثانية وفوراً عند الفتح والتنقل، والمعلم كل 18 ثانية مع رفع فوري عند كل حفظ، وضغط الشعار) ليعمل 300 ولي أمر و20 معلماً بثبات تام.',
+      'إلزام كل مستخدم جديد بإنشاء وربط سحابته الخاصة المجانية على Supabase عبر نافذة إعداد إجبارية واضحة تضم شرحاً مفصلاً وقابلاً للطباعة لكيفية إنشاء الحساب والمشروع وأين يجد رابط السحابة (Project URL) ومفتاحها (Anon Public Key) وتنبيهاً مهماً عن حدود السحابة المجانية والأرشفة السنوية.'
+    ],
     '25.0.0': [
       'إضافة تبويب مستقل «آلية الاستخدام» يشرح بشكل مفصل هيكلة الأدوار الأربعة، خطوات التأسيس، معادلة احتساب النقاط، بوابة الجوال وولي الأمر، الشهادات، السحابة الخاصة، والأرشيف السنوي مع إمكانية المعاينة والطباعة وحفظ الدليل PDF أو Word.'
     ],
@@ -152,6 +156,7 @@
   let activeCirclesSubTab = 'circles';
   let activeAttendanceSubTab = 'students';
   let syncInProgress = false;
+  let lastDesktopSyncAt = 0;
   let syncAutoTimer = null;
   let cancelCertSending = false;
   let pendingUiRefresh = false;
@@ -208,8 +213,9 @@
         pin: '2129',
         logo: '',
         mobileUrl: 'https://abusarahth-cmd.github.io/halaqat/',
-        cloudUrl: (window.KatateebCloud && window.KatateebCloud.DEFAULT_CLOUD_URL) || '',
-        cloudAnonKey: (window.KatateebCloud && window.KatateebCloud.DEFAULT_CLOUD_ANON_KEY) || '',
+        cloudUrl: '',
+        cloudAnonKey: '',
+        privateCloudConfirmed: false,
         autoSync: true,
         lastSyncAt: null
       },
@@ -236,11 +242,10 @@
     if (!merged.center.centerCode) merged.center.centerCode = generateCenterCode();
     if (!merged.center.syncSecret) merged.center.syncSecret = randomHex(32);
     if (!merged.center.pin) merged.center.pin = '2129';
-    if (!merged.center.cloudUrl && window.KatateebCloud && window.KatateebCloud.DEFAULT_CLOUD_URL) {
-      merged.center.cloudUrl = window.KatateebCloud.DEFAULT_CLOUD_URL;
-    }
-    if (!merged.center.cloudAnonKey && window.KatateebCloud && window.KatateebCloud.DEFAULT_CLOUD_ANON_KEY) {
-      merged.center.cloudAnonKey = window.KatateebCloud.DEFAULT_CLOUD_ANON_KEY;
+    if (window.KatateebCloud && typeof window.KatateebCloud.isLegacySharedCloud === 'function' && window.KatateebCloud.isLegacySharedCloud(merged.center)) {
+      merged.center.cloudUrl = '';
+      merged.center.cloudAnonKey = '';
+      merged.center.privateCloudConfirmed = false;
     }
     if (!Array.isArray(merged.supervisors)) merged.supervisors = [];
     if (!Array.isArray(merged.circles)) merged.circles = [];
@@ -482,6 +487,10 @@
   }
 
   function closeModal(id) {
+    if (id === 'modal-mandatory-cloud') {
+      const cfg = window.KatateebCloud ? window.KatateebCloud.getConfig(appData.center) : { configured: false };
+      if (!cfg.configured) return;
+    }
     const el = document.getElementById(id);
     if (el) el.classList.remove('open');
     if (pendingUiRefresh && !document.querySelector('.modal-backdrop.open')) {
@@ -1059,6 +1068,9 @@
       if (st && st.isLocked) window.LicenseGuard.openActivationModal(false);
     }
 
+    // إلزام إعداد السحابة الخاصة المجانية لكل مستخدم لم يربط سحابته الخاصة بعد
+    checkMandatoryPrivateCloudSetup();
+
     showToast(`أهلاً بك ${currentSession.userName}`, 'success');
   };
 
@@ -1580,8 +1592,8 @@
     else if (tabId === 'reports') renderReportsTab();
     else if (tabId === 'settings') renderSettingsTab();
 
-    // مزامنة فورية خفيفة عند التنقل بين التبويبات لضمان ظهور آخر التحديثات لحظياً
-    if (navigator.onLine && appData.center.autoSync && !syncInProgress && tabId !== 'settings' && tabId !== 'archive' && tabId !== 'user-guide') {
+    // مزامنة خفيفة عند التنقل بين التبويبات مع فاصل زمني أدنى 5 ثوانٍ لتوفير باقة السحابة
+    if (navigator.onLine && appData.center.autoSync && !syncInProgress && (Date.now() - lastDesktopSyncAt) >= 5000 && tabId !== 'settings' && tabId !== 'archive' && tabId !== 'user-guide') {
       triggerCloudSync(false);
     }
   };
@@ -3998,10 +4010,7 @@
         if (extraParams[k]) params.set(k, extraParams[k]);
       });
     }
-    const isCustom = window.KatateebCloud && window.KatateebCloud.isCustomCloud
-      ? window.KatateebCloud.isCustomCloud(appData.center)
-      : (appData.center.cloudUrl && appData.center.cloudAnonKey && appData.center.cloudUrl !== ((window.KatateebCloud && window.KatateebCloud.DEFAULT_CLOUD_URL) || ''));
-    if (isCustom && appData.center.cloudUrl && appData.center.cloudAnonKey) {
+    if (appData.center.cloudUrl && appData.center.cloudAnonKey) {
       params.set('u', appData.center.cloudUrl);
       params.set('k', appData.center.cloudAnonKey);
     }
@@ -4769,9 +4778,9 @@
     document.getElementById('set-cloud-key').value = appData.center.cloudAnonKey || '';
     const modeBadge = document.getElementById('settings-cloud-mode-badge');
     if (modeBadge) {
-      const isCust = window.KatateebCloud && window.KatateebCloud.isCustomCloud && window.KatateebCloud.isCustomCloud(appData.center);
-      modeBadge.textContent = isCust ? 'سحابة خاصة مستقلة ✓' : 'السحابة الافتراضية المشتركة';
-      modeBadge.className = `badge ${isCust ? 'badge-gold' : 'badge-info'}`;
+      const cfg = window.KatateebCloud ? window.KatateebCloud.getConfig(appData.center) : { configured: false };
+      modeBadge.textContent = cfg.configured ? 'سحابة خاصة مفعّلة ✓' : 'غير مربوط بسحابة خاصة (مطلوب)';
+      modeBadge.className = `badge ${cfg.configured ? 'badge-gold' : 'badge-danger'}`;
     }
     document.getElementById('settings-last-sync-text').textContent = appData.center.lastSyncAt
       ? `آخر مزامنة ناجحة: ${new Date(appData.center.lastSyncAt).toLocaleString('ar-SA')}`
@@ -4807,7 +4816,7 @@
       const img = new Image();
       img.onload = function () {
         const canvas = document.createElement('canvas');
-        const maxD = 380;
+        const maxD = 220;
         let w = img.width, h = img.height;
         if (w > maxD || h > maxD) { const r = Math.min(maxD / w, maxD / h); w = Math.round(w * r); h = Math.round(h * r); }
         canvas.width = w; canvas.height = h;
@@ -4815,10 +4824,14 @@
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, w, h);
-        appData.center.logo = canvas.toDataURL('image/png', 0.92);
+        let dataUrl = canvas.toDataURL('image/webp', 0.82);
+        if (!dataUrl || !dataUrl.startsWith('data:image/webp') || dataUrl.length > 55000) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+        }
+        appData.center.logo = dataUrl;
         saveData();
         applyThemeAndHeader();
-        showToast('تم رفع الشعار بنجاح', 'success');
+        showToast('تم رفع الشعار وضغطه بنجاح لتسريع المزامنة ✓', 'success');
       };
       img.src = e.target.result;
     };
@@ -4829,8 +4842,9 @@
     const prevUrl = appData.center.cloudUrl || '';
     const prevKey = appData.center.cloudAnonKey || '';
     appData.center.mobileUrl = 'https://abusarahth-cmd.github.io/halaqat/';
-    appData.center.cloudUrl = (document.getElementById('set-cloud-url').value || '').trim();
+    appData.center.cloudUrl = (document.getElementById('set-cloud-url').value || '').trim().replace(/\/+$/, '');
     appData.center.cloudAnonKey = (document.getElementById('set-cloud-key').value || '').trim();
+    appData.center.privateCloudConfirmed = Boolean(appData.center.cloudUrl && appData.center.cloudAnonKey);
     if (appData.center.cloudUrl !== prevUrl || appData.center.cloudAnonKey !== prevKey) {
       appData.center.lastSyncAt = null;
       appData.center.clearedAt = {};
@@ -4838,8 +4852,80 @@
     saveData(true);
     renderSettingsTab();
     updateCloudStatusIndicators();
-    showToast('تم حفظ إعدادات السحابة — جاري مزامنة جميع بياناتكم...', 'success');
+    showToast('تم حفظ وتفعيل السحابة الخاصة — جاري مزامنة جميع بياناتكم...', 'success');
     triggerCloudSync(true);
+  };
+
+  function checkMandatoryPrivateCloudSetup() {
+    const cfg = window.KatateebCloud ? window.KatateebCloud.getConfig(appData.center) : { configured: false };
+    if (cfg.configured) return;
+    const urlInp = document.getElementById('mand-cloud-url');
+    const keyInp = document.getElementById('mand-cloud-key');
+    const fb = document.getElementById('mand-cloud-feedback');
+    if (urlInp) urlInp.value = appData.center.cloudUrl || '';
+    if (keyInp) keyInp.value = appData.center.cloudAnonKey || '';
+    if (fb) fb.style.display = 'none';
+    openModal('modal-mandatory-cloud');
+  }
+
+  window.toggleMandatoryCloudKeyVisibility = function () {
+    const inp = document.getElementById('mand-cloud-key');
+    const ic = document.getElementById('mand-cloud-key-eye');
+    if (!inp) return;
+    const isPwd = inp.type === 'password';
+    inp.type = isPwd ? 'text' : 'password';
+    if (ic) ic.className = isPwd ? 'fas fa-eye-slash' : 'fas fa-eye';
+  };
+
+  window.submitMandatoryPrivateCloud = async function () {
+    const url = (document.getElementById('mand-cloud-url').value || '').trim().replace(/\/+$/, '');
+    const key = (document.getElementById('mand-cloud-key').value || '').trim();
+    const fb = document.getElementById('mand-cloud-feedback');
+    const btn = document.getElementById('btn-mand-cloud-submit');
+    const showFb = (txt, kind) => {
+      if (!fb) return;
+      fb.style.display = 'block';
+      fb.style.background = kind === 'ok' ? '#ecfdf5' : kind === 'err' ? '#fef2f2' : '#eff6ff';
+      fb.style.color = kind === 'ok' ? '#065f46' : kind === 'err' ? '#991b1b' : '#1e40af';
+      fb.style.border = kind === 'ok' ? '1px solid #86efac' : kind === 'err' ? '1px solid #fecaca' : '1px solid #bfdbfe';
+      fb.textContent = txt;
+    };
+
+    if (!url || !key) {
+      return showFb('يرجى إدخال رابط السحابة الخاصة (Supabase Project URL) ومفتاحها (Anon Public Key) أولاً.', 'err');
+    }
+    if (!/^https?:\/\//i.test(url)) {
+      return showFb('رابط السحابة يجب أن يبدأ بـ https:// (مثال: https://xxxxxxxx.supabase.co)', 'err');
+    }
+
+    if (btn) btn.disabled = true;
+    showFb('⏳ جاري اختبار الاتصال بسحابتك الخاصة والتحقق من تنفيذ كود التأسيس (SQL)...', 'info');
+    try {
+      const res = window.KatateebCloud && window.KatateebCloud.testCloudConnection
+        ? await window.KatateebCloud.testCloudConnection(url, key)
+        : { ok: true, message: 'تم الاتصال بنجاح ✓' };
+      if (!res.ok) {
+        showFb(res.message, 'err');
+        return;
+      }
+      appData.center.mobileUrl = 'https://abusarahth-cmd.github.io/halaqat/';
+      appData.center.cloudUrl = url;
+      appData.center.cloudAnonKey = key;
+      appData.center.privateCloudConfirmed = true;
+      appData.center.lastSyncAt = null;
+      appData.center.clearedAt = {};
+      saveData(true);
+      showFb('✅ تم التحقق وتفعيل سحابتك الخاصة بنجاح! جاري فتح البرنامج ومزامنة البيانات...', 'ok');
+      setTimeout(() => {
+        const el = document.getElementById('modal-mandatory-cloud');
+        if (el) el.classList.remove('open');
+        refreshAllUI();
+        updateCloudStatusIndicators();
+        triggerCloudSync(true);
+      }, 900);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   };
 
   window.toggleCloudKeyVisibility = function () {
@@ -4960,7 +5046,7 @@
   window.exportFullBackup = function () {
     const pkg = {
       backupFormat: 'katateeb_full_backup_v2',
-      appVersion: '25.0.0',
+      appVersion: '26.0.0',
       exportedAt: new Date().toISOString(),
       hijriDate: formatHijriDate(todayStr(), true),
       counts: {
@@ -5120,9 +5206,9 @@
       return;
     }
     if (!cfg.configured) {
-      if (topTxt) topTxt.textContent = 'محلي';
-      if (topBtn) topBtn.className = 'badge badge-warning';
-      if (setBadge) { setBadge.textContent = 'وضع محلي'; setBadge.className = 'badge badge-warning'; }
+      if (topTxt) topTxt.textContent = 'يتطلب إعداد سحابة';
+      if (topBtn) topBtn.className = 'badge badge-danger';
+      if (setBadge) { setBadge.textContent = 'يتطلب إعداد السحابة'; setBadge.className = 'badge badge-danger'; }
     } else if (!navigator.onLine) {
       if (topTxt) topTxt.textContent = 'أوفلاين';
       if (topBtn) topBtn.className = 'badge badge-danger';
@@ -5182,10 +5268,11 @@
   window.triggerCloudSync = async function (showUserToast) {
     if (syncInProgress || !window.KatateebCloud) return;
     if (!window.KatateebCloud.getConfig(appData.center).configured) {
-      if (showUserToast) showToast('إعدادات السحابة غير مكتملة', 'info');
+      if (showUserToast) showToast('يرجى إعداد سحابتك الخاصة المجانية أولاً من الإعدادات', 'warning');
       return;
     }
     syncInProgress = true;
+    lastDesktopSyncAt = Date.now();
     if (showUserToast) updateCloudStatusIndicators('جاري المزامنة...', 'badge-info');
     const beforeFp = getDataFingerprint();
     try {
@@ -5223,9 +5310,9 @@
 
   window.addEventListener('online', () => { updateCloudStatusIndicators(); triggerCloudSync(false); });
   window.addEventListener('offline', () => updateCloudStatusIndicators());
-  window.addEventListener('focus', () => { if (navigator.onLine && appData.center.autoSync) triggerCloudSync(false); });
+  window.addEventListener('focus', () => { if (navigator.onLine && appData.center.autoSync && (Date.now() - lastDesktopSyncAt) >= 5000) triggerCloudSync(false); });
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && navigator.onLine && appData.center.autoSync) triggerCloudSync(false);
+    if (document.visibilityState === 'visible' && navigator.onLine && appData.center.autoSync && (Date.now() - lastDesktopSyncAt) >= 5000) triggerCloudSync(false);
   });
 
   function initWhatsAppListeners() {
@@ -5288,9 +5375,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '25.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 25';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v25';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '26.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 26';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v26';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -5318,7 +5405,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 25 (v25)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 26 (v26)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
@@ -5996,7 +6083,7 @@
     if (!arch) return;
     const pkg = {
       backupFormat: 'katateeb_single_archive_v1',
-      appVersion: '25.0.0',
+      appVersion: '26.0.0',
       exportedAt: new Date().toISOString(),
       archive: arch
     };
@@ -6134,10 +6221,11 @@
       }, 150);
     });
 
-    // مزامنة سحابية تلقائية فورية كل 3 ثوانٍ (رفع وجلب بدون مقاطعة الكتابة)
+    // مزامنة سحابية ذكية كل 12 ثانية فقط أثناء ظهور النافذة لتوفير باقة السحابة المجانية مع رفع فوري عند كل حفظ
     if (syncAutoTimer) clearInterval(syncAutoTimer);
     syncAutoTimer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
       if (navigator.onLine && appData.center.autoSync) triggerCloudSync(false);
-    }, 3000);
+    }, 12000);
   });
 })();

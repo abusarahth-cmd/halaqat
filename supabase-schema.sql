@@ -328,7 +328,7 @@ begin
           'parentPhoneKey', v_parent_key,
           'userName', v_user_name,
           'serverTime', now(),
-          'centerMeta', (v_center.center_meta - 'pin' - 'teachersMeta' - 'teacherLogs'),
+          'centerMeta', (v_center.center_meta - 'pin' - 'teachersMeta' - 'teacherLogs' - 'parentsMeta'),
           'circles', coalesce((
             select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'period', period))
             from public.ktb_circles
@@ -387,7 +387,10 @@ begin
     'role', v_role,
     'userName', v_user_name,
     'serverTime', now(),
-    'centerMeta', (v_center.center_meta - 'pin'),
+    'centerMeta', case
+      when v_role = 'teacher' then (v_center.center_meta - 'pin' - 'teachersMeta' - 'teacherLogs' - 'parentsMeta')
+      else (v_center.center_meta - 'pin' - 'parentsMeta')
+    end,
     'circles', coalesce((
       select jsonb_agg(jsonb_build_object('id', id, 'name', name, 'period', period))
       from public.ktb_circles

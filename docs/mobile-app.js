@@ -11,20 +11,22 @@
 (function () {
   'use strict';
 
-  const APP_VERSION_LABEL = 'الإصدار 25 (v25)';
+  const APP_VERSION_LABEL = 'الإصدار 26 (v26)';
   const SESSION_KEY = 'katateeb_mobile_session_v1';
   const SAVED_CREDS_KEY = 'katateeb_mobile_saved_creds_v1';
   const PENDING_KEY = 'katateeb_mobile_pending_v1';
   const CLOUD_CFG_KEY = 'katateeb_mobile_cloud_cfg_v1';
 
-  const DEFAULT_CLOUD_URL = 'https://wsyybmnvftpfqgjddpjb.supabase.co';
-  const DEFAULT_CLOUD_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6IndzeXlibW52ZnRwZnFnamRkcGpiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc5NDMxNDcsImV4cCI6MjExMzUxOTE0N30.FnhAFZfe4cytkOP42_eGN_mcKy5vzOZ3QPKYpqFS6kg';
+  // لا توجد سحابة افتراضية مشتركة — يُحمّل رابط ومفتاح السحابة الخاصة للحلقة تلقائياً من الرابط المرسل من المشرف العام
+  const DEFAULT_CLOUD_URL = '';
+  const DEFAULT_CLOUD_ANON_KEY = '';
 
   let session = null;
   let pending = { dailyLogs: [], pointLogs: [] };
   let activeTab = 'attendance';
   let selectedParentStudentId = 'all';
   let isSyncing = false;
+  let lastSyncFetchAt = 0;
   let editingPointStudentId = null;
   let pendingMobileRender = false;
   let mobileSyncInterval = null;
@@ -469,6 +471,13 @@
       errEl.style.display = 'block';
       return;
     }
+    if (!cfg.url || !cfg.key) {
+      errEl.textContent = 'لم يتم ربط السحابة الخاصة بالحلقات بعد! يرجى الدخول عبر الرابط المرسل من المشرف العام أو إدخال رابط ومفتاح السحابة من «إعدادات اتصال السحابة المتقدمة» أدناه.';
+      errEl.style.display = 'block';
+      const adv = document.getElementById('cloud-advanced-box');
+      if (adv) adv.classList.remove('hidden');
+      return;
+    }
 
     const btn = document.getElementById('btn-login');
     btn.disabled = true;
@@ -739,8 +748,10 @@
       if (nEl) nEl.classList.toggle('active', t === tab);
     });
     renderMobileActiveView();
-    // جلب فوري لآخر البيانات السحابية بمجرد التنقل بين التبويبات
-    if (session && navigator.onLine && !isSyncing) {
+    // جلب لآخر البيانات السحابية عند التنقل بين التبويبات مع حماية من التكرار المفرط (أقل فاصل 5 ثوانٍ)
+    const nowMs = Date.now();
+    const hasOut = session && session.role !== 'parent' && (pending.dailyLogs.length + pending.pointLogs.length) > 0;
+    if (session && navigator.onLine && !isSyncing && (hasOut || (nowMs - lastSyncFetchAt) >= 5000)) {
       syncMobileNow(false);
     }
   };
@@ -1686,13 +1697,23 @@
     autoSyncTimer = setTimeout(() => { if (navigator.onLine) syncMobileNow(false); }, 800);
   }
 
+  function getSmartMobileSyncIntervalMs() {
+    if (!session) return 60000;
+    // تقليل الضغط واستهلاك السحابة بنسبة تتجاوز 95% مع الحفاظ على الرفع الفوري عند كل حفظ للمعلم
+    if (session.role === 'parent') return 60000; // ولي الأمر: كل 60 ثانية + تحديث فوري عند الفتح والتنقل والعودة للتطبيق
+    return 18000; // المعلم ومشرف الحلقات: كل 18 ثانية للخلفية (والرفع فوري لحظي عند كل حفظ/تحضير)
+  }
+
   function startMobileAutoSyncLoop() {
     if (mobileSyncInterval) clearInterval(mobileSyncInterval);
+    const intervalMs = getSmartMobileSyncIntervalMs();
     mobileSyncInterval = setInterval(() => {
+      // إيقاف المزامنة التلقائية عندما يكون التطبيق في الخلفية أو شاشة الجوال مقفلة لتوفير باقة السحابة
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
       if (session && navigator.onLine && !isSyncing) {
         syncMobileNow(false);
       }
-    }, 3000);
+    }, intervalMs);
   }
 
   function isMobileUserTyping() {
@@ -1834,6 +1855,7 @@
         }
       }
       session.lastSyncAt = res.serverTime || new Date().toISOString();
+      lastSyncFetchAt = Date.now();
       persistLocal();
 
       const afterFp = getMobileSessionFingerprint();
@@ -1902,7 +1924,7 @@
   window.addEventListener('focus', () => {
     if (session) {
       applyMobileDateRestriction();
-      if (navigator.onLine) syncMobileNow(false);
+      if (navigator.onLine && (Date.now() - lastSyncFetchAt) >= 5000) syncMobileNow(false);
     }
   });
   document.addEventListener('focusout', () => {
