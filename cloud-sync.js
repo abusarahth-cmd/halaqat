@@ -270,6 +270,12 @@
       phone: t.phone || '',
       circleIds: Array.isArray(t.circleIds) ? t.circleIds : (t.circleId ? [t.circleId] : [])
     }));
+    const supervisorsMeta = (state.supervisors || []).map((s) => ({
+      id: s.id,
+      name: s.name || '',
+      phone: s.phone || '',
+      circleIds: Array.isArray(s.circleIds) ? s.circleIds : []
+    }));
 
     const parentRecords = buildParentCloudRecords(state);
 
@@ -287,6 +293,7 @@
         logo: (center.logo && center.logo.length < 65000) ? center.logo : '',
         pointCriteria: state.pointCriteria || [],
         teachersMeta,
+        supervisorsMeta,
         parentsMeta: parentRecords.parentsMeta,
         teacherLogs: (state.teacherLogs || []).slice(-800)
       },
@@ -361,7 +368,126 @@
     };
   }
 
-  // جلب بيانات المجمع الكاملة لبرنامج المشرف العام (لدعم العمل المتزامن على جهازين برمز المجمع والرقم السري)
+  function encodeSecondDeviceCode(center) {
+    if (!center || !center.centerCode || !center.cloudUrl || !center.cloudAnonKey) return '';
+    const obj = {
+      c: String(center.centerCode).trim().toUpperCase(),
+      u: normalizeBaseUrl(center.cloudUrl),
+      k: String(center.cloudAnonKey).trim(),
+      s: String(center.syncSecret || '').trim()
+    };
+    const json = JSON.stringify(obj);
+    const bytes = new TextEncoder().encode(json);
+    let bin = '';
+    bytes.forEach((b) => { bin += String.fromCharCode(b); });
+    return 'KTB2-' + btoa(bin);
+  }
+
+  function decodeSecondDeviceCode(rawCode) {
+    const clean = String(rawCode || '').trim();
+    if (!clean) return null;
+    try {
+      const b64 = clean.replace(/^KTB2-/i, '').replace(/\s+/g, '');
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const json = new TextDecoder().decode(bytes);
+      const obj = JSON.parse(json);
+      if (!obj || !obj.c || !obj.u || !obj.k) return null;
+      return {
+        centerCode: String(obj.c).trim().toUpperCase(),
+        cloudUrl: normalizeBaseUrl(obj.u),
+        cloudAnonKey: String(obj.k).trim(),
+        syncSecret: String(obj.s || '').trim()
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function normalizeAdminPullPayload(res, centerCode, pin, isFallback) {
+    const meta = res.centerMeta || {};
+    const clearedAt = meta.clearedAt || {};
+    const studentLogs = [];
+    const remoteTeacherLogs = [];
+    (res.dailyLogs || []).forEach((rawLog) => {
+      if (isTeacherAttendanceLog(rawLog)) {
+        if (isBeforeClearCutoff(rawLog.updatedAt, clearedAt.all, clearedAt.teacherLogs)) return;
+        const decodedT = decodeTeacherAttendanceLog(rawLog);
+        if (decodedT) remoteTeacherLogs.push(decodedT);
+      } else {
+        if (isBeforeClearCutoff(rawLog.updatedAt, clearedAt.all, clearedAt.dailyLogs)) return;
+        studentLogs.push(decodeDailyLogFromCloud(rawLog));
+      }
+    });
+
+    const metaTeacherLogs = (Array.isArray(meta.teacherLogs) ? meta.teacherLogs : [])
+      .filter((tl) => !isBeforeClearCutoff(tl && tl.updatedAt, clearedAt.all, clearedAt.teacherLogs));
+    const mergedTeacherLogs = mergeByIdWithTimestamp(metaTeacherLogs, remoteTeacherLogs, 'id');
+
+    const filteredPoints = (res.pointLogs || [])
+      .filter((p) => !isBeforeClearCutoff(p && p.createdAt, clearedAt.all, clearedAt.pointLogs));
+
+    const guardianAccounts = {};
+    (res.parentAccounts || []).forEach((pa) => {
+      if (!pa || !pa.pin) return;
+      let pKey = '';
+      if (String(pa.name || '').startsWith('PARENT_PORTAL|')) pKey = String(pa.name).split('PARENT_PORTAL|')[1].trim();
+      else if (String(pa.id || '').startsWith('par_')) pKey = String(pa.id).slice(4).trim();
+      if (!pKey) pKey = normalizePhoneKey(pa.phone);
+      if (pKey) {
+        guardianAccounts[pKey] = {
+          phoneKey: pKey,
+          phone: pa.phone || '',
+          pin: String(pa.pin).trim(),
+          updatedAt: pa.updatedAt || new Date().toISOString()
+        };
+      }
+    });
+
+    const teachersOut = Array.isArray(res.teachers)
+      ? res.teachers
+      : (Array.isArray(meta.teachersMeta) ? meta.teachersMeta.map((t) => ({
+          id: t.id,
+          name: t.name || '',
+          phone: t.phone || '',
+          pin: t.pin || '',
+          circleIds: Array.isArray(t.circleIds) ? t.circleIds : (t.circleId ? [t.circleId] : []),
+          active: true
+        })) : []);
+
+    const supervisorsOut = Array.isArray(res.supervisors)
+      ? res.supervisors
+      : (Array.isArray(meta.supervisorsMeta) ? meta.supervisorsMeta.map((s) => ({
+          id: s.id,
+          name: s.name || '',
+          phone: s.phone || '',
+          pin: s.pin || '',
+          circleIds: Array.isArray(s.circleIds) ? s.circleIds : [],
+          active: true
+        })) : []);
+
+    const finalMeta = Object.assign({}, meta);
+    if (!finalMeta.pin && pin) finalMeta.pin = String(pin).trim();
+
+    return {
+      success: true,
+      fallbackMode: Boolean(isFallback),
+      serverTime: res.serverTime || new Date().toISOString(),
+      centerCode: res.centerCode || String(centerCode || '').trim().toUpperCase(),
+      centerMeta: finalMeta,
+      circles: Array.isArray(res.circles) ? res.circles : [],
+      teachers: teachersOut,
+      supervisors: supervisorsOut,
+      students: Array.isArray(res.students) ? res.students : [],
+      dailyLogs: studentLogs,
+      teacherLogs: mergedTeacherLogs,
+      pointLogs: filteredPoints,
+      guardianAccounts
+    };
+  }
+
+  // جلب بيانات المجمع الكاملة لبرنامج المشرف العام (يدعم العمل على جهازين مع توافق تلقائي كامل مع السحابات السابقة بدون إعادة تشغيل SQL)
   async function pullAdminDeviceState(url, anonKey, centerCode, pin) {
     const cfg = {
       url: normalizeBaseUrl(url),
@@ -371,76 +497,36 @@
     if (!cfg.configured) {
       return { success: false, code: 'NOT_CONFIGURED', message: 'رابط أو مفتاح السحابة غير مكتمل' };
     }
+    const cleanCode = String(centerCode || '').trim().toUpperCase();
+    const cleanPin = String(pin || '').trim();
     try {
       const res = await callRpc(cfg, 'ktb_admin_device_login', {
-        p_center_code: String(centerCode || '').trim().toUpperCase(),
-        p_pin: String(pin || '').trim()
+        p_center_code: cleanCode,
+        p_pin: cleanPin
       });
       if (!res || res.ok === false) {
         return { success: false, code: 'AUTH_ERROR', message: (res && res.error) || 'فشل التحقق من رمز المجمع والرقم السري' };
       }
-
-      const meta = res.centerMeta || {};
-      const clearedAt = meta.clearedAt || {};
-      const studentLogs = [];
-      const remoteTeacherLogs = [];
-      (res.dailyLogs || []).forEach((rawLog) => {
-        if (isTeacherAttendanceLog(rawLog)) {
-          if (isBeforeClearCutoff(rawLog.updatedAt, clearedAt.all, clearedAt.teacherLogs)) return;
-          const decodedT = decodeTeacherAttendanceLog(rawLog);
-          if (decodedT) remoteTeacherLogs.push(decodedT);
-        } else {
-          if (isBeforeClearCutoff(rawLog.updatedAt, clearedAt.all, clearedAt.dailyLogs)) return;
-          studentLogs.push(decodeDailyLogFromCloud(rawLog));
-        }
-      });
-
-      const metaTeacherLogs = (Array.isArray(meta.teacherLogs) ? meta.teacherLogs : [])
-        .filter((tl) => !isBeforeClearCutoff(tl && tl.updatedAt, clearedAt.all, clearedAt.teacherLogs));
-      const mergedTeacherLogs = mergeByIdWithTimestamp(metaTeacherLogs, remoteTeacherLogs, 'id');
-
-      const filteredPoints = (res.pointLogs || [])
-        .filter((p) => !isBeforeClearCutoff(p && p.createdAt, clearedAt.all, clearedAt.pointLogs));
-
-      const guardianAccounts = {};
-      (res.parentAccounts || []).forEach((pa) => {
-        if (!pa || !pa.pin) return;
-        let pKey = '';
-        if (String(pa.name || '').startsWith('PARENT_PORTAL|')) pKey = String(pa.name).split('PARENT_PORTAL|')[1].trim();
-        else if (String(pa.id || '').startsWith('par_')) pKey = String(pa.id).slice(4).trim();
-        if (!pKey) pKey = normalizePhoneKey(pa.phone);
-        if (pKey) {
-          guardianAccounts[pKey] = {
-            phoneKey: pKey,
-            phone: pa.phone || '',
-            pin: String(pa.pin).trim(),
-            updatedAt: pa.updatedAt || new Date().toISOString()
-          };
-        }
-      });
-
-      return {
-        success: true,
-        serverTime: res.serverTime || new Date().toISOString(),
-        centerCode: res.centerCode || String(centerCode || '').trim().toUpperCase(),
-        centerMeta: meta,
-        circles: Array.isArray(res.circles) ? res.circles : [],
-        teachers: Array.isArray(res.teachers) ? res.teachers : [],
-        supervisors: Array.isArray(res.supervisors) ? res.supervisors : [],
-        students: Array.isArray(res.students) ? res.students : [],
-        dailyLogs: studentLogs,
-        teacherLogs: mergedTeacherLogs,
-        pointLogs: filteredPoints,
-        guardianAccounts
-      };
+      return normalizeAdminPullPayload(res, cleanCode, cleanPin, false);
     } catch (err) {
       const msg = String((err && err.message) || err || '');
       if (/ktb_admin_device_login|Could not find the function|404/i.test(msg)) {
-        return {
-          success: false,
-          code: 'NEEDS_SQL_UPDATE',
-          message: 'لتفعيل دخول المشرف العام على جهازين، يرجى نسخ كود SQL المحدّث من «دليل إعداد السحابة» وتشغيله مرة واحدة في SQL Editor داخل Supabase.'
-        };
+        // توافق تلقائي كامل مع السحابات المنشأة سابقاً عبر ktb_mobile_login بدون مطالبة المستخدم بإعادة تشغيل SQL!
+        try {
+          const fb = await callRpc(cfg, 'ktb_mobile_login', {
+            p_center_code: cleanCode,
+            p_pin: cleanPin
+          });
+          if (!fb || fb.ok === false) {
+            return { success: false, code: 'AUTH_ERROR', message: (fb && fb.error) || 'رمز المجمع أو الرقم السري غير صحيح' };
+          }
+          if (fb.role !== 'admin') {
+            return { success: false, code: 'AUTH_ERROR', message: 'الرقم السري المدخل ليس للمشرف العام! أدخل الرقم السري للمشرف العام.' };
+          }
+          return normalizeAdminPullPayload(fb, cleanCode, cleanPin, true);
+        } catch (fbErr) {
+          return { success: false, code: 'NETWORK_ERROR', message: 'تعذر الاتصال بالسحابة: ' + ((fbErr && fbErr.message) || fbErr) };
+        }
       }
       return { success: false, code: 'NETWORK_ERROR', message: 'تعذر الاتصال بالسحابة: ' + msg };
     }
@@ -451,6 +537,8 @@
     DEFAULT_CLOUD_ANON_KEY,
     isLegacySharedCloud,
     normalizeBaseUrl,
+    encodeSecondDeviceCode,
+    decodeSecondDeviceCode,
     getConfig,
     isCustomCloud,
     normalizePhoneKey,

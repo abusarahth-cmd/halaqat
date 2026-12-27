@@ -24,6 +24,10 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '28.0.0': [
+      'إصلاح جذري لمشكلة دخول المشرف العام من جهاز ثانٍ على السحابات المنشأة سابقاً بدون الحاجة لإعادة تشغيل أي كود SQL (توافق تلقائي مباشر عبر ktb_mobile_login).',
+      'إضافة زر «نسخ كود ربط الجهاز الثاني» في الإعدادات لربط الجهاز الثاني بلصق كود واحد والرقم السري فقط دون الحاجة لإعادة كتابة رابط السحابة أو مفتاحها.'
+    ],
     '27.0.0': [
       'تطوير زر «مسح جميع البيانات» ليفرّغ السجلات فعلياً من البرنامج ومن قاعدة بيانات السحابة (Supabase) مع الحفاظ الكامل 100% على جميع السنوات والمحفوظات في تبويب «الأرشيف».',
       'إضافة تبويب «شاشة التميز» تحت لوحة التحكم لعرض أول 30 طالباً حسب نقاط التميز الشامل بتصميم مخصص للشاشات الكبيرة داخل المسجد مع وضع ملء الشاشة والتحديث التلقائي المباشر.',
@@ -4904,12 +4908,57 @@
     }
   };
 
-  function applyPulledAdminState(pulled, cloudUrl, cloudKey) {
+  let pendingSecondDeviceSyncSecret = '';
+
+  window.copySecondDeviceLinkCode = function () {
+    const cfg = window.KatateebCloud ? window.KatateebCloud.getConfig(appData.center) : { configured: false };
+    if (!cfg.configured) return showToast('اربط السحابة الخاصة أولاً في هذا الجهاز ثم انسخ كود الربط', 'warning');
+    const code = window.KatateebCloud.encodeSecondDeviceCode(appData.center);
+    if (!code) return showToast('تعذر توليد كود الربط', 'error');
+    copyTextQuick(code, 'تم نسخ كود ربط الجهاز الثاني ✓ — الصقه في الجهاز الآخر وأدخل الرقم السري فقط');
+  };
+
+  window.onPasteSecondDeviceCode = function (prefix) {
+    const raw = ((document.getElementById(prefix === 'mand' ? 'mand-join-bundle' : 'link2-bundle-code') || {}).value || '').trim();
+    const okEl = document.getElementById('link2-bundle-ok');
+    if (!raw || !window.KatateebCloud || !window.KatateebCloud.decodeSecondDeviceCode) {
+      if (okEl) okEl.style.display = 'none';
+      return;
+    }
+    const decoded = window.KatateebCloud.decodeSecondDeviceCode(raw);
+    if (!decoded) {
+      if (okEl) okEl.style.display = 'none';
+      return;
+    }
+    pendingSecondDeviceSyncSecret = decoded.syncSecret || '';
+    if (prefix === 'mand') {
+      const cEl = document.getElementById('mand-join-code');
+      const uEl = document.getElementById('mand-cloud-url');
+      const kEl = document.getElementById('mand-cloud-key');
+      if (cEl) cEl.value = decoded.centerCode;
+      if (uEl) uEl.value = decoded.cloudUrl;
+      if (kEl) kEl.value = decoded.cloudAnonKey;
+    } else {
+      const cEl = document.getElementById('link2-center-code');
+      const uEl = document.getElementById('link2-cloud-url');
+      const kEl = document.getElementById('link2-cloud-key');
+      if (cEl) cEl.value = decoded.centerCode;
+      if (uEl) uEl.value = decoded.cloudUrl;
+      if (kEl) kEl.value = decoded.cloudAnonKey;
+      if (okEl) okEl.style.display = 'block';
+    }
+  };
+
+  function applyPulledAdminState(pulled, cloudUrl, cloudKey, inheritedSyncSecret) {
     const meta = pulled.centerMeta || {};
     const existingArchives = Array.isArray(appData.archives) ? appData.archives.slice() : [];
+    const oldTeacherPins = new Map((appData.teachers || []).map((t) => [t.id, t.pin]));
+    const oldSupPins = new Map((appData.supervisors || []).map((s) => [s.id, s.pin]));
+
     appData.center.centerCode = pulled.centerCode || appData.center.centerCode;
     appData.center.cloudUrl = sanitizeCloudUrl(cloudUrl);
     appData.center.cloudAnonKey = String(cloudKey || '').trim();
+    if (inheritedSyncSecret) appData.center.syncSecret = String(inheritedSyncSecret).trim();
     appData.center.privateCloudConfirmed = true;
     if (meta.name) appData.center.name = meta.name;
     if (meta.organization !== undefined) appData.center.organization = meta.organization;
@@ -4922,8 +4971,12 @@
     if (Array.isArray(meta.pointCriteria) && meta.pointCriteria.length > 0) appData.pointCriteria = meta.pointCriteria;
 
     appData.circles = pulled.circles || [];
-    appData.teachers = pulled.teachers || [];
-    appData.supervisors = pulled.supervisors || [];
+    appData.teachers = (pulled.teachers || []).map((t) => Object.assign({}, t, {
+      pin: t.pin || oldTeacherPins.get(t.id) || ''
+    }));
+    appData.supervisors = (pulled.supervisors || []).map((s) => Object.assign({}, s, {
+      pin: s.pin || oldSupPins.get(s.id) || ''
+    }));
     appData.students = pulled.students || [];
     appData.dailyLogs = deduplicateDailyLogs(pulled.dailyLogs || [], appData.students);
     appData.teacherLogs = pulled.teacherLogs || [];
@@ -4939,11 +4992,16 @@
   let linkSecondDeviceFromLock = false;
   window.openLinkSecondDeviceModal = function (fromLock) {
     linkSecondDeviceFromLock = Boolean(fromLock);
+    pendingSecondDeviceSyncSecret = '';
+    const bundleEl = document.getElementById('link2-bundle-code');
+    const okEl = document.getElementById('link2-bundle-ok');
     const codeEl = document.getElementById('link2-center-code');
     const pinEl = document.getElementById('link2-admin-pin');
     const urlEl = document.getElementById('link2-cloud-url');
     const keyEl = document.getElementById('link2-cloud-key');
     const fb = document.getElementById('link2-feedback');
+    if (bundleEl) bundleEl.value = '';
+    if (okEl) okEl.style.display = 'none';
     if (codeEl) codeEl.value = (!fromLock && appData.center.centerCode) ? appData.center.centerCode : '';
     if (pinEl) pinEl.value = '';
     if (urlEl) urlEl.value = appData.center.cloudUrl || '';
@@ -4953,6 +5011,9 @@
   };
 
   window.submitLinkSecondDevice = async function () {
+    const bundleRaw = ((document.getElementById('link2-bundle-code') || {}).value || '').trim();
+    if (bundleRaw) onPasteSecondDeviceCode('link2');
+
     const code = ((document.getElementById('link2-center-code') || {}).value || '').trim().toUpperCase();
     const pin = ((document.getElementById('link2-admin-pin') || {}).value || '').trim();
     const urlEl = document.getElementById('link2-cloud-url');
@@ -4970,8 +5031,12 @@
       fb.textContent = txt;
     };
 
-    if (!code || !pin) return showFb('يرجى إدخال رمز المجمع والرقم السري للمشرف العام.', 'err');
-    if (!url || !key) return showFb('يرجى إدخال رابط ومفتاح السحابة الخاصة بالمجمع.', 'err');
+    if (!pin) return showFb('يرجى إدخال الرقم السري للمشرف العام.', 'err');
+    if (!code || !url || !key) {
+      const det = document.getElementById('link2-manual-details');
+      if (det) det.open = true;
+      return showFb('الصق «كود ربط الجهاز الثاني» من إعدادات الجهاز الأساسي (أو أدخل رمز المجمع ورابط ومفتاح السحابة يدوياً بالأسفل).', 'err');
+    }
 
     if (btn) btn.disabled = true;
     showFb('⏳ جاري التحقق من رمز المجمع والرقم السري وجلب جميع البيانات من السحابة...', 'info');
@@ -4980,7 +5045,7 @@
       if (!pulled.success) {
         return showFb(pulled.message || 'تعذر الربط بالمجمع', 'err');
       }
-      applyPulledAdminState(pulled, url, key);
+      applyPulledAdminState(pulled, url, key, pendingSecondDeviceSyncSecret);
       saveData(true);
       const pins = getSavedDesktopPins();
       pins.admin = pin;
@@ -5022,6 +5087,10 @@
   };
 
   window.submitMandatoryPrivateCloud = async function () {
+    if (mandatoryCloudMode === 'join') {
+      const bRaw = ((document.getElementById('mand-join-bundle') || {}).value || '').trim();
+      if (bRaw) onPasteSecondDeviceCode('mand');
+    }
     const urlEl = document.getElementById('mand-cloud-url');
     const url = sanitizeCloudUrl(urlEl ? urlEl.value : '');
     if (urlEl) urlEl.value = url;
@@ -5055,7 +5124,7 @@
       try {
         const pulled = await window.KatateebCloud.pullAdminDeviceState(url, key, code, pin);
         if (!pulled.success) return showFb(pulled.message || 'فشل الربط بالمجمع', 'err');
-        applyPulledAdminState(pulled, url, key);
+        applyPulledAdminState(pulled, url, key, pendingSecondDeviceSyncSecret);
         saveData(true);
         showFb(`✅ تم ربط الجهاز الثاني بمجمع «${appData.center.name}» بنجاح!`, 'ok');
         setTimeout(() => {
@@ -5221,7 +5290,7 @@
   window.exportFullBackup = function () {
     const pkg = {
       backupFormat: 'katateeb_full_backup_v2',
-      appVersion: '27.0.0',
+      appVersion: '28.0.0',
       exportedAt: new Date().toISOString(),
       hijriDate: formatHijriDate(todayStr(), true),
       counts: {
@@ -5580,9 +5649,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '27.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 27';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v27';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '28.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 28';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v28';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -5610,7 +5679,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 27 (v27)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 28 (v28)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
@@ -6288,7 +6357,7 @@
     if (!arch) return;
     const pkg = {
       backupFormat: 'katateeb_single_archive_v1',
-      appVersion: '27.0.0',
+      appVersion: '28.0.0',
       exportedAt: new Date().toISOString(),
       archive: arch
     };

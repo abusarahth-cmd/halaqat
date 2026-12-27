@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 27)</title>
+    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 28)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
@@ -658,7 +658,7 @@
             <div style="text-align: center; margin-bottom: 1rem;">
                 <img src="icon.png" alt="كتاتيب" style="width: 68px; height: 68px; border-radius: 16px; border: 2px solid #fbbf24; margin-bottom: 0.6rem;">
                 <h2 style="font-size: 1.55rem; font-weight: 900; color: #fff;">مرحباً بكم في برنامج كتاتيب</h2>
-                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 27</p>
+                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 28</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
@@ -803,7 +803,7 @@
         <div class="sidebar-footer">
             <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: 800;">
                 <i class="fas fa-code-branch" style="color: #fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 27 (v27)</span>
+                <span id="sidebar-app-version">الإصدار 28 (v28)</span>
             </span>
             <button type="button" onclick="checkForAppUpdates(true)" style="background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(251,191,36,0.35); border-radius: 6px; padding: 3px 8px; font-size: 0.74rem; font-weight: 700; cursor: pointer;">
                 <i class="fas fa-sync-alt"></i> تحديث
@@ -1786,9 +1786,12 @@
                         <div>
                             <div style="background: #f0fdf4; border: 1.5px solid #86efac; border-radius: 0.85rem; padding: 0.85rem; margin-bottom: 0.85rem;">
                                 <div style="font-size: 0.82rem; font-weight: 700; color: #065f46;">رمز المجمع الفريد:</div>
-                                <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 0.25rem;">
+                                <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 0.25rem; gap: 0.45rem; flex-wrap: wrap;">
                                     <strong id="set-center-code-display" style="font-family: monospace; font-size: 1.4rem; color: #022c22; letter-spacing: 2px;">KTB-0000</strong>
-                                    <button type="button" class="btn btn-sm btn-outline" onclick="copyTextQuick(document.getElementById('set-center-code-display').innerText, 'تم نسخ رمز المجمع')">نسخ</button>
+                                    <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                                        <button type="button" class="btn btn-sm btn-outline" onclick="copyTextQuick(document.getElementById('set-center-code-display').innerText, 'تم نسخ رمز المجمع')">نسخ الرمز</button>
+                                        <button type="button" class="btn btn-sm btn-primary" onclick="copySecondDeviceLinkCode()" title="انسخ هذا الكود والصقه في الجهاز الثاني مع الرقم السري فقط بدون إعادة كتابة رابط أو مفتاح السحابة"><i class="fas fa-laptop-house"></i> نسخ كود ربط الجهاز الثاني</button>
+                                    </div>
                                 </div>
                             </div>
                             <div class="form-group" style="margin-bottom: 0.65rem;">
@@ -1846,9 +1849,9 @@
                     <div class="card" style="border-right: 4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color: #0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 27 (v27)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 28 (v28)</span>
                         </div>
-                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 27 (v27)</div>
+                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 28 (v28)</div>
                         <div id="updater-settings-progress-wrap" style="display: none; margin-bottom: 0.8rem;">
                             <div style="display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 700; color: #0369a1; margin-bottom: 0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>
@@ -2587,7 +2590,12 @@
                 </div>
 
                 <div style="background:#f8fafc;border:1.5px solid var(--border);border-radius:0.9rem;padding:0.95rem 1.05rem;margin-bottom:0.9rem;">
-                    <div id="mand-join-fields" style="display:none;background:#eff6ff;border:1.5px solid #93c5fd;border-radius:0.75rem;padding:0.75rem;margin-bottom:0.8rem;">
+                    <div id="mand-join-fields" style="display:none;background:#eff6ff;border:1.5px solid #93c5fd;border-radius:0.75rem;padding:0.8rem;margin-bottom:0.8rem;">
+                        <div class="form-group" style="margin-bottom:0.65rem;">
+                            <label style="font-weight:900;color:#1e3a8a;"><i class="fas fa-magic"></i> الطريقة السريعة — الصق «كود ربط الجهاز الثاني» (من إعدادات الجهاز الأساسي):</label>
+                            <input type="text" id="mand-join-bundle" class="form-control" dir="ltr" placeholder="KTB2-eyJ..." oninput="onPasteSecondDeviceCode('mand')">
+                            <small style="display:block;font-size:0.74rem;color:#1e40af;margin-top:2px;font-weight:700;">عند لصق كود الربط تُعبّأ بيانات السحابة ورمز المجمع تلقائياً، ويكفي إدخال الرقم السري فقط!</small>
+                        </div>
                         <div class="form-grid" style="margin-bottom:0;">
                             <div class="form-group">
                                 <label style="font-weight:900;color:#1e3a8a;">رمز المجمع (من الجهاز الأول) *</label>
@@ -2599,6 +2607,7 @@
                             </div>
                         </div>
                     </div>
+                    <div id="mand-cloud-manual-fields">
                     <div class="form-group" style="margin-bottom:0.75rem;">
                         <label style="font-weight:900;color:#064e3b;">1. رابط السحابة الخاصة (Supabase Project URL) *</label>
                         <input type="text" id="mand-cloud-url" class="form-control" dir="ltr" placeholder="https://xxxxxxxxxxxx.supabase.co">
@@ -2612,6 +2621,7 @@
                             <button type="button" class="btn btn-sm btn-outline" onclick="toggleMandatoryCloudKeyVisibility()" title="إظهار / إخفاء"><i class="fas fa-eye" id="mand-cloud-key-eye"></i></button>
                         </div>
                         <small style="display:block;font-size:0.75rem;color:#475569;margin-top:3px;font-weight:600;">تجده في Supabase داخل: <strong>Project Settings ← API Keys (أو API) ← anon public</strong> (لا تنسخ service_role)</small>
+                    </div>
                     </div>
                 </div>
 
@@ -2789,41 +2799,53 @@
         </div>
     </div>
 
-    <!-- نافذة ربط جهاز ثانٍ للمشرف العام بمجمع قائم (برمز المجمع والرقم السري) -->
+    <!-- نافذة ربط جهاز ثانٍ للمشرف العام بمجمع قائم (بكود الربط السريع أو رمز المجمع والرقم السري) -->
     <div id="modal-link-second-device" class="modal-backdrop" style="z-index: 10900;">
-        <div class="modal-box" style="max-width: 580px;">
+        <div class="modal-box" style="max-width: 600px;">
             <div class="modal-header" style="background: linear-gradient(135deg, #1e3a8a, #1d4ed8);">
                 <h3><i class="fas fa-laptop-house" style="color:#fde047;"></i> الدخول للمشرف العام من جهاز ثانٍ</h3>
                 <button type="button" class="modal-close" onclick="closeModal('modal-link-second-device')">✕</button>
             </div>
             <div class="modal-body" style="line-height:1.8;font-size:0.86rem;">
-                <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:0.8rem;padding:0.75rem 0.95rem;margin-bottom:0.85rem;color:#1e3a8a;font-weight:700;">
-                    يمكنك تشغيل برنامج المشرف العام على <strong>جهازين أو أكثر</strong> في نفس الوقت (مثلاً جهاز المكتب + جهاز شاشة المسجد) بإدخال <strong>رمز المجمع والرقم السري</strong> وبيانات السحابة الخاصة بالمجمع.
+                <div style="background:#f0fdf4;border:1.5px solid #86efac;border-radius:0.85rem;padding:0.85rem 1rem;margin-bottom:0.85rem;">
+                    <div style="font-weight:900;color:#065f46;margin-bottom:0.4rem;"><i class="fas fa-magic" style="color:#059669;"></i> الطريقة السريعة (بدون كتابة رابط أو مفتاح السحابة):</div>
+                    <p style="font-size:0.8rem;color:#166534;font-weight:600;margin-bottom:0.55rem;">
+                        من الجهاز الأساسي افتح <strong>الإعدادات ← اضغط «نسخ كود ربط الجهاز الثاني»</strong> ثم الصقه هنا وأدخل الرقم السري فقط:
+                    </p>
+                    <input type="text" id="link2-bundle-code" class="form-control" dir="ltr" placeholder="الصق كود الربط هنا: KTB2-eyJ..." oninput="onPasteSecondDeviceCode('link2')">
+                    <div id="link2-bundle-ok" style="display:none;margin-top:0.4rem;font-size:0.78rem;font-weight:800;color:#047857;">✓ تم استخراج رمز المجمع وبيانات السحابة تلقائياً — أدخل الرقم السري واضغط «دخول ومزامنة»</div>
                 </div>
+
                 <div class="form-grid" style="margin-bottom:0.75rem;">
                     <div class="form-group">
-                        <label>رمز المجمع (من الجهاز الأول) *</label>
-                        <input type="text" id="link2-center-code" class="form-control" dir="ltr" placeholder="KTB-XXXX" style="text-transform:uppercase;font-family:monospace;font-weight:900;">
+                        <label>الرقم السري للمشرف العام *</label>
+                        <input type="password" id="link2-admin-pin" class="form-control" dir="ltr" placeholder="••••" onkeydown="if(event.key==='Enter') submitLinkSecondDevice()">
                     </div>
                     <div class="form-group">
-                        <label>الرقم السري للمشرف العام *</label>
-                        <input type="password" id="link2-admin-pin" class="form-control" dir="ltr" placeholder="••••">
+                        <label>رمز المجمع (يُعبّأ تلقائياً من الكود) *</label>
+                        <input type="text" id="link2-center-code" class="form-control" dir="ltr" placeholder="KTB-XXXX" style="text-transform:uppercase;font-family:monospace;font-weight:900;">
                     </div>
                 </div>
-                <div class="form-group" style="margin-bottom:0.7rem;">
-                    <label>رابط السحابة الخاصة للمجمع (Supabase Project URL) *</label>
-                    <input type="text" id="link2-cloud-url" class="form-control" dir="ltr" placeholder="https://xxxxxxxxxxxx.supabase.co">
-                    <small style="display:block;font-size:0.74rem;color:#b91c1c;margin-top:2px;font-weight:700;">احذف أي زيادة <code dir="ltr">/rest/v1</code> في نهاية الرابط إن وُجدت.</small>
-                </div>
-                <div class="form-group" style="margin-bottom:0.8rem;">
-                    <label>مفتاح السحابة الخاصة (Supabase Anon Public Key) *</label>
-                    <input type="password" id="link2-cloud-key" class="form-control" dir="ltr" placeholder="eyJhbGciOi...">
-                </div>
+
+                <details id="link2-manual-details" style="background:#f8fafc;border:1px solid var(--border);border-radius:0.75rem;padding:0.65rem 0.85rem;margin-bottom:0.8rem;">
+                    <summary style="cursor:pointer;font-weight:800;font-size:0.82rem;color:#1e40af;">إدخال رابط ومفتاح السحابة يدوياً (اختياري إذا لم تستخدم كود الربط)</summary>
+                    <div style="margin-top:0.65rem;">
+                        <div class="form-group" style="margin-bottom:0.65rem;">
+                            <label>رابط السحابة الخاصة للمجمع (Supabase Project URL)</label>
+                            <input type="text" id="link2-cloud-url" class="form-control" dir="ltr" placeholder="https://xxxxxxxxxxxx.supabase.co">
+                            <small style="display:block;font-size:0.74rem;color:#b91c1c;margin-top:2px;font-weight:700;">احذف أي زيادة <code dir="ltr">/rest/v1</code> في نهاية الرابط إن وُجدت.</small>
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label>مفتاح السحابة الخاصة (Supabase Anon Public Key)</label>
+                            <input type="password" id="link2-cloud-key" class="form-control" dir="ltr" placeholder="eyJhbGciOi...">
+                        </div>
+                    </div>
+                </details>
                 <div id="link2-feedback" style="display:none;padding:0.65rem 0.85rem;border-radius:0.7rem;font-size:0.82rem;font-weight:800;"></div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline" onclick="closeModal('modal-link-second-device')">إلغاء</button>
-                <button type="button" class="btn btn-primary" id="btn-link2-submit" onclick="submitLinkSecondDevice()"><i class="fas fa-sync-alt"></i> ربط الجهاز وجلب البيانات</button>
+                <button type="button" class="btn btn-primary" id="btn-link2-submit" onclick="submitLinkSecondDevice()"><i class="fas fa-sync-alt"></i> دخول ومزامنة البيانات الآن</button>
             </div>
         </div>
     </div>
