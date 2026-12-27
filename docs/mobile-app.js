@@ -11,7 +11,7 @@
 (function () {
   'use strict';
 
-  const APP_VERSION_LABEL = 'الإصدار 26 (v26)';
+  const APP_VERSION_LABEL = 'الإصدار 27 (v27)';
   const SESSION_KEY = 'katateeb_mobile_session_v1';
   const SAVED_CREDS_KEY = 'katateeb_mobile_saved_creds_v1';
   const PENDING_KEY = 'katateeb_mobile_pending_v1';
@@ -145,11 +145,15 @@
     toast._t = setTimeout(() => { el.style.display = 'none'; }, 3000);
   }
 
+  function cleanCloudUrl(url) {
+    return String(url || '').trim().replace(/\/rest\/v1(\/.*)?$/i, '').replace(/\/+$/, '');
+  }
+
   function getSavedCloudCfg() {
     try {
       const saved = JSON.parse(localStorage.getItem(CLOUD_CFG_KEY) || '{}');
       return {
-        url: (saved.url || DEFAULT_CLOUD_URL || '').trim().replace(/\/+$/, ''),
+        url: cleanCloudUrl(saved.url || DEFAULT_CLOUD_URL || ''),
         key: (saved.key || DEFAULT_CLOUD_ANON_KEY || '').trim()
       };
     } catch (e) {
@@ -159,7 +163,7 @@
 
   function saveCloudCfg(url, key) {
     localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify({
-      url: String(url || '').trim().replace(/\/+$/, ''),
+      url: cleanCloudUrl(url),
       key: String(key || '').trim()
     }));
   }

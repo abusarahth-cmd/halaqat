@@ -24,6 +24,12 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '27.0.0': [
+      'تطوير زر «مسح جميع البيانات» ليفرّغ السجلات فعلياً من البرنامج ومن قاعدة بيانات السحابة (Supabase) مع الحفاظ الكامل 100% على جميع السنوات والمحفوظات في تبويب «الأرشيف».',
+      'إضافة تبويب «شاشة التميز» تحت لوحة التحكم لعرض أول 30 طالباً حسب نقاط التميز الشامل بتصميم مخصص للشاشات الكبيرة داخل المسجد مع وضع ملء الشاشة والتحديث التلقائي المباشر.',
+      'تمكين دخول برنامج المشرف العام على جهازين أو أكثر بنفس الوقت عبر إدخال «رمز المجمع والرقم السري» مع مزامنة ثنائية آمنة دون تعارض.',
+      'إضافة تنبيه واضح في تعليمات إنشاء السحابة لحذف الزيادة /rest/v1 من نهاية الرابط عند اللصق، مع تنظيف الرابط تلقائياً داخل البرنامج.'
+    ],
     '26.0.0': [
       'تحسين ذكي للمزامنة السحابية يخفض الضغط واستهلاك باقة السحابة بأكثر من 95% (إيقاف التحديث في الخلفية، وتحديث ذكي لولي الأمر كل 60 ثانية وفوراً عند الفتح والتنقل، والمعلم كل 18 ثانية مع رفع فوري عند كل حفظ، وضغط الشعار) ليعمل 300 ولي أمر و20 معلماً بثبات تام.',
       'إلزام كل مستخدم جديد بإنشاء وربط سحابته الخاصة المجانية على Supabase عبر نافذة إعداد إجبارية واضحة تضم شرحاً مفصلاً وقابلاً للطباعة لكيفية إنشاء الحساب والمشروع وأين يجد رابط السحابة (Project URL) ومفتاحها (Anon Public Key) وتنبيهاً مهماً عن حدود السحابة المجانية والأرشفة السنوية.'
@@ -156,6 +162,7 @@
   let activeCirclesSubTab = 'circles';
   let activeAttendanceSubTab = 'students';
   let syncInProgress = false;
+  let hasLocalStructuralChanges = false;
   let lastDesktopSyncAt = 0;
   let syncAutoTimer = null;
   let cancelCertSending = false;
@@ -375,6 +382,7 @@
 
   function saveData(skipAutoSync) {
     appData.updatedAt = new Date().toISOString();
+    if (!skipAutoSync) hasLocalStructuralChanges = true;
     try {
       writeActiveDataToLocalStorage();
     } catch (e) {
@@ -1579,6 +1587,7 @@
     });
 
     if (tabId === 'dashboard') renderDashboard();
+    else if (tabId === 'mosque-screen') renderMosqueScreenTab();
     else if (tabId === 'circles') renderCirclesAndTeachersTab();
     else if (tabId === 'supervisors') renderSupervisorsTab();
     else if (tabId === 'students') renderStudentsTab();
@@ -1683,6 +1692,7 @@
     };
 
     fill('dash-circle-filter', allowAll, false, 'جميع الحلقات');
+    fill('mosque-circle-filter', allowAll, false, 'جميع الحلقات (أول 30 طالباً)');
     fill('att-circle-select', allowAll, false, 'جميع الحلقات');
     fill('hifz-circle-select', allowAll, false, 'جميع الحلقات');
     fill('pts-circle-select', allowAll, false, 'جميع الحلقات');
@@ -1704,6 +1714,7 @@
     applyThemeAndHeader();
     populateCircleDropdowns();
     renderDashboard();
+    renderMosqueScreenTab();
     renderCirclesAndTeachersTab();
     renderSupervisorsTab();
     renderStudentsTab();
@@ -4838,22 +4849,33 @@
     reader.readAsDataURL(file);
   };
 
+  function sanitizeCloudUrl(raw) {
+    if (window.KatateebCloud && typeof window.KatateebCloud.normalizeBaseUrl === 'function') {
+      return window.KatateebCloud.normalizeBaseUrl(raw);
+    }
+    return String(raw || '').trim().replace(/\/rest\/v1(\/.*)?$/i, '').replace(/\/+$/, '');
+  }
+
   window.saveCloudSettings = function () {
     const prevUrl = appData.center.cloudUrl || '';
     const prevKey = appData.center.cloudAnonKey || '';
     appData.center.mobileUrl = 'https://abusarahth-cmd.github.io/halaqat/';
-    appData.center.cloudUrl = (document.getElementById('set-cloud-url').value || '').trim().replace(/\/+$/, '');
+    const cleanUrl = sanitizeCloudUrl((document.getElementById('set-cloud-url') || {}).value);
+    const urlEl = document.getElementById('set-cloud-url');
+    if (urlEl) urlEl.value = cleanUrl;
+    appData.center.cloudUrl = cleanUrl;
     appData.center.cloudAnonKey = (document.getElementById('set-cloud-key').value || '').trim();
     appData.center.privateCloudConfirmed = Boolean(appData.center.cloudUrl && appData.center.cloudAnonKey);
     if (appData.center.cloudUrl !== prevUrl || appData.center.cloudAnonKey !== prevKey) {
       appData.center.lastSyncAt = null;
       appData.center.clearedAt = {};
     }
+    hasLocalStructuralChanges = true;
     saveData(true);
     renderSettingsTab();
     updateCloudStatusIndicators();
     showToast('تم حفظ وتفعيل السحابة الخاصة — جاري مزامنة جميع بياناتكم...', 'success');
-    triggerCloudSync(true);
+    triggerCloudSync(true, true);
   };
 
   function checkMandatoryPrivateCloudSetup() {
@@ -4865,8 +4887,130 @@
     if (urlInp) urlInp.value = appData.center.cloudUrl || '';
     if (keyInp) keyInp.value = appData.center.cloudAnonKey || '';
     if (fb) fb.style.display = 'none';
+    toggleMandatoryCloudMode('new');
     openModal('modal-mandatory-cloud');
   }
+
+  let mandatoryCloudMode = 'new';
+  window.toggleMandatoryCloudMode = function (mode) {
+    mandatoryCloudMode = mode === 'join' ? 'join' : 'new';
+    const joinBox = document.getElementById('mand-join-fields');
+    const btn = document.getElementById('btn-mand-cloud-submit');
+    if (joinBox) joinBox.style.display = mandatoryCloudMode === 'join' ? 'block' : 'none';
+    if (btn) {
+      btn.innerHTML = mandatoryCloudMode === 'join'
+        ? '<i class="fas fa-sync-alt"></i> ربط الجهاز الثاني وجلب جميع البيانات'
+        : '<i class="fas fa-check-circle"></i> اختبار وتفعيل السحابة الخاصة والدخول للبرنامج';
+    }
+  };
+
+  function applyPulledAdminState(pulled, cloudUrl, cloudKey) {
+    const meta = pulled.centerMeta || {};
+    const existingArchives = Array.isArray(appData.archives) ? appData.archives.slice() : [];
+    appData.center.centerCode = pulled.centerCode || appData.center.centerCode;
+    appData.center.cloudUrl = sanitizeCloudUrl(cloudUrl);
+    appData.center.cloudAnonKey = String(cloudKey || '').trim();
+    appData.center.privateCloudConfirmed = true;
+    if (meta.name) appData.center.name = meta.name;
+    if (meta.organization !== undefined) appData.center.organization = meta.organization;
+    if (meta.gender) appData.center.gender = meta.gender;
+    if (meta.generalSupervisor) appData.center.generalSupervisor = meta.generalSupervisor;
+    if (meta.hijriOffset !== undefined) appData.center.hijriOffset = Number(meta.hijriOffset) || 0;
+    if (meta.logo !== undefined) appData.center.logo = meta.logo || '';
+    if (meta.pin) appData.center.pin = String(meta.pin);
+    if (meta.clearedAt && typeof meta.clearedAt === 'object') appData.center.clearedAt = meta.clearedAt;
+    if (Array.isArray(meta.pointCriteria) && meta.pointCriteria.length > 0) appData.pointCriteria = meta.pointCriteria;
+
+    appData.circles = pulled.circles || [];
+    appData.teachers = pulled.teachers || [];
+    appData.supervisors = pulled.supervisors || [];
+    appData.students = pulled.students || [];
+    appData.dailyLogs = deduplicateDailyLogs(pulled.dailyLogs || [], appData.students);
+    appData.teacherLogs = pulled.teacherLogs || [];
+    appData.pointLogs = pulled.pointLogs || [];
+    appData.guardianAccounts = Object.assign({}, appData.guardianAccounts || {}, pulled.guardianAccounts || {});
+    syncGuardianAccountsFromStudents(true);
+    // الحفاظ الكامل على الأرشيف المحلي لهذا الجهاز دون أي مساس
+    appData.archives = existingArchives;
+    appData.center.lastSyncAt = pulled.serverTime || new Date().toISOString();
+    hasLocalStructuralChanges = false;
+  }
+
+  let linkSecondDeviceFromLock = false;
+  window.openLinkSecondDeviceModal = function (fromLock) {
+    linkSecondDeviceFromLock = Boolean(fromLock);
+    const codeEl = document.getElementById('link2-center-code');
+    const pinEl = document.getElementById('link2-admin-pin');
+    const urlEl = document.getElementById('link2-cloud-url');
+    const keyEl = document.getElementById('link2-cloud-key');
+    const fb = document.getElementById('link2-feedback');
+    if (codeEl) codeEl.value = (!fromLock && appData.center.centerCode) ? appData.center.centerCode : '';
+    if (pinEl) pinEl.value = '';
+    if (urlEl) urlEl.value = appData.center.cloudUrl || '';
+    if (keyEl) keyEl.value = appData.center.cloudAnonKey || '';
+    if (fb) fb.style.display = 'none';
+    openModal('modal-link-second-device');
+  };
+
+  window.submitLinkSecondDevice = async function () {
+    const code = ((document.getElementById('link2-center-code') || {}).value || '').trim().toUpperCase();
+    const pin = ((document.getElementById('link2-admin-pin') || {}).value || '').trim();
+    const urlEl = document.getElementById('link2-cloud-url');
+    const url = sanitizeCloudUrl(urlEl ? urlEl.value : '');
+    if (urlEl) urlEl.value = url;
+    const key = ((document.getElementById('link2-cloud-key') || {}).value || '').trim();
+    const fb = document.getElementById('link2-feedback');
+    const btn = document.getElementById('btn-link2-submit');
+    const showFb = (txt, kind) => {
+      if (!fb) return;
+      fb.style.display = 'block';
+      fb.style.background = kind === 'ok' ? '#ecfdf5' : kind === 'err' ? '#fef2f2' : '#eff6ff';
+      fb.style.color = kind === 'ok' ? '#065f46' : kind === 'err' ? '#991b1b' : '#1e40af';
+      fb.style.border = kind === 'ok' ? '1px solid #86efac' : kind === 'err' ? '1px solid #fecaca' : '1px solid #bfdbfe';
+      fb.textContent = txt;
+    };
+
+    if (!code || !pin) return showFb('يرجى إدخال رمز المجمع والرقم السري للمشرف العام.', 'err');
+    if (!url || !key) return showFb('يرجى إدخال رابط ومفتاح السحابة الخاصة بالمجمع.', 'err');
+
+    if (btn) btn.disabled = true;
+    showFb('⏳ جاري التحقق من رمز المجمع والرقم السري وجلب جميع البيانات من السحابة...', 'info');
+    try {
+      const pulled = await window.KatateebCloud.pullAdminDeviceState(url, key, code, pin);
+      if (!pulled.success) {
+        return showFb(pulled.message || 'تعذر الربط بالمجمع', 'err');
+      }
+      applyPulledAdminState(pulled, url, key);
+      saveData(true);
+      const pins = getSavedDesktopPins();
+      pins.admin = pin;
+      localStorage.setItem(SAVED_DESKTOP_PINS_KEY, JSON.stringify(pins));
+
+      showFb(`✅ تم ربط الجهاز الثاني بمجمع «${appData.center.name}» وجلب ${appData.students.length} طالباً بنجاح!`, 'ok');
+      setTimeout(() => {
+        closeModal('modal-link-second-device');
+        const mandEl = document.getElementById('modal-mandatory-cloud');
+        if (mandEl) mandEl.classList.remove('open');
+        if (linkSecondDeviceFromLock) {
+          currentSession = {
+            role: 'admin',
+            userId: 'admin',
+            userName: appData.center.generalSupervisor || 'المشرف العام',
+            allowedCircleIds: null
+          };
+          const lockEl = document.getElementById('lock-screen');
+          if (lockEl) lockEl.classList.add('hidden');
+          applyRoleVisibility();
+          switchTab('dashboard');
+        }
+        refreshAllUI();
+        updateCloudStatusIndicators();
+        showToast(`تم ربط الجهاز الثاني بنجاح — يعمل الآن متزامناً مع الجهاز الأول ✓`, 'success');
+      }, 800);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  };
 
   window.toggleMandatoryCloudKeyVisibility = function () {
     const inp = document.getElementById('mand-cloud-key');
@@ -4878,7 +5022,9 @@
   };
 
   window.submitMandatoryPrivateCloud = async function () {
-    const url = (document.getElementById('mand-cloud-url').value || '').trim().replace(/\/+$/, '');
+    const urlEl = document.getElementById('mand-cloud-url');
+    const url = sanitizeCloudUrl(urlEl ? urlEl.value : '');
+    if (urlEl) urlEl.value = url;
     const key = (document.getElementById('mand-cloud-key').value || '').trim();
     const fb = document.getElementById('mand-cloud-feedback');
     const btn = document.getElementById('btn-mand-cloud-submit');
@@ -4898,6 +5044,32 @@
       return showFb('رابط السحابة يجب أن يبدأ بـ https:// (مثال: https://xxxxxxxx.supabase.co)', 'err');
     }
 
+    if (mandatoryCloudMode === 'join') {
+      const code = ((document.getElementById('mand-join-code') || {}).value || '').trim().toUpperCase();
+      const pin = ((document.getElementById('mand-join-pin') || {}).value || '').trim();
+      if (!code || !pin) {
+        return showFb('يرجى إدخال رمز المجمع والرقم السري للمشرف العام من الجهاز الأول.', 'err');
+      }
+      if (btn) btn.disabled = true;
+      showFb('⏳ جاري التحقق من رمز المجمع والرقم السري وجلب جميع بيانات الحلقات...', 'info');
+      try {
+        const pulled = await window.KatateebCloud.pullAdminDeviceState(url, key, code, pin);
+        if (!pulled.success) return showFb(pulled.message || 'فشل الربط بالمجمع', 'err');
+        applyPulledAdminState(pulled, url, key);
+        saveData(true);
+        showFb(`✅ تم ربط الجهاز الثاني بمجمع «${appData.center.name}» بنجاح!`, 'ok');
+        setTimeout(() => {
+          const el = document.getElementById('modal-mandatory-cloud');
+          if (el) el.classList.remove('open');
+          refreshAllUI();
+          updateCloudStatusIndicators();
+        }, 850);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+      return;
+    }
+
     if (btn) btn.disabled = true;
     showFb('⏳ جاري اختبار الاتصال بسحابتك الخاصة والتحقق من تنفيذ كود التأسيس (SQL)...', 'info');
     try {
@@ -4914,6 +5086,7 @@
       appData.center.privateCloudConfirmed = true;
       appData.center.lastSyncAt = null;
       appData.center.clearedAt = {};
+      hasLocalStructuralChanges = true;
       saveData(true);
       showFb('✅ تم التحقق وتفعيل سحابتك الخاصة بنجاح! جاري فتح البرنامج ومزامنة البيانات...', 'ok');
       setTimeout(() => {
@@ -4921,7 +5094,7 @@
         if (el) el.classList.remove('open');
         refreshAllUI();
         updateCloudStatusIndicators();
-        triggerCloudSync(true);
+        triggerCloudSync(true, true);
       }, 900);
     } finally {
       if (btn) btn.disabled = false;
@@ -4938,7 +5111,9 @@
   };
 
   window.testAndSaveCloudSettings = async function () {
-    const url = (document.getElementById('set-cloud-url').value || '').trim();
+    const urlEl = document.getElementById('set-cloud-url');
+    const url = sanitizeCloudUrl(urlEl ? urlEl.value : '');
+    if (urlEl) urlEl.value = url;
     const key = (document.getElementById('set-cloud-key').value || '').trim();
     const fb = document.getElementById('cloud-test-feedback');
     if (fb) {
@@ -5046,7 +5221,7 @@
   window.exportFullBackup = function () {
     const pkg = {
       backupFormat: 'katateeb_full_backup_v2',
-      appVersion: '26.0.0',
+      appVersion: '27.0.0',
       exportedAt: new Date().toISOString(),
       hijriDate: formatHijriDate(todayStr(), true),
       counts: {
@@ -5128,8 +5303,8 @@
     };
     const label = labels[scope] || labels.all;
     const ok = await appConfirm(
-      `هل أنت متأكد من مسح ${label} نهائياً من البرنامج ومن السحابة؟\n⚠️ تحذير: سيتم حذف هذه البيانات من السحابة ومن جميع أجهزة المعلمين والمشرفين ولا يمكن التراجع إلا عبر نسخة احتياطية!`,
-      'تأكيد مسح جميع البيانات'
+      `هل أنت متأكد من مسح ${label} نهائياً من البرنامج وتفريغ السحابة؟\n⚠️ تحذير: سيتم حذف هذه البيانات من السحابة ومن جميع أجهزة المعلمين والمشرفين.\n✅ ملاحظة مهمة: جميع المحفوظات والسنوات الموجودة في تبويب «الأرشيف» لن تتأثر وستبقى محفوظة وسليمة 100%.`,
+      'تأكيد مسح البيانات وتفريغ السحابة'
     );
     if (!ok) return;
 
@@ -5145,6 +5320,7 @@
       appData.supervisors = [];
     } else if (scope === 'students') {
       appData.students = [];
+      appData.guardianAccounts = {};
       appData.dailyLogs = [];
       appData.pointLogs = [];
       appData.center.clearedAt.dailyLogs = nowIso;
@@ -5173,11 +5349,12 @@
       appData.center.clearedAt.dailyLogs = nowIso;
       appData.center.clearedAt.pointLogs = nowIso;
     } else {
-      // مسح شامل لجميع بيانات البرنامج مع الحفاظ على إعدادات المجمع والشعار والرقم السري والترخيص
+      // مسح شامل لجميع البيانات النشطة وتفريغ السحابة مع الحفاظ التام على المحفوظات في الأرشيف وإعدادات السحابة
       appData.circles = [];
       appData.teachers = [];
       appData.supervisors = [];
       appData.students = [];
+      appData.guardianAccounts = {};
       appData.dailyLogs = [];
       appData.teacherLogs = [];
       appData.pointLogs = [];
@@ -5189,10 +5366,11 @@
       };
     }
 
+    hasLocalStructuralChanges = true;
     saveData(true);
     refreshAllUI();
-    showToast(`تم مسح ${label} محلياً — جاري الحذف والمزامنة مع السحابة...`, 'warning');
-    await triggerCloudSync(true);
+    showToast(`تم مسح ${label} محلياً — جاري تفريغ السحابة الآن (مع بقاء الأرشيف سليماً)...`, 'warning');
+    await triggerCloudSync(true, true);
   };
 
   function updateCloudStatusIndicators(customText, badgeClass) {
@@ -5224,10 +5402,14 @@
     const dl = appData.dailyLogs || [];
     const pl = appData.pointLogs || [];
     const tl = appData.teacherLogs || [];
+    const st = appData.students || [];
+    const cr = appData.circles || [];
     const dSig = dl.map((x) => `${x.id}:${x.status}:${extractHifzScore(x)}:${x.hifzSurah || ''}:${x.notes || ''}:${x.updatedAt || ''}`).sort().join('|');
     const pSig = pl.map((x) => `${x.id}:${x.points}:${x.note || ''}`).sort().join('|');
     const tSig = tl.map((x) => `${x.id}:${x.status}:${x.notes || ''}:${x.updatedAt || ''}`).sort().join('|');
-    return `${dl.length}#${dSig}##${pl.length}#${pSig}##${tl.length}#${tSig}`;
+    const sSig = st.map((x) => `${x.id}:${x.name}:${x.circleId}`).sort().join('|');
+    const cSig = cr.map((x) => `${x.id}:${x.name}`).sort().join('|');
+    return `${cr.length}#${cSig}##${st.length}#${sSig}##${dl.length}#${dSig}##${pl.length}#${pSig}##${tl.length}#${tSig}`;
   }
 
   function isUserActivelyEditing() {
@@ -5248,6 +5430,7 @@
     const activeSec = document.querySelector('.tab-section.active');
     const activeId = activeSec ? activeSec.id : 'tab-dashboard';
     if (activeId === 'tab-dashboard') renderDashboard();
+    else if (activeId === 'tab-mosque-screen') renderMosqueScreenTab();
     else if (activeId === 'tab-circles') renderCirclesAndTeachersTab();
     else if (activeId === 'tab-supervisors') renderSupervisorsTab();
     else if (activeId === 'tab-students') renderStudentsTab();
@@ -5265,7 +5448,7 @@
     }
   }
 
-  window.triggerCloudSync = async function (showUserToast) {
+  window.triggerCloudSync = async function (showUserToast, forcePush) {
     if (syncInProgress || !window.KatateebCloud) return;
     if (!window.KatateebCloud.getConfig(appData.center).configured) {
       if (showUserToast) showToast('يرجى إعداد سحابتك الخاصة المجانية أولاً من الإعدادات', 'warning');
@@ -5276,8 +5459,30 @@
     if (showUserToast) updateCloudStatusIndicators('جاري المزامنة...', 'badge-info');
     const beforeFp = getDataFingerprint();
     try {
-      const res = await window.KatateebCloud.syncSupervisor(appData);
-      if (res.success) {
+      let res = null;
+      const shouldPush = Boolean(forcePush || hasLocalStructuralChanges || !appData.center.lastSyncAt);
+      if (!shouldPush && typeof window.KatateebCloud.pullAdminDeviceState === 'function') {
+        // عند عدم وجود تعديلات محلية جديدة: سحب آمن لكامل التحديثات (يدعم عمل جهازين للمشرف العام معاً دون أي تعارض)
+        const pulled = await window.KatateebCloud.pullAdminDeviceState(
+          appData.center.cloudUrl,
+          appData.center.cloudAnonKey,
+          appData.center.centerCode,
+          appData.center.pin
+        );
+        if (pulled && pulled.success) {
+          applyPulledAdminState(pulled, appData.center.cloudUrl, appData.center.cloudAnonKey);
+          res = { success: true, message: 'تم جلب أحدث البيانات من السحابة بنجاح ✓' };
+        } else if (pulled && pulled.code === 'NEEDS_SQL_UPDATE') {
+          res = await window.KatateebCloud.syncSupervisor(appData);
+        } else {
+          res = { success: false, message: (pulled && pulled.message) || 'تعذر المزامنة' };
+        }
+      } else {
+        res = await window.KatateebCloud.syncSupervisor(appData);
+        if (res && res.success) hasLocalStructuralChanges = false;
+      }
+
+      if (res && res.success) {
         appData.dailyLogs = deduplicateDailyLogs(appData.dailyLogs, appData.students);
         const afterFp = getDataFingerprint();
         const hasChanges = beforeFp !== afterFp;
@@ -5286,7 +5491,7 @@
         } else {
           try { writeActiveDataToLocalStorage(); } catch (e) {}
         }
-        // تحديث فوري وسريع للتبويب النشط عند أي تغيير وارد من المعلمين أو مشرفي الحلقات دون مقاطعة الكتابة
+        // تحديث فوري وسريع للتبويب النشط (بما في ذلك شاشة التميز بالمسجد) دون مقاطعة الكتابة
         if (hasChanges || showUserToast) {
           if (isUserActivelyEditing() && !showUserToast) {
             pendingUiRefresh = true;
@@ -5297,7 +5502,7 @@
           }
         }
         if (showUserToast) showToast('تمت المزامنة السحابية بنجاح ✓', 'success');
-      } else if (showUserToast) {
+      } else if (showUserToast && res && res.message) {
         showToast(res.message, 'warning');
       }
     } catch (err) {
@@ -5375,9 +5580,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '26.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 26';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v26';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '27.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 27';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v27';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -5405,7 +5610,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 26 (v26)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 27 (v27)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
@@ -6083,7 +6288,7 @@
     if (!arch) return;
     const pkg = {
       backupFormat: 'katateeb_single_archive_v1',
-      appVersion: '26.0.0',
+      appVersion: '27.0.0',
       exportedAt: new Date().toISOString(),
       archive: arch
     };
@@ -6190,6 +6395,138 @@
       false
     );
   };
+
+  // =========================================================================
+  // 19. شاشة التميز (أول 30 طالباً للعرض على الشاشات الكبيرة داخل المسجد)
+  // =========================================================================
+  function updateMosqueClock() {
+    const clk = document.getElementById('mosque-tv-clock');
+    if (clk) {
+      try {
+        clk.textContent = new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
+      } catch (e) {
+        const d = new Date();
+        clk.textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+      }
+    }
+    const hijri = document.getElementById('mosque-tv-hijri');
+    if (hijri) hijri.innerHTML = `<i class="fas fa-calendar-day"></i> ${escapeHtml(formatHijriDate(todayStr(), true))}`;
+  }
+
+  window.renderMosqueScreenTab = function () {
+    const podiumEl = document.getElementById('mosque-tv-podium');
+    const gridEl = document.getElementById('mosque-tv-grid');
+    if (!podiumEl || !gridEl) return;
+
+    const circleFilter = (document.getElementById('mosque-circle-filter') || {}).value || 'all';
+    const cirObj = circleFilter !== 'all' ? getCircleById(circleFilter) : null;
+    const logoEl = document.getElementById('mosque-tv-logo');
+    const titleEl = document.getElementById('mosque-tv-title');
+    const subEl = document.getElementById('mosque-tv-subtitle');
+    if (logoEl) logoEl.src = appData.center.logo || 'icon.png';
+    if (titleEl) {
+      titleEl.textContent = cirObj
+        ? `لوحة شرف التميز — ${cirObj.name} (أول 30 طالباً)`
+        : `لوحة شرف التميز — أول 30 طالباً`;
+    }
+    if (subEl) {
+      subEl.textContent = `${appData.center.name || 'مجمع حلقات تحفيظ القرآن الكريم'}${appData.center.organization ? ' — ' + appData.center.organization : ''}`;
+    }
+    updateMosqueClock();
+
+    const students = getAccessibleStudents(circleFilter);
+    const top30 = students
+      .map((s) => ({
+        student: s,
+        circleName: (getCircleById(s.circleId) || {}).name || 'غير مسند',
+        exc: getStudentExcellence(s.id)
+      }))
+      .sort((a, b) => b.exc.grandTotal - a.exc.grandTotal || b.exc.motivationPoints - a.exc.motivationPoints || a.student.name.localeCompare(b.student.name, 'ar'))
+      .slice(0, 30);
+
+    if (top30.length === 0) {
+      podiumEl.innerHTML = '';
+      gridEl.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:3rem;color:#d1fae5;font-size:1.1rem;font-weight:800;"><i class="fas fa-trophy" style="font-size:2.4rem;color:#fbbf24;display:block;margin-bottom:0.65rem;"></i>لا يوجد طلاب مسجلون في النطاق المحدد بعد.</div>';
+      return;
+    }
+
+    const medals = ['🥇', '🥈', '🥉'];
+    const top3 = top30.slice(0, 3);
+    podiumEl.innerHTML = top3.map((item, i) => `
+      <div class="mosque-podium-card ${i === 0 ? 'rank-first' : ''}">
+        <div style="display:flex;align-items:center;gap:0.75rem;min-width:0;flex:1;">
+          <div class="mosque-podium-medal">${medals[i]}</div>
+          <div style="min-width:0;flex:1;">
+            <div style="font-size:1.12rem;font-weight:900;color:#ffffff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(item.student.name)}</div>
+            <div style="font-size:0.8rem;color:#fde68a;font-weight:700;margin-top:2px;">${escapeHtml(item.circleName)}</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;font-size:0.72rem;color:#d1fae5;font-weight:700;">
+              <span>حضور: ${item.exc.attendancePoints}</span> •
+              <span>حفظ: ${item.exc.hifzPoints}</span> •
+              <span>تميز: ${item.exc.motivationPoints}</span>
+            </div>
+          </div>
+        </div>
+        <div class="mosque-podium-pts">
+          <strong>${item.exc.grandTotal}</strong>
+          <span>نقطة</span>
+        </div>
+      </div>
+    `).join('');
+
+    const rest = top30.slice(3);
+    gridEl.innerHTML = rest.map((item, i) => `
+      <div class="mosque-rank-card">
+        <span class="mosque-rank-num">${i + 4}</span>
+        <div class="mosque-rank-info">
+          <div class="mosque-rank-name">${escapeHtml(item.student.name)}</div>
+          <div class="mosque-rank-circle">${escapeHtml(item.circleName)}</div>
+        </div>
+        <span class="mosque-rank-score">${item.exc.grandTotal}</span>
+      </div>
+    `).join('');
+  };
+
+  function syncMosqueFullscreenButton() {
+    const stage = document.getElementById('mosque-tv-stage');
+    const btnExit = document.getElementById('btn-mosque-exit-fs');
+    const isFs = Boolean(document.fullscreenElement || (stage && stage.classList.contains('is-fullscreen')));
+    if (btnExit) btnExit.style.display = isFs ? 'inline-flex' : 'none';
+  }
+
+  window.toggleMosqueFullscreen = function () {
+    const stage = document.getElementById('mosque-tv-stage');
+    if (!stage) return;
+    const isFs = Boolean(document.fullscreenElement || stage.classList.contains('is-fullscreen'));
+    if (isFs) {
+      stage.classList.remove('is-fullscreen');
+      if (document.fullscreenElement && document.exitFullscreen) {
+        document.exitFullscreen().catch(() => {});
+      }
+      syncMosqueFullscreenButton();
+      return;
+    }
+    stage.classList.add('is-fullscreen');
+    if (stage.requestFullscreen) {
+      stage.requestFullscreen().catch(() => {});
+    }
+    syncMosqueFullscreenButton();
+  };
+
+  document.addEventListener('fullscreenchange', () => {
+    const stage = document.getElementById('mosque-tv-stage');
+    if (!document.fullscreenElement && stage) stage.classList.remove('is-fullscreen');
+    syncMosqueFullscreenButton();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const stage = document.getElementById('mosque-tv-stage');
+      if (stage && stage.classList.contains('is-fullscreen')) {
+        stage.classList.remove('is-fullscreen');
+        syncMosqueFullscreenButton();
+      }
+    }
+  });
+  setInterval(updateMosqueClock, 30000);
 
   window.printUserGuide = function () {
     const el = document.getElementById('user-guide-printable-content');

@@ -158,25 +158,72 @@ declare
   v_code text := upper(trim(coalesce(p_center_code, '')));
   v_secret_hash text := encode(digest(coalesce(p_sync_secret, ''), 'sha256'), 'hex');
   v_existing_hash text;
+  v_existing_meta jsonb;
   v_now timestamptz := now();
+  v_cleared_all timestamptz;
+  v_cleared_daily timestamptz;
+  v_cleared_teacher timestamptz;
+  v_cleared_points timestamptz;
   v_daily_out jsonb;
   v_points_out jsonb;
 begin
-  if v_code = '' or length(coalesce(p_sync_secret, '')) < 8 then
+  if v_code = '' or length(coalesce(p_sync_secret, '')) < 4 then
     return jsonb_build_object('ok', false, 'error', 'رمز المجمع أو مفتاح الأمان غير صالح');
   end if;
 
-  select sync_secret_hash into v_existing_hash from public.ktb_centers where center_code = v_code;
+  select sync_secret_hash, center_meta into v_existing_hash, v_existing_meta from public.ktb_centers where center_code = v_code;
 
   if v_existing_hash is null then
     insert into public.ktb_centers (center_code, sync_secret_hash, center_meta, updated_at)
     values (v_code, v_secret_hash, coalesce(p_center_meta, '{}'::jsonb), v_now);
-  elsif v_existing_hash <> v_secret_hash then
-    return jsonb_build_object('ok', false, 'error', 'مفتاح أمان المجمع غير مطابق — الوصول مرفوض');
+  elsif v_existing_hash <> v_secret_hash
+    and not (
+      coalesce(v_existing_meta->>'pin', '') <> ''
+      and (
+        coalesce(p_center_meta->>'pin', '') = coalesce(v_existing_meta->>'pin', '')
+        or p_sync_secret = ('PIN:' || coalesce(v_existing_meta->>'pin', ''))
+      )
+    ) then
+    return jsonb_build_object('ok', false, 'error', 'مفتاح أمان المجمع أو الرقم السري غير مطابق — الوصول مرفوض');
   else
     update public.ktb_centers
     set center_meta = coalesce(p_center_meta, center_meta), updated_at = v_now
     where center_code = v_code;
+  end if;
+
+  -- تفريغ سجلات السحابة فعلياً عند تنفيذ مسح البيانات (مع عدم المساس بالأرشيف المحلي على الكمبيوتر)
+  begin
+    v_cleared_all := nullif(trim(coalesce(p_center_meta->'clearedAt'->>'all', '')), '')::timestamptz;
+  exception when others then v_cleared_all := null; end;
+  begin
+    v_cleared_daily := nullif(trim(coalesce(p_center_meta->'clearedAt'->>'dailyLogs', '')), '')::timestamptz;
+  exception when others then v_cleared_daily := null; end;
+  begin
+    v_cleared_teacher := nullif(trim(coalesce(p_center_meta->'clearedAt'->>'teacherLogs', '')), '')::timestamptz;
+  exception when others then v_cleared_teacher := null; end;
+  begin
+    v_cleared_points := nullif(trim(coalesce(p_center_meta->'clearedAt'->>'pointLogs', '')), '')::timestamptz;
+  exception when others then v_cleared_points := null; end;
+
+  if v_cleared_all is not null then
+    delete from public.ktb_daily_logs where center_code = v_code and updated_at <= v_cleared_all;
+    delete from public.ktb_point_logs where center_code = v_code and created_at <= v_cleared_all;
+  end if;
+  if v_cleared_daily is not null then
+    delete from public.ktb_daily_logs
+    where center_code = v_code
+      and id not like 'TATT_%'
+      and coalesce(hifz_surah, '') not like 'TCH_ATT:%'
+      and updated_at <= v_cleared_daily;
+  end if;
+  if v_cleared_teacher is not null then
+    delete from public.ktb_daily_logs
+    where center_code = v_code
+      and (id like 'TATT_%' or coalesce(hifz_surah, '') like 'TCH_ATT:%')
+      and updated_at <= v_cleared_teacher;
+  end if;
+  if v_cleared_points is not null then
+    delete from public.ktb_point_logs where center_code = v_code and created_at <= v_cleared_points;
   end if;
 
   -- تحديث المشرفين الفرعيين
@@ -491,7 +538,105 @@ begin
 end;
 $$;
 
+-- ============================================================================
+-- دالة 4: دخول ومزامنة برنامج المشرف العام على جهازين (برمز المجمع والرقم السري)
+-- ============================================================================
+create or replace function public.ktb_admin_device_login(
+  p_center_code text,
+  p_pin text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_code text := upper(trim(coalesce(p_center_code, '')));
+  v_pin text := trim(coalesce(p_pin, ''));
+  v_center record;
+begin
+  if v_code = '' or v_pin = '' then
+    return jsonb_build_object('ok', false, 'error', 'يرجى إدخال رمز المجمع والرقم السري للمشرف العام');
+  end if;
+
+  select * into v_center from public.ktb_centers where center_code = v_code;
+  if v_center is null then
+    return jsonb_build_object('ok', false, 'error', 'رمز المجمع غير موجود في السحابة — تأكد من رمز المجمع ومن مزامنة الجهاز الأول');
+  end if;
+
+  if v_pin <> coalesce(v_center.center_meta->>'pin', '') then
+    return jsonb_build_object('ok', false, 'error', 'الرقم السري للمشرف العام غير صحيح');
+  end if;
+
+  return jsonb_build_object(
+    'ok', true,
+    'centerCode', v_code,
+    'serverTime', now(),
+    'centerMeta', v_center.center_meta,
+    'supervisors', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', id, 'name', name, 'phone', phone, 'pin', pin,
+        'circleIds', circle_ids, 'active', active, 'updatedAt', updated_at
+      ))
+      from public.ktb_supervisors
+      where center_code = v_code and id not like 'par_%' and name not like 'PARENT_PORTAL|%'
+    ), '[]'::jsonb),
+    'parentAccounts', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', id, 'name', name, 'phone', phone, 'pin', pin, 'updatedAt', updated_at
+      ))
+      from public.ktb_supervisors
+      where center_code = v_code and (id like 'par_%' or name like 'PARENT_PORTAL|%')
+    ), '[]'::jsonb),
+    'circles', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', id, 'name', name, 'period', period, 'location', location,
+        'targetCapacity', target_capacity, 'active', active, 'updatedAt', updated_at
+      ))
+      from public.ktb_circles
+      where center_code = v_code
+    ), '[]'::jsonb),
+    'teachers', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', id, 'name', name, 'phone', phone, 'pin', pin,
+        'circleIds', circle_ids, 'active', active, 'updatedAt', updated_at
+      ))
+      from public.ktb_teachers
+      where center_code = v_code
+    ), '[]'::jsonb),
+    'students', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', id, 'name', name, 'nationalId', national_id, 'guardianPhone', guardian_phone,
+        'circleId', circle_id, 'notes', notes, 'joinDate', join_date, 'active', active, 'updatedAt', updated_at
+      ))
+      from public.ktb_students
+      where center_code = v_code
+    ), '[]'::jsonb),
+    'dailyLogs', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', id, 'studentId', student_id, 'circleId', circle_id, 'date', log_date,
+        'status', status, 'hifzSurah', hifz_surah, 'hifzGrade', hifz_grade,
+        'reviewText', review_text, 'reviewGrade', review_grade, 'notes', notes,
+        'recordedBy', recorded_by, 'updatedAt', updated_at
+      ))
+      from public.ktb_daily_logs
+      where center_code = v_code
+    ), '[]'::jsonb),
+    'pointLogs', coalesce((
+      select jsonb_agg(jsonb_build_object(
+        'id', id, 'studentId', student_id, 'circleId', circle_id, 'date', log_date,
+        'criteriaId', criteria_id, 'criteriaName', criteria_name, 'points', points,
+        'note', note, 'recordedBy', recorded_by, 'createdAt', created_at
+      ))
+      from public.ktb_point_logs
+      where center_code = v_code
+    ), '[]'::jsonb)
+  );
+end;
+$$;
+
 -- منح صلاحية استدعاء الدوال الآمنة فقط لدور anon
 grant execute on function public.ktb_supervisor_sync(text, text, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, jsonb, timestamptz) to anon, authenticated;
 grant execute on function public.ktb_mobile_login(text, text) to anon, authenticated;
 grant execute on function public.ktb_mobile_sync(text, text, jsonb, jsonb, timestamptz) to anon, authenticated;
+grant execute on function public.ktb_admin_device_login(text, text) to anon, authenticated;

@@ -13,7 +13,10 @@
   const LEGACY_SHARED_CLOUD_HOST = 'wsyybmnvftpfqgjddpjb.supabase.co';
 
   function normalizeBaseUrl(url) {
-    return String(url || '').trim().replace(/\/+$/, '');
+    return String(url || '')
+      .trim()
+      .replace(/\/rest\/v1(\/.*)?$/i, '')
+      .replace(/\/+$/, '');
   }
 
   function isLegacySharedCloud(center) {
@@ -358,10 +361,96 @@
     };
   }
 
+  // جلب بيانات المجمع الكاملة لبرنامج المشرف العام (لدعم العمل المتزامن على جهازين برمز المجمع والرقم السري)
+  async function pullAdminDeviceState(url, anonKey, centerCode, pin) {
+    const cfg = {
+      url: normalizeBaseUrl(url),
+      anonKey: String(anonKey || '').trim(),
+      configured: Boolean(normalizeBaseUrl(url) && String(anonKey || '').trim() && /^https?:\/\//i.test(normalizeBaseUrl(url)))
+    };
+    if (!cfg.configured) {
+      return { success: false, code: 'NOT_CONFIGURED', message: 'رابط أو مفتاح السحابة غير مكتمل' };
+    }
+    try {
+      const res = await callRpc(cfg, 'ktb_admin_device_login', {
+        p_center_code: String(centerCode || '').trim().toUpperCase(),
+        p_pin: String(pin || '').trim()
+      });
+      if (!res || res.ok === false) {
+        return { success: false, code: 'AUTH_ERROR', message: (res && res.error) || 'فشل التحقق من رمز المجمع والرقم السري' };
+      }
+
+      const meta = res.centerMeta || {};
+      const clearedAt = meta.clearedAt || {};
+      const studentLogs = [];
+      const remoteTeacherLogs = [];
+      (res.dailyLogs || []).forEach((rawLog) => {
+        if (isTeacherAttendanceLog(rawLog)) {
+          if (isBeforeClearCutoff(rawLog.updatedAt, clearedAt.all, clearedAt.teacherLogs)) return;
+          const decodedT = decodeTeacherAttendanceLog(rawLog);
+          if (decodedT) remoteTeacherLogs.push(decodedT);
+        } else {
+          if (isBeforeClearCutoff(rawLog.updatedAt, clearedAt.all, clearedAt.dailyLogs)) return;
+          studentLogs.push(decodeDailyLogFromCloud(rawLog));
+        }
+      });
+
+      const metaTeacherLogs = (Array.isArray(meta.teacherLogs) ? meta.teacherLogs : [])
+        .filter((tl) => !isBeforeClearCutoff(tl && tl.updatedAt, clearedAt.all, clearedAt.teacherLogs));
+      const mergedTeacherLogs = mergeByIdWithTimestamp(metaTeacherLogs, remoteTeacherLogs, 'id');
+
+      const filteredPoints = (res.pointLogs || [])
+        .filter((p) => !isBeforeClearCutoff(p && p.createdAt, clearedAt.all, clearedAt.pointLogs));
+
+      const guardianAccounts = {};
+      (res.parentAccounts || []).forEach((pa) => {
+        if (!pa || !pa.pin) return;
+        let pKey = '';
+        if (String(pa.name || '').startsWith('PARENT_PORTAL|')) pKey = String(pa.name).split('PARENT_PORTAL|')[1].trim();
+        else if (String(pa.id || '').startsWith('par_')) pKey = String(pa.id).slice(4).trim();
+        if (!pKey) pKey = normalizePhoneKey(pa.phone);
+        if (pKey) {
+          guardianAccounts[pKey] = {
+            phoneKey: pKey,
+            phone: pa.phone || '',
+            pin: String(pa.pin).trim(),
+            updatedAt: pa.updatedAt || new Date().toISOString()
+          };
+        }
+      });
+
+      return {
+        success: true,
+        serverTime: res.serverTime || new Date().toISOString(),
+        centerCode: res.centerCode || String(centerCode || '').trim().toUpperCase(),
+        centerMeta: meta,
+        circles: Array.isArray(res.circles) ? res.circles : [],
+        teachers: Array.isArray(res.teachers) ? res.teachers : [],
+        supervisors: Array.isArray(res.supervisors) ? res.supervisors : [],
+        students: Array.isArray(res.students) ? res.students : [],
+        dailyLogs: studentLogs,
+        teacherLogs: mergedTeacherLogs,
+        pointLogs: filteredPoints,
+        guardianAccounts
+      };
+    } catch (err) {
+      const msg = String((err && err.message) || err || '');
+      if (/ktb_admin_device_login|Could not find the function|404/i.test(msg)) {
+        return {
+          success: false,
+          code: 'NEEDS_SQL_UPDATE',
+          message: 'لتفعيل دخول المشرف العام على جهازين، يرجى نسخ كود SQL المحدّث من «دليل إعداد السحابة» وتشغيله مرة واحدة في SQL Editor داخل Supabase.'
+        };
+      }
+      return { success: false, code: 'NETWORK_ERROR', message: 'تعذر الاتصال بالسحابة: ' + msg };
+    }
+  }
+
   global.KatateebCloud = {
     DEFAULT_CLOUD_URL,
     DEFAULT_CLOUD_ANON_KEY,
     isLegacySharedCloud,
+    normalizeBaseUrl,
     getConfig,
     isCustomCloud,
     normalizePhoneKey,
@@ -371,6 +460,7 @@
     decodeDailyLogFromCloud,
     isTeacherAttendanceLog,
     decodeTeacherAttendanceLog,
-    syncSupervisor
+    syncSupervisor,
+    pullAdminDeviceState
   };
 })(typeof window !== 'undefined' ? window : globalThis);
