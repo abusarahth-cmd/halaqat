@@ -14,6 +14,7 @@
   const STORAGE_KEY = 'katateeb_app_data_v1';
   const TERMS_KEY = 'katateeb_terms_accepted_v1';
   const SAVED_DESKTOP_PINS_KEY = 'katateeb_desktop_saved_pins_v1';
+  const PRIMARY_BACKUP_KEY = 'katateeb_primary_device_backup_v1';
   const LAST_SEEN_VER_KEY = 'katateeb_last_seen_version_v1';
   const ATTENDANCE_POINTS_PRESENT = 10;
   const ATTENDANCE_POINTS_LATE = 7;
@@ -24,6 +25,10 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '30.0.0': [
+      'قصر صلاحية «نسخ كود ربط الجهاز الثاني» على الجهاز الأساسي فقط (وإخفاء الزر ومنعه بالكامل في الجهاز الإضافي).',
+      'إضافة خيار «استعادة الجهاز الأساسي» في نافذة إعداد السحابة، وحفظ نسخة أمان تلقائية لحساب المشرف الأساسي على نفس الجهاز مع زر «العودة إلى حساب المشرف الأساسي المحفوظ» في شاشة الدخول عند فصل الجهاز الإضافي.'
+    ],
     '29.0.0': [
       'إضافة إدارة «الأجهزة الإضافية المرتبطة بالمجمع» داخل الإعدادات في الجهاز الأساسي، مع عرض قائمة الأجهزة الإضافية التي تم ربطها عبر كود ربط الجهاز الثاني وإمكانية تسجيل خروج جهاز محدد أو تسجيل خروج جميع الأجهزة الإضافية عن بُعد فوراً.'
     ],
@@ -1100,6 +1105,7 @@
     const lockEl = document.getElementById('lock-screen');
     if (lockEl) lockEl.classList.remove('hidden');
     applySavedDesktopPinForRole(selectedLoginRole);
+    updateRestorePrimaryLockButton();
     const inp = document.getElementById('unlock-pin-input');
     if (inp) inp.focus();
   };
@@ -4909,20 +4915,91 @@
 
   let mandatoryCloudMode = 'new';
   window.toggleMandatoryCloudMode = function (mode) {
-    mandatoryCloudMode = mode === 'join' ? 'join' : 'new';
+    mandatoryCloudMode = (mode === 'join' || mode === 'restore_primary') ? mode : 'new';
     const joinBox = document.getElementById('mand-join-fields');
     const btn = document.getElementById('btn-mand-cloud-submit');
-    if (joinBox) joinBox.style.display = mandatoryCloudMode === 'join' ? 'block' : 'none';
+    if (joinBox) joinBox.style.display = (mandatoryCloudMode === 'join' || mandatoryCloudMode === 'restore_primary') ? 'block' : 'none';
     if (btn) {
-      btn.innerHTML = mandatoryCloudMode === 'join'
-        ? '<i class="fas fa-sync-alt"></i> ربط الجهاز الثاني وجلب جميع البيانات'
-        : '<i class="fas fa-check-circle"></i> اختبار وتفعيل السحابة الخاصة والدخول للبرنامج';
+      if (mandatoryCloudMode === 'join') {
+        btn.innerHTML = '<i class="fas fa-sync-alt"></i> ربط الجهاز الإضافي وجلب جميع البيانات';
+      } else if (mandatoryCloudMode === 'restore_primary') {
+        btn.innerHTML = '<i class="fas fa-user-shield"></i> استعادة مجمعي كـ الجهاز الأساسي والدخول للبرنامج';
+      } else {
+        btn.innerHTML = '<i class="fas fa-check-circle"></i> اختبار وتفعيل السحابة الخاصة والدخول للبرنامج';
+      }
     }
   };
 
   let pendingSecondDeviceSyncSecret = '';
 
+  function savePrimaryDeviceBackupIfPrimary() {
+    try {
+      const cfg = window.KatateebCloud ? window.KatateebCloud.getConfig(appData.center) : { configured: false };
+      if (!appData.center.isSecondaryDevice && cfg.configured) {
+        const snap = Object.assign({}, appData, { archives: [] });
+        localStorage.setItem(PRIMARY_BACKUP_KEY, JSON.stringify(snap));
+      }
+    } catch (e) {}
+  }
+
+  function hasPrimaryDeviceBackup() {
+    try {
+      const raw = localStorage.getItem(PRIMARY_BACKUP_KEY);
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      return Boolean(parsed && parsed.center && parsed.center.cloudUrl && parsed.center.cloudAnonKey);
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function updateRestorePrimaryLockButton() {
+    const btn = document.getElementById('btn-restore-primary-lock');
+    if (!btn) return;
+    btn.style.display = hasPrimaryDeviceBackup() ? 'flex' : 'none';
+  }
+
+  window.restorePrimaryDeviceFromBackup = function () {
+    try {
+      const raw = localStorage.getItem(PRIMARY_BACKUP_KEY);
+      if (!raw) return showToast('لا توجد نسخة محفوظة للجهاز الأساسي على هذا الكمبيوتر', 'warning');
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.center) return showToast('نسخة الجهاز الأساسي غير صالحة', 'error');
+      const existingArchives = Array.isArray(appData.archives) ? appData.archives.slice() : [];
+      appData = mergeDefaults(parsed);
+      appData.center.isSecondaryDevice = false;
+      appData.center.secondaryLinkedAt = null;
+      appData.center.privateCloudConfirmed = Boolean(appData.center.cloudUrl && appData.center.cloudAnonKey);
+      appData.archives = existingArchives;
+      saveData(true);
+
+      currentSession = {
+        role: 'admin',
+        userId: 'admin',
+        userName: appData.center.generalSupervisor || 'المشرف العام',
+        allowedCircleIds: null
+      };
+      const lockEl = document.getElementById('lock-screen');
+      if (lockEl) lockEl.classList.add('hidden');
+      const errEl = document.getElementById('lock-error');
+      if (errEl) errEl.style.display = 'none';
+      const mandEl = document.getElementById('modal-mandatory-cloud');
+      if (mandEl) mandEl.classList.remove('open');
+
+      applyRoleVisibility();
+      refreshAllUI();
+      switchTab('dashboard');
+      triggerCloudSync(false, false);
+      showToast('تمت العودة إلى حساب المشرف الأساسي بنجاح ✓', 'success');
+    } catch (err) {
+      showToast('تعذر استعادة حساب الجهاز الأساسي: ' + err.message, 'error');
+    }
+  };
+
   window.copySecondDeviceLinkCode = function () {
+    if (appData.center.isSecondaryDevice) {
+      return showToast('صلاحية نسخ كود ربط جهاز ثانٍ متاحة من الجهاز الأساسي فقط!', 'error');
+    }
     const cfg = window.KatateebCloud ? window.KatateebCloud.getConfig(appData.center) : { configured: false };
     if (!cfg.configured) return showToast('اربط السحابة الخاصة أولاً في هذا الجهاز ثم انسخ كود الربط', 'warning');
     const code = window.KatateebCloud.encodeSecondDeviceCode(appData.center);
@@ -5014,13 +5091,16 @@
     document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
     const lockEl = document.getElementById('lock-screen');
     if (lockEl) lockEl.classList.remove('hidden');
+    const pinInp = document.getElementById('unlock-pin-input');
+    if (pinInp) pinInp.value = '';
     const errEl = document.getElementById('lock-error');
     if (errEl) {
-      errEl.textContent = reasonText || 'تم تسجيل خروج هذا الجهاز الإضافي وإلغاء ربطه من الجهاز الأساسي للمشرف العام.';
+      errEl.textContent = (reasonText || 'تم تسجيل خروج هذا الجهاز الإضافي وإلغاء ربطه من الجهاز الأساسي للمشرف العام.') + ' (للدخول كجهاز جديد الرقم السري الافتراضي: 2129)';
       errEl.style.display = 'block';
     }
+    updateRestorePrimaryLockButton();
     refreshAllUI();
-    showToast('تم إنهاء جلسة هذا الجهاز الإضافي من الجهاز الأساسي', 'error');
+    showToast('تم إنهاء جلسة هذا الجهاز الإضافي', 'warning');
   }
 
   function registerThisSecondaryDeviceInMeta() {
@@ -5054,6 +5134,11 @@
       badge.className = `badge ${isSec ? 'badge-info' : 'badge-success'}`;
     }
     if (controls) controls.style.display = isSec ? 'none' : 'flex';
+    // الجهاز الإضافي لا يملك صلاحية نسخ كود ربط جهاز آخر أو ربط جهاز جديد
+    const copyLinkBtn = document.getElementById('btn-copy-second-device-code');
+    if (copyLinkBtn) copyLinkBtn.style.display = isSec ? 'none' : 'inline-flex';
+    const linkSecBtn = document.getElementById('btn-settings-link-second');
+    if (linkSecBtn) linkSecBtn.style.display = isSec ? 'none' : 'inline-flex';
 
     if (isSec) {
       const linkedDate = appData.center.secondaryLinkedAt ? new Date(appData.center.secondaryLinkedAt).toLocaleString('ar-SA') : '---';
@@ -5151,6 +5236,13 @@
     try {
       await window.KatateebCloud.syncSupervisor(appData);
     } catch (e) {}
+    if (hasPrimaryDeviceBackup()) {
+      const goBackPrimary = await appConfirm('يوجد حساب «جهاز أساسي» محفوظ على هذا الكمبيوتر مسبقاً. هل تريد العودة إليه مباشرة الآن؟', 'العودة للجهاز الأساسي');
+      if (goBackPrimary) {
+        window.restorePrimaryDeviceFromBackup();
+        return;
+      }
+    }
     forceLogoutRevokedSecondaryDevice('تم فصل هذا الجهاز الإضافي وتسجيل الخروج بنجاح.');
   };
 
@@ -5260,6 +5352,8 @@
       if (!pulled.success) {
         return showFb(pulled.message || 'تعذر الربط بالمجمع', 'err');
       }
+      // حفظ نسخة أمان من الجهاز الأساسي قبل التحول لوضع الجهاز الإضافي (للعودة بضغطة زر لو كان نفس الكمبيوتر)
+      savePrimaryDeviceBackupIfPrimary();
       // إعادة ضبط حالة الجهاز كجهاز إضافي جديد ثم تطبيق البيانات وتسجيل الجهاز في القائمة السحابية ليظهر في الجهاز الأساسي
       appData.center.isSecondaryDevice = false;
       appData.center.secondaryLinkedAt = null;
@@ -5308,7 +5402,7 @@
   };
 
   window.submitMandatoryPrivateCloud = async function () {
-    if (mandatoryCloudMode === 'join') {
+    if (mandatoryCloudMode === 'join' || mandatoryCloudMode === 'restore_primary') {
       const bRaw = ((document.getElementById('mand-join-bundle') || {}).value || '').trim();
       if (bRaw) onPasteSecondDeviceCode('mand');
     }
@@ -5334,24 +5428,35 @@
       return showFb('رابط السحابة يجب أن يبدأ بـ https:// (مثال: https://xxxxxxxx.supabase.co)', 'err');
     }
 
-    if (mandatoryCloudMode === 'join') {
+    if (mandatoryCloudMode === 'join' || mandatoryCloudMode === 'restore_primary') {
+      const isRestorePrimary = mandatoryCloudMode === 'restore_primary';
       const code = ((document.getElementById('mand-join-code') || {}).value || '').trim().toUpperCase();
       const pin = ((document.getElementById('mand-join-pin') || {}).value || '').trim();
       if (!code || !pin) {
-        return showFb('يرجى إدخال رمز المجمع والرقم السري للمشرف العام من الجهاز الأول.', 'err');
+        return showFb('يرجى إدخال رمز المجمع والرقم السري للمشرف العام.', 'err');
       }
       if (btn) btn.disabled = true;
-      showFb('⏳ جاري التحقق من رمز المجمع والرقم السري وجلب جميع بيانات الحلقات...', 'info');
+      showFb(isRestorePrimary ? '⏳ جاري استعادة بيانات مجمعك كـ الجهاز الأساسي من السحابة...' : '⏳ جاري التحقق من رمز المجمع والرقم السري وجلب جميع بيانات الحلقات...', 'info');
       try {
         const pulled = await window.KatateebCloud.pullAdminDeviceState(url, key, code, pin);
         if (!pulled.success) return showFb(pulled.message || 'فشل الربط بالمجمع', 'err');
+        if (!isRestorePrimary) savePrimaryDeviceBackupIfPrimary();
         appData.center.isSecondaryDevice = false;
         appData.center.secondaryLinkedAt = null;
         applyPulledAdminState(pulled, url, key, pendingSecondDeviceSyncSecret);
-        registerThisSecondaryDeviceInMeta();
+        if (!isRestorePrimary) {
+          registerThisSecondaryDeviceInMeta();
+        }
         saveData(true);
-        try { await window.KatateebCloud.syncSupervisor(appData); } catch (e) {}
-        showFb(`✅ تم ربط الجهاز الثاني بمجمع «${appData.center.name}» بنجاح!`, 'ok');
+        const pins = getSavedDesktopPins();
+        pins.admin = pin;
+        localStorage.setItem(SAVED_DESKTOP_PINS_KEY, JSON.stringify(pins));
+        if (!isRestorePrimary) {
+          try { await window.KatateebCloud.syncSupervisor(appData); } catch (e) {}
+        }
+        showFb(isRestorePrimary
+          ? `✅ تمت استعادة مجمع «${appData.center.name}» بنجاح بصلاحية «الجهاز الأساسي»!`
+          : `✅ تم ربط الجهاز الإضافي بمجمع «${appData.center.name}» بنجاح!`, 'ok');
         setTimeout(() => {
           const el = document.getElementById('modal-mandatory-cloud');
           if (el) el.classList.remove('open');
@@ -5515,7 +5620,7 @@
   window.exportFullBackup = function () {
     const pkg = {
       backupFormat: 'katateeb_full_backup_v2',
-      appVersion: '29.0.0',
+      appVersion: '30.0.0',
       exportedAt: new Date().toISOString(),
       hijriDate: formatHijriDate(todayStr(), true),
       counts: {
@@ -5890,9 +5995,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '29.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 29';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v29';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '30.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 30';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v30';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -5920,7 +6025,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 29 (v29)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 30 (v30)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
@@ -6598,7 +6703,7 @@
     if (!arch) return;
     const pkg = {
       backupFormat: 'katateeb_single_archive_v1',
-      appVersion: '29.0.0',
+      appVersion: '30.0.0',
       exportedAt: new Date().toISOString(),
       archive: arch
     };
@@ -6852,6 +6957,7 @@
   document.addEventListener('DOMContentLoaded', () => {
     loadData();
     initTermsAndLock();
+    updateRestorePrimaryLockButton();
     applyThemeAndHeader();
     populateCircleDropdowns();
     initWhatsAppListeners();

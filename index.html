@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 29)</title>
+    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 30)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
@@ -658,7 +658,7 @@
             <div style="text-align: center; margin-bottom: 1rem;">
                 <img src="icon.png" alt="كتاتيب" style="width: 68px; height: 68px; border-radius: 16px; border: 2px solid #fbbf24; margin-bottom: 0.6rem;">
                 <h2 style="font-size: 1.55rem; font-weight: 900; color: #fff;">مرحباً بكم في برنامج كتاتيب</h2>
-                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 29</p>
+                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 30</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
@@ -718,6 +718,10 @@
 
             <button type="button" onclick="openLinkSecondDeviceModal(true)" style="width:100%;margin-top:0.55rem;padding:0.58rem 0.9rem;border-radius:0.75rem;border:1.5px solid rgba(147,197,253,0.55);background:rgba(30,58,138,0.42);color:#e0f2fe;font-size:0.84rem;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;">
                 <i class="fas fa-laptop-house" style="color:#93c5fd;"></i> الدخول من جهاز ثانٍ (برمز المجمع والرقم السري)
+            </button>
+
+            <button type="button" id="btn-restore-primary-lock" onclick="restorePrimaryDeviceFromBackup()" style="display:none;width:100%;margin-top:0.5rem;padding:0.58rem 0.9rem;border-radius:0.75rem;border:1.5px solid rgba(110,231,183,0.65);background:rgba(6,95,70,0.62);color:#ecfdf5;font-size:0.84rem;font-weight:800;cursor:pointer;align-items:center;justify-content:center;gap:6px;">
+                <i class="fas fa-undo-alt" style="color:#6ee7b7;"></i> العودة إلى حساب المشرف الأساسي المحفوظ على هذا الجهاز
             </button>
 
             <p id="lock-error" style="color: #fecaca; margin-top: 0.75rem; font-size: 0.84rem; display: none; background: rgba(220, 38, 38, 0.28); padding: 0.55rem; border-radius: 0.6rem; border: 1px solid rgba(248, 113, 113, 0.45);"></p>
@@ -803,7 +807,7 @@
         <div class="sidebar-footer">
             <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: 800;">
                 <i class="fas fa-code-branch" style="color: #fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 29 (v29)</span>
+                <span id="sidebar-app-version">الإصدار 30 (v30)</span>
             </span>
             <button type="button" onclick="checkForAppUpdates(true)" style="background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(251,191,36,0.35); border-radius: 6px; padding: 3px 8px; font-size: 0.74rem; font-weight: 700; cursor: pointer;">
                 <i class="fas fa-sync-alt"></i> تحديث
@@ -1790,7 +1794,7 @@
                                     <strong id="set-center-code-display" style="font-family: monospace; font-size: 1.4rem; color: #022c22; letter-spacing: 2px;">KTB-0000</strong>
                                     <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
                                         <button type="button" class="btn btn-sm btn-outline" onclick="copyTextQuick(document.getElementById('set-center-code-display').innerText, 'تم نسخ رمز المجمع')">نسخ الرمز</button>
-                                        <button type="button" class="btn btn-sm btn-primary" onclick="copySecondDeviceLinkCode()" title="انسخ هذا الكود والصقه في الجهاز الثاني مع الرقم السري فقط بدون إعادة كتابة رابط أو مفتاح السحابة"><i class="fas fa-laptop-house"></i> نسخ كود ربط الجهاز الثاني</button>
+                                        <button type="button" id="btn-copy-second-device-code" class="btn btn-sm btn-primary" onclick="copySecondDeviceLinkCode()" title="انسخ هذا الكود والصقه في الجهاز الثاني مع الرقم السري فقط بدون إعادة كتابة رابط أو مفتاح السحابة"><i class="fas fa-laptop-house"></i> نسخ كود ربط الجهاز الثاني</button>
                                     </div>
                                 </div>
                             </div>
@@ -1813,7 +1817,7 @@
                             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                                 <button type="button" class="btn btn-primary" onclick="testAndSaveCloudSettings()"><i class="fas fa-plug"></i> اختبار وحفظ السحابة الخاصة</button>
                                 <button type="button" class="btn btn-gold-sm" onclick="triggerCloudSync(true)"><i class="fas fa-sync-alt"></i> مزامنة فورية</button>
-                                <button type="button" class="btn btn-sm btn-outline" style="border-color:#2563eb;color:#1d4ed8;" onclick="openLinkSecondDeviceModal(false)"><i class="fas fa-laptop-house"></i> ربط جهاز ثانٍ بمجمع قائم</button>
+                                <button type="button" id="btn-settings-link-second" class="btn btn-sm btn-outline" style="border-color:#2563eb;color:#1d4ed8;" onclick="openLinkSecondDeviceModal(false)"><i class="fas fa-laptop-house"></i> ربط جهاز ثانٍ بمجمع قائم</button>
                             </div>
                             <div id="cloud-test-feedback" style="display:none;margin-top:0.65rem;padding:0.6rem 0.85rem;border-radius:0.65rem;font-size:0.82rem;font-weight:700;"></div>
                             <p id="settings-last-sync-text" style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.6rem; font-weight: 600;"></p>
@@ -1866,9 +1870,9 @@
                     <div class="card" style="border-right: 4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color: #0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 29 (v29)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 30 (v30)</span>
                         </div>
-                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 29 (v29)</div>
+                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 30 (v30)</div>
                         <div id="updater-settings-progress-wrap" style="display: none; margin-bottom: 0.8rem;">
                             <div style="display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 700; color: #0369a1; margin-bottom: 0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>
@@ -2595,14 +2599,18 @@
                     <button type="button" class="btn btn-sm btn-outline" onclick="window.electronAPI && window.electronAPI.openExternal ? window.electronAPI.openExternal('https://supabase.com/dashboard') : window.open('https://supabase.com/dashboard','_blank')"><i class="fas fa-external-link-alt"></i> فتح موقع Supabase</button>
                 </div>
 
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.55rem;margin-bottom:0.85rem;">
-                    <label style="display:flex;align-items:center;gap:8px;padding:0.65rem 0.85rem;border-radius:0.8rem;border:2px solid var(--primary);background:#f0fdf4;cursor:pointer;font-weight:800;color:#065f46;font-size:0.83rem;">
-                        <input type="radio" name="mand-cloud-mode" value="new" checked onchange="toggleMandatoryCloudMode('new')" style="width:17px;height:17px;accent-color:#047857;">
-                        <span><i class="fas fa-plus-circle"></i> الجهاز الأول (مجمع حلقات جديد)</span>
+                <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:0.5rem;margin-bottom:0.85rem;">
+                    <label style="display:flex;align-items:center;gap:6px;padding:0.6rem 0.7rem;border-radius:0.8rem;border:2px solid var(--primary);background:#f0fdf4;cursor:pointer;font-weight:800;color:#065f46;font-size:0.79rem;">
+                        <input type="radio" name="mand-cloud-mode" value="new" checked onchange="toggleMandatoryCloudMode('new')" style="width:16px;height:16px;accent-color:#047857;flex-shrink:0;">
+                        <span><i class="fas fa-plus-circle"></i> الجهاز الأساسي (مجمع جديد)</span>
                     </label>
-                    <label style="display:flex;align-items:center;gap:8px;padding:0.65rem 0.85rem;border-radius:0.8rem;border:2px solid #93c5fd;background:#eff6ff;cursor:pointer;font-weight:800;color:#1e3a8a;font-size:0.83rem;">
-                        <input type="radio" name="mand-cloud-mode" value="join" onchange="toggleMandatoryCloudMode('join')" style="width:17px;height:17px;accent-color:#1d4ed8;">
-                        <span><i class="fas fa-laptop-house"></i> الجهاز الثاني (الدخول لمجمع قائم برمز المجمع)</span>
+                    <label style="display:flex;align-items:center;gap:6px;padding:0.6rem 0.7rem;border-radius:0.8rem;border:2px solid #f59e0b;background:#fffbeb;cursor:pointer;font-weight:800;color:#92400e;font-size:0.79rem;">
+                        <input type="radio" name="mand-cloud-mode" value="restore_primary" onchange="toggleMandatoryCloudMode('restore_primary')" style="width:16px;height:16px;accent-color:#d97706;flex-shrink:0;">
+                        <span><i class="fas fa-user-shield"></i> استعادة الجهاز الأساسي</span>
+                    </label>
+                    <label style="display:flex;align-items:center;gap:6px;padding:0.6rem 0.7rem;border-radius:0.8rem;border:2px solid #93c5fd;background:#eff6ff;cursor:pointer;font-weight:800;color:#1e3a8a;font-size:0.79rem;">
+                        <input type="radio" name="mand-cloud-mode" value="join" onchange="toggleMandatoryCloudMode('join')" style="width:16px;height:16px;accent-color:#1d4ed8;flex-shrink:0;">
+                        <span><i class="fas fa-laptop-house"></i> جهاز إضافي (ثانٍ)</span>
                     </label>
                 </div>
 
