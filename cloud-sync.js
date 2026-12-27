@@ -295,6 +295,9 @@
         teachersMeta,
         supervisorsMeta,
         parentsMeta: parentRecords.parentsMeta,
+        linkedDevices: Array.isArray(center.linkedDevices) ? center.linkedDevices : [],
+        revokedDevices: Array.isArray(center.revokedDevices) ? center.revokedDevices : [],
+        secondaryRevokeBefore: center.secondaryRevokeBefore || null,
         teacherLogs: (state.teacherLogs || []).slice(-800)
       },
       p_supervisors: (state.supervisors || []).concat(parentRecords.parentSupervisors),

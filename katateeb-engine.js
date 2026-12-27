@@ -24,6 +24,9 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '29.0.0': [
+      'إضافة إدارة «الأجهزة الإضافية المرتبطة بالمجمع» داخل الإعدادات في الجهاز الأساسي، مع عرض قائمة الأجهزة الإضافية التي تم ربطها عبر كود ربط الجهاز الثاني وإمكانية تسجيل خروج جهاز محدد أو تسجيل خروج جميع الأجهزة الإضافية عن بُعد فوراً.'
+    ],
     '28.0.0': [
       'إصلاح جذري لمشكلة دخول المشرف العام من جهاز ثانٍ على السحابات المنشأة سابقاً بدون الحاجة لإعادة تشغيل أي كود SQL (توافق تلقائي مباشر عبر ktb_mobile_login).',
       'إضافة زر «نسخ كود ربط الجهاز الثاني» في الإعدادات لربط الجهاز الثاني بلصق كود واحد والرقم السري فقط دون الحاجة لإعادة كتابة رابط السحابة أو مفتاحها.'
@@ -227,6 +230,11 @@
         cloudUrl: '',
         cloudAnonKey: '',
         privateCloudConfirmed: false,
+        isSecondaryDevice: false,
+        secondaryLinkedAt: null,
+        linkedDevices: [],
+        revokedDevices: [],
+        secondaryRevokeBefore: null,
         autoSync: true,
         lastSyncAt: null
       },
@@ -259,6 +267,8 @@
       merged.center.privateCloudConfirmed = false;
     }
     if (!Array.isArray(merged.supervisors)) merged.supervisors = [];
+    if (!Array.isArray(merged.center.linkedDevices)) merged.center.linkedDevices = [];
+    if (!Array.isArray(merged.center.revokedDevices)) merged.center.revokedDevices = [];
     if (!Array.isArray(merged.circles)) merged.circles = [];
     if (!Array.isArray(merged.teachers)) merged.teachers = [];
     if (!Array.isArray(merged.students)) merged.students = [];
@@ -4801,6 +4811,8 @@
       ? `آخر مزامنة ناجحة: ${new Date(appData.center.lastSyncAt).toLocaleString('ar-SA')}`
       : 'آخر مزامنة: لم تتم بعد';
 
+    renderLinkedDevicesSection();
+
     const qrEl = document.getElementById('mobile-portal-qr');
     if (qrEl && window.electronAPI && window.electronAPI.generateQR) {
       try {
@@ -4949,8 +4961,207 @@
     }
   };
 
+  function getLocalAdminDeviceId() {
+    let id = '';
+    try { id = localStorage.getItem('katateeb_admin_device_id_v1') || ''; } catch (e) {}
+    if (!id) {
+      id = `DEV-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+      try { localStorage.setItem('katateeb_admin_device_id_v1', id); } catch (e) {}
+    }
+    return id;
+  }
+
+  function getLocalComputerName() {
+    try {
+      if (typeof require === 'function') {
+        const os = require('os');
+        if (os && typeof os.hostname === 'function') {
+          const h = String(os.hostname() || '').trim();
+          if (h) return h;
+        }
+      }
+    } catch (e) {}
+    return 'جهاز إضافي';
+  }
+
+  function checkIfThisSecondaryDeviceRevoked(meta) {
+    if (!appData.center.isSecondaryDevice || !meta) return false;
+    const myId = getLocalAdminDeviceId();
+    const myLinkedMs = Date.parse(appData.center.secondaryLinkedAt || 0) || 0;
+    const revokeBeforeMs = meta.secondaryRevokeBefore ? (Date.parse(meta.secondaryRevokeBefore) || 0) : 0;
+    if (revokeBeforeMs > 0 && (myLinkedMs === 0 || revokeBeforeMs >= myLinkedMs - 1500)) {
+      return true;
+    }
+    const revList = Array.isArray(meta.revokedDevices) ? meta.revokedDevices : [];
+    const hit = revList.find((r) => r && r.id === myId);
+    if (hit) {
+      const revMs = Date.parse(hit.revokedAt || 0) || 0;
+      if (revMs === 0 || revMs >= myLinkedMs - 1500) return true;
+    }
+    return false;
+  }
+
+  function forceLogoutRevokedSecondaryDevice(reasonText) {
+    const existingArchives = Array.isArray(appData.archives) ? appData.archives.slice() : [];
+    appData = createDefaultData();
+    appData.archives = existingArchives;
+    saveData(true);
+    try {
+      const pins = getSavedDesktopPins();
+      delete pins.admin;
+      localStorage.setItem(SAVED_DESKTOP_PINS_KEY, JSON.stringify(pins));
+    } catch (e) {}
+    document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
+    const lockEl = document.getElementById('lock-screen');
+    if (lockEl) lockEl.classList.remove('hidden');
+    const errEl = document.getElementById('lock-error');
+    if (errEl) {
+      errEl.textContent = reasonText || 'تم تسجيل خروج هذا الجهاز الإضافي وإلغاء ربطه من الجهاز الأساسي للمشرف العام.';
+      errEl.style.display = 'block';
+    }
+    refreshAllUI();
+    showToast('تم إنهاء جلسة هذا الجهاز الإضافي من الجهاز الأساسي', 'error');
+  }
+
+  function registerThisSecondaryDeviceInMeta() {
+    const myId = getLocalAdminDeviceId();
+    const nowIso = new Date().toISOString();
+    appData.center.isSecondaryDevice = true;
+    appData.center.secondaryLinkedAt = nowIso;
+    const list = Array.isArray(appData.center.linkedDevices) ? appData.center.linkedDevices.slice() : [];
+    const idx = list.findIndex((d) => d && d.id === myId);
+    const entry = {
+      id: myId,
+      name: getLocalComputerName(),
+      linkedAt: nowIso,
+      lastSeenAt: nowIso
+    };
+    if (idx >= 0) list[idx] = entry;
+    else list.unshift(entry);
+    appData.center.linkedDevices = list;
+    appData.center.revokedDevices = (appData.center.revokedDevices || []).filter((r) => r && r.id !== myId);
+  }
+
+  function renderLinkedDevicesSection() {
+    const badge = document.getElementById('device-role-status-badge');
+    const controls = document.getElementById('primary-device-controls');
+    const wrap = document.getElementById('linked-devices-list');
+    if (!wrap) return;
+
+    const isSec = Boolean(appData.center.isSecondaryDevice);
+    if (badge) {
+      badge.textContent = isSec ? 'جهاز إضافي مرتبط بالجهاز الأساسي' : 'الجهاز الأساسي (يتحكم بالأجهزة المرتبطة)';
+      badge.className = `badge ${isSec ? 'badge-info' : 'badge-success'}`;
+    }
+    if (controls) controls.style.display = isSec ? 'none' : 'flex';
+
+    if (isSec) {
+      const linkedDate = appData.center.secondaryLinkedAt ? new Date(appData.center.secondaryLinkedAt).toLocaleString('ar-SA') : '---';
+      wrap.innerHTML = `
+        <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:0.8rem;padding:0.8rem 1rem;display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;">
+          <div style="font-size:0.83rem;color:#1e3a8a;font-weight:700;">
+            <i class="fas fa-laptop"></i> هذا الجهاز يعمل كـ <strong>جهاز إضافي مرتبط</strong> (${escapeHtml(getLocalComputerName())} • ${escapeHtml(getLocalAdminDeviceId())}) منذ ${escapeHtml(linkedDate)}.
+          </div>
+          <button type="button" class="btn btn-sm btn-danger" onclick="unlinkThisSecondaryDevice()"><i class="fas fa-sign-out-alt"></i> فصل هذا الجهاز وتسجيل الخروج</button>
+        </div>
+      `;
+      return;
+    }
+
+    const devices = Array.isArray(appData.center.linkedDevices) ? appData.center.linkedDevices : [];
+    if (devices.length === 0) {
+      wrap.innerHTML = `
+        <div style="background:#f8fafc;border:1px dashed var(--border);border-radius:0.8rem;padding:0.85rem 1rem;font-size:0.82rem;color:var(--text-muted);font-weight:700;text-align:center;">
+          لا توجد أجهزة إضافية مرتبطة حالياً. عند ربط جهاز ثانٍ باستخدام «كود ربط الجهاز الثاني» سيظهر هنا تلقائياً مع زر لتسجيل خروجه في أي وقت.
+        </div>
+      `;
+      return;
+    }
+
+    wrap.innerHTML = devices.map((d) => {
+      const lTime = d.linkedAt ? new Date(d.linkedAt).toLocaleString('ar-SA') : '---';
+      const sTime = d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString('ar-SA') : lTime;
+      return `
+        <div style="background:#fff;border:1.5px solid #bfdbfe;border-right:4px solid #1d4ed8;border-radius:0.8rem;padding:0.7rem 0.95rem;margin-bottom:0.55rem;display:flex;align-items:center;justify-content:space-between;gap:0.75rem;flex-wrap:wrap;">
+          <div>
+            <div style="font-weight:900;font-size:0.9rem;color:#1e3a8a;">
+              <i class="fas fa-desktop" style="color:#2563eb;margin-left:5px;"></i>${escapeHtml(d.name || 'جهاز إضافي')}
+              <code style="font-size:0.75rem;background:#eff6ff;color:#1e40af;padding:2px 7px;border-radius:5px;margin-right:6px;">${escapeHtml(d.id || '')}</code>
+            </div>
+            <div style="font-size:0.76rem;color:var(--text-muted);font-weight:700;margin-top:2px;">
+              تاريخ الربط: ${escapeHtml(lTime)} | آخر نشاط: ${escapeHtml(sTime)}
+            </div>
+          </div>
+          <button type="button" class="btn btn-sm btn-danger" onclick="revokeSecondaryDevice('${escapeHtml(d.id || '')}')">
+            <i class="fas fa-sign-out-alt"></i> تسجيل خروج هذا الجهاز
+          </button>
+        </div>
+      `;
+    }).join('');
+  }
+
+  window.refreshLinkedDevicesNow = async function () {
+    await triggerCloudSync(true, false);
+    renderLinkedDevicesSection();
+  };
+
+  window.revokeSecondaryDevice = async function (deviceId) {
+    if (appData.center.isSecondaryDevice) return showToast('هذا الإجراء متاح من الجهاز الأساسي فقط', 'warning');
+    const dev = (appData.center.linkedDevices || []).find((d) => d && d.id === deviceId);
+    const label = dev ? `${dev.name} (${dev.id})` : deviceId;
+    if (!(await appConfirm(`هل تريد تسجيل خروج الجهاز الإضافي «${label}» وإلغاء ربطه فوراً؟\nسيتم طرد الجهاز الإضافي وحذف بيانات المجمع منه تلقائياً عند أول اتصال.`, 'تسجيل خروج جهاز إضافي'))) return;
+
+    const nowIso = new Date().toISOString();
+    appData.center.linkedDevices = (appData.center.linkedDevices || []).filter((d) => d && d.id !== deviceId);
+    const rev = (appData.center.revokedDevices || []).filter((r) => r && r.id !== deviceId);
+    rev.push({ id: deviceId, revokedAt: nowIso });
+    appData.center.revokedDevices = rev.slice(-50);
+    hasLocalStructuralChanges = true;
+    saveData(true);
+    renderLinkedDevicesSection();
+    showToast(`تم تسجيل خروج «${label}» — جاري إرسال أمر الفصل عبر السحابة ✓`, 'warning');
+    await triggerCloudSync(true, true);
+  };
+
+  window.revokeAllSecondaryDevices = async function () {
+    if (appData.center.isSecondaryDevice) return showToast('هذا الإجراء متاح من الجهاز الأساسي فقط', 'warning');
+    if (!(await appConfirm('هل تريد تسجيل خروج جميع الأجهزة الإضافية المرتبطة حالياً وإلغاء ربطها فوراً؟\nلن يتأثر جهازك الأساسي أبداً، وسيتم تسجيل خروج كل جهاز إضافي تلقائياً.', 'تسجيل خروج جميع الأجهزة الإضافية'))) return;
+
+    const nowIso = new Date().toISOString();
+    const prevList = appData.center.linkedDevices || [];
+    const rev = Array.isArray(appData.center.revokedDevices) ? appData.center.revokedDevices.slice() : [];
+    prevList.forEach((d) => {
+      if (d && d.id && !rev.some((r) => r && r.id === d.id)) rev.push({ id: d.id, revokedAt: nowIso });
+    });
+    appData.center.linkedDevices = [];
+    appData.center.revokedDevices = rev.slice(-50);
+    appData.center.secondaryRevokeBefore = nowIso;
+    hasLocalStructuralChanges = true;
+    saveData(true);
+    renderLinkedDevicesSection();
+    showToast('تم إصدار أمر تسجيل خروج لجميع الأجهزة الإضافية وجاري المزامنة ✓', 'warning');
+    await triggerCloudSync(true, true);
+  };
+
+  window.unlinkThisSecondaryDevice = async function () {
+    if (!appData.center.isSecondaryDevice) return;
+    if (!(await appConfirm('هل تريد فصل هذا الجهاز الإضافي وتسجيل الخروج منه؟ (لن تتأثر بيانات السحابة أو الجهاز الأساسي)', 'فصل الجهاز الإضافي'))) return;
+    const myId = getLocalAdminDeviceId();
+    appData.center.linkedDevices = (appData.center.linkedDevices || []).filter((d) => d && d.id !== myId);
+    try {
+      await window.KatateebCloud.syncSupervisor(appData);
+    } catch (e) {}
+    forceLogoutRevokedSecondaryDevice('تم فصل هذا الجهاز الإضافي وتسجيل الخروج بنجاح.');
+  };
+
   function applyPulledAdminState(pulled, cloudUrl, cloudKey, inheritedSyncSecret) {
     const meta = pulled.centerMeta || {};
+    // التحقق الفوري مما إذا كان الجهاز الأساسي قد أصدر أمر تسجيل خروج لهذا الجهاز الإضافي
+    if (checkIfThisSecondaryDeviceRevoked(meta)) {
+      forceLogoutRevokedSecondaryDevice('تم تسجيل خروج هذا الجهاز الإضافي وإلغاء ربطه من الجهاز الأساسي للمشرف العام.');
+      return false;
+    }
+
     const existingArchives = Array.isArray(appData.archives) ? appData.archives.slice() : [];
     const oldTeacherPins = new Map((appData.teachers || []).map((t) => [t.id, t.pin]));
     const oldSupPins = new Map((appData.supervisors || []).map((s) => [s.id, s.pin]));
@@ -4968,6 +5179,9 @@
     if (meta.logo !== undefined) appData.center.logo = meta.logo || '';
     if (meta.pin) appData.center.pin = String(meta.pin);
     if (meta.clearedAt && typeof meta.clearedAt === 'object') appData.center.clearedAt = meta.clearedAt;
+    if (Array.isArray(meta.linkedDevices)) appData.center.linkedDevices = meta.linkedDevices;
+    if (Array.isArray(meta.revokedDevices)) appData.center.revokedDevices = meta.revokedDevices;
+    if (meta.secondaryRevokeBefore !== undefined) appData.center.secondaryRevokeBefore = meta.secondaryRevokeBefore;
     if (Array.isArray(meta.pointCriteria) && meta.pointCriteria.length > 0) appData.pointCriteria = meta.pointCriteria;
 
     appData.circles = pulled.circles || [];
@@ -4987,6 +5201,7 @@
     appData.archives = existingArchives;
     appData.center.lastSyncAt = pulled.serverTime || new Date().toISOString();
     hasLocalStructuralChanges = false;
+    return true;
   }
 
   let linkSecondDeviceFromLock = false;
@@ -5045,11 +5260,17 @@
       if (!pulled.success) {
         return showFb(pulled.message || 'تعذر الربط بالمجمع', 'err');
       }
+      // إعادة ضبط حالة الجهاز كجهاز إضافي جديد ثم تطبيق البيانات وتسجيل الجهاز في القائمة السحابية ليظهر في الجهاز الأساسي
+      appData.center.isSecondaryDevice = false;
+      appData.center.secondaryLinkedAt = null;
       applyPulledAdminState(pulled, url, key, pendingSecondDeviceSyncSecret);
+      registerThisSecondaryDeviceInMeta();
       saveData(true);
       const pins = getSavedDesktopPins();
       pins.admin = pin;
       localStorage.setItem(SAVED_DESKTOP_PINS_KEY, JSON.stringify(pins));
+      // رفع تسجيل الجهاز الإضافي فوراً للسحابة ليظهر في إعدادات الجهاز الأساسي
+      try { await window.KatateebCloud.syncSupervisor(appData); } catch (e) {}
 
       showFb(`✅ تم ربط الجهاز الثاني بمجمع «${appData.center.name}» وجلب ${appData.students.length} طالباً بنجاح!`, 'ok');
       setTimeout(() => {
@@ -5124,8 +5345,12 @@
       try {
         const pulled = await window.KatateebCloud.pullAdminDeviceState(url, key, code, pin);
         if (!pulled.success) return showFb(pulled.message || 'فشل الربط بالمجمع', 'err');
+        appData.center.isSecondaryDevice = false;
+        appData.center.secondaryLinkedAt = null;
         applyPulledAdminState(pulled, url, key, pendingSecondDeviceSyncSecret);
+        registerThisSecondaryDeviceInMeta();
         saveData(true);
+        try { await window.KatateebCloud.syncSupervisor(appData); } catch (e) {}
         showFb(`✅ تم ربط الجهاز الثاني بمجمع «${appData.center.name}» بنجاح!`, 'ok');
         setTimeout(() => {
           const el = document.getElementById('modal-mandatory-cloud');
@@ -5290,7 +5515,7 @@
   window.exportFullBackup = function () {
     const pkg = {
       backupFormat: 'katateeb_full_backup_v2',
-      appVersion: '28.0.0',
+      appVersion: '29.0.0',
       exportedAt: new Date().toISOString(),
       hijriDate: formatHijriDate(todayStr(), true),
       counts: {
@@ -5478,7 +5703,8 @@
     const tSig = tl.map((x) => `${x.id}:${x.status}:${x.notes || ''}:${x.updatedAt || ''}`).sort().join('|');
     const sSig = st.map((x) => `${x.id}:${x.name}:${x.circleId}`).sort().join('|');
     const cSig = cr.map((x) => `${x.id}:${x.name}`).sort().join('|');
-    return `${cr.length}#${cSig}##${st.length}#${sSig}##${dl.length}#${dSig}##${pl.length}#${pSig}##${tl.length}#${tSig}`;
+    const devSig = (appData.center.linkedDevices || []).map((d) => `${d.id}:${d.lastSeenAt || ''}`).sort().join('|');
+    return `${cr.length}#${cSig}##${st.length}#${sSig}##${dl.length}#${dSig}##${pl.length}#${pSig}##${tl.length}#${tSig}##${devSig}`;
   }
 
   function isUserActivelyEditing() {
@@ -5510,6 +5736,7 @@
     else if (activeId === 'tab-excellence') renderExcellenceTab();
     else if (activeId === 'tab-excellence-rules') renderExcellenceRulesTab();
     else if (activeId === 'tab-reports') renderReportsTab();
+    else if (activeId === 'tab-settings') renderLinkedDevicesSection();
     // تحديث نص آخر مزامنة في الإعدادات بدون إعادة رسم حقول الإدخال
     const lastSyncEl = document.getElementById('settings-last-sync-text');
     if (lastSyncEl && appData.center.lastSyncAt) {
@@ -5539,7 +5766,8 @@
           appData.center.pin
         );
         if (pulled && pulled.success) {
-          applyPulledAdminState(pulled, appData.center.cloudUrl, appData.center.cloudAnonKey);
+          const ok = applyPulledAdminState(pulled, appData.center.cloudUrl, appData.center.cloudAnonKey);
+          if (ok === false) return;
           res = { success: true, message: 'تم جلب أحدث البيانات من السحابة بنجاح ✓' };
         } else if (pulled && pulled.code === 'NEEDS_SQL_UPDATE') {
           res = await window.KatateebCloud.syncSupervisor(appData);
@@ -5547,6 +5775,19 @@
           res = { success: false, message: (pulled && pulled.message) || 'تعذر المزامنة' };
         }
       } else {
+        // قبل أي رفع من جهاز إضافي: التحقق أولاً من عدم صدور أمر تسجيل خروج من الجهاز الأساسي
+        if (appData.center.isSecondaryDevice && typeof window.KatateebCloud.pullAdminDeviceState === 'function') {
+          const chk = await window.KatateebCloud.pullAdminDeviceState(
+            appData.center.cloudUrl,
+            appData.center.cloudAnonKey,
+            appData.center.centerCode,
+            appData.center.pin
+          );
+          if (chk && chk.success && checkIfThisSecondaryDeviceRevoked(chk.centerMeta)) {
+            forceLogoutRevokedSecondaryDevice('تم تسجيل خروج هذا الجهاز الإضافي وإلغاء ربطه من الجهاز الأساسي للمشرف العام.');
+            return;
+          }
+        }
         res = await window.KatateebCloud.syncSupervisor(appData);
         if (res && res.success) hasLocalStructuralChanges = false;
       }
@@ -5649,9 +5890,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '28.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 28';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v28';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '29.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 29';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v29';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -5679,7 +5920,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 28 (v28)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 29 (v29)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
@@ -6357,7 +6598,7 @@
     if (!arch) return;
     const pkg = {
       backupFormat: 'katateeb_single_archive_v1',
-      appVersion: '28.0.0',
+      appVersion: '29.0.0',
       exportedAt: new Date().toISOString(),
       archive: arch
     };

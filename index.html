@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 28)</title>
+    <title>كتاتيب — نظام إدارة حلقات تحفيظ القرآن الكريم (الإصدار 29)</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800;900&display=swap" rel="stylesheet">
     <script src="xlsx.full.min.js"></script>
@@ -658,7 +658,7 @@
             <div style="text-align: center; margin-bottom: 1rem;">
                 <img src="icon.png" alt="كتاتيب" style="width: 68px; height: 68px; border-radius: 16px; border: 2px solid #fbbf24; margin-bottom: 0.6rem;">
                 <h2 style="font-size: 1.55rem; font-weight: 900; color: #fff;">مرحباً بكم في برنامج كتاتيب</h2>
-                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 28</p>
+                <p style="color: #fde68a; font-size: 0.92rem; font-weight: 600;">نظام إدارة ومتابعة حلقات تحفيظ القرآن الكريم — الإصدار 29</p>
             </div>
             <div class="terms-content-box">
                 <div class="term-item">
@@ -803,7 +803,7 @@
         <div class="sidebar-footer">
             <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: 800;">
                 <i class="fas fa-code-branch" style="color: #fbbf24;"></i>
-                <span id="sidebar-app-version">الإصدار 28 (v28)</span>
+                <span id="sidebar-app-version">الإصدار 29 (v29)</span>
             </span>
             <button type="button" onclick="checkForAppUpdates(true)" style="background: rgba(255,255,255,0.14); color: #fff; border: 1px solid rgba(251,191,36,0.35); border-radius: 6px; padding: 3px 8px; font-size: 0.74rem; font-weight: 700; cursor: pointer;">
                 <i class="fas fa-sync-alt"></i> تحديث
@@ -1825,6 +1825,23 @@
                             <button type="button" class="btn btn-sm btn-outline" onclick="copyMobilePortalLink()"><i class="fas fa-link"></i> نسخ رابط الجوال</button>
                         </div>
                     </div>
+
+                    <!-- إدارة الأجهزة الإضافية المرتبطة بكود ربط الجهاز الثاني -->
+                    <div id="secondary-devices-card" style="margin-top:1.1rem;padding-top:1rem;border-top:1.5px dashed var(--border);">
+                        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.6rem;margin-bottom:0.75rem;">
+                            <div style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;">
+                                <h4 style="font-size:0.95rem;font-weight:900;color:var(--secondary);margin:0;">
+                                    <i class="fas fa-laptop-house" style="color:#1d4ed8;"></i> الأجهزة الإضافية المرتبطة بالمجمع
+                                </h4>
+                                <span id="device-role-status-badge" class="badge badge-success">الجهاز الأساسي</span>
+                            </div>
+                            <div id="primary-device-controls" style="display:flex;gap:0.45rem;flex-wrap:wrap;">
+                                <button type="button" class="btn btn-sm btn-outline" onclick="refreshLinkedDevicesNow()"><i class="fas fa-sync-alt"></i> تحديث القائمة</button>
+                                <button type="button" class="btn btn-sm btn-danger" onclick="revokeAllSecondaryDevices()"><i class="fas fa-sign-out-alt"></i> تسجيل خروج جميع الأجهزة الإضافية</button>
+                            </div>
+                        </div>
+                        <div id="linked-devices-list"></div>
+                    </div>
                 </div>
 
                 <div class="grid-2">
@@ -1849,9 +1866,9 @@
                     <div class="card" style="border-right: 4px solid #0284c7;">
                         <div class="card-title">
                             <span><i class="fas fa-cloud-download-alt" style="color: #0284c7;"></i> التحديث التلقائي أونلاين</span>
-                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 28 (v28)</span>
+                            <span id="settings-app-version-badge" class="badge badge-info">الإصدار 29 (v29)</span>
                         </div>
-                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 28 (v28)</div>
+                        <div id="updater-settings-status" style="background: #f8fafc; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem 0.9rem; margin-bottom: 0.8rem; font-size: 0.85rem; font-weight: 700;">الإصدار المثبّت حالياً: الإصدار 29 (v29)</div>
                         <div id="updater-settings-progress-wrap" style="display: none; margin-bottom: 0.8rem;">
                             <div style="display: flex; justify-content: space-between; font-size: 0.8rem; font-weight: 700; color: #0369a1; margin-bottom: 0.3rem;">
                                 <span id="updater-settings-progress-label">جاري التحميل...</span>
