@@ -25,6 +25,9 @@
   const DEFAULT_MOTIVATION_POINTS = 5;
 
   const BUILTIN_CHANGELOGS = {
+    '31.0.0': [
+      'إخفاء حقل «رابط تطبيق الجوال (PWA)» الثابت من واجهة الإعدادات لتبسيط الواجهة مع إبقاء عمله التلقائي الداخلي كما هو دون أي تأثير على روابط المعلمين وأولياء الأمور.'
+    ],
     '30.0.0': [
       'قصر صلاحية «نسخ كود ربط الجهاز الثاني» على الجهاز الأساسي فقط (وإخفاء الزر ومنعه بالكامل في الجهاز الإضافي).',
       'إضافة خيار «استعادة الجهاز الأساسي» في نافذة إعداد السحابة، وحفظ نسخة أمان تلقائية لحساب المشرف الأساسي على نفس الجهاز مع زر «العودة إلى حساب المشرف الأساسي المحفوظ» في شاشة الدخول عند فصل الجهاز الإضافي.'
@@ -5620,7 +5623,7 @@
   window.exportFullBackup = function () {
     const pkg = {
       backupFormat: 'katateeb_full_backup_v2',
-      appVersion: '30.0.0',
+      appVersion: '31.0.0',
       exportedAt: new Date().toISOString(),
       hijriDate: formatHijriDate(todayStr(), true),
       counts: {
@@ -5995,9 +5998,9 @@
   }
 
   function checkAndShowWhatsNewModal() {
-    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '30.0.0';
-    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 30';
-    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v30';
+    const curRaw = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.raw) || '31.0.0';
+    const curArabic = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.arabic) || 'الإصدار 31';
+    const curShort = (latestUpdaterState && latestUpdaterState.currentVersion && latestUpdaterState.currentVersion.short) || 'v31';
     const lastSeen = localStorage.getItem(LAST_SEEN_VER_KEY);
     if (lastSeen === curRaw) return;
 
@@ -6025,7 +6028,7 @@
 
   function renderUpdaterState(st) {
     if (!st) return;
-    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 30 (v30)';
+    const verText = st.currentVersion ? `${st.currentVersion.arabic} (${st.currentVersion.short})` : 'الإصدار 31 (v31)';
     const sVer = document.getElementById('sidebar-app-version');
     const setVer = document.getElementById('settings-app-version-badge');
     const box = document.getElementById('updater-settings-status');
@@ -6703,7 +6706,7 @@
     if (!arch) return;
     const pkg = {
       backupFormat: 'katateeb_single_archive_v1',
-      appVersion: '30.0.0',
+      appVersion: '31.0.0',
       exportedAt: new Date().toISOString(),
       archive: arch
     };
